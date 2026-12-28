@@ -1,12 +1,17 @@
 #include "link.h"
 
 namespace hop {
+static uint32_t sum32(const uint8_t* p, size_t n) {       // CRC-32
+  static uint32_t t[256]; if (!t[1]) for (uint32_t i = 0; i < 256; i++) { uint32_t c = i; for (int k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0xEDB88320u : c >> 1; t[i] = c; }
+  uint32_t c = ~0u; while (n--) c = c >> 8 ^ t[(c ^ *p++) & 255]; return ~c;
+}
 int symbols(size_t n, Speed sp) { int bits = 8 * (int)n - 4 * SF[sp] + 28 + 16, per = 4 * (SF[sp] - (sp == LONG ? 2 : 0)); int k = bits > 0 ? (bits + per - 1) / per : 0; return 8 + k * 5; }
 uint32_t airMs(size_t n, Speed sp) { return (uint32_t)((PREAMBLE[sp] + 4.25 + symbols(n, sp)) * SYMBOL_MS[sp] + 0.999); }
 static uint32_t mix(uint32_t h) { h ^= h >> 16; h *= 0x7feb352d; h ^= h >> 15; h *= 0x846ca68b; return h ^ h >> 16; }
 
 // Every 50 seconds the 50 channels are shuffled again. The later pieces of a packet use channels
 // whose own second is at least 20 seconds away.
+static void shuffle(uint8_t* perm, uint32_t s) { for (int i = 0; i < CHANNELS; i++) perm[i] = i; for (int i = CHANNELS - 1; i > 0; i--) { s = mix(s + 0x9E3779B9u); int j = s % (i + 1); uint8_t t = perm[i]; perm[i] = perm[j]; perm[j] = t; } }
 int Link::channel(uint64_t slot, int k) {
   uint64_t block = slot / CHANNELS;
   if (block != permBlock) {
@@ -17,11 +22,11 @@ int Link::channel(uint64_t slot, int k) {
   int at = slot % CHANNELS; return perm[(at + (k ? k <= 11 ? 20 + (k - 1 + 4 * at) % 11 : k <= 22 ? k - 3 : k + 8 : 0)) % CHANNELS];
 }
 
-// A LONG packet uses about three channels a second. It walks through all 50 in order, three steps on for every second,
-// so messages sent one after the other rarely need the same channel within 20 seconds.
+// LONG has its own order, shuffled every 10 minutes. A packet walks through it from a place that moves 28 on with every LONG second.
+// With that step, two copies of a text and the next two 12 s later never need the same channel, so nobody waits for the 0.4 s limit.
 int Link::longChannel(uint64_t slot, int k) {
-  int at = slot % CHANNELS; channel(slot, 0); int i = (3 * at + 25) % CHANNELS;
-  while (true) { i = (i + 1) % CHANNELS; if (i == at) continue; if (!--k) return perm[i]; }
+  uint64_t m = slot / LONG_EVERY, block = m / 200; if (block != longBlock) { shuffle(longPerm, mix(key ^ 0x4C4F4E47u ^ mix((uint32_t)block))); longBlock = block; }
+  return longPerm[(28 * (m % CHANNELS) + 11 * (slot % LONG_EVERY) + k) % CHANNELS];
 }
 
 void Link::clock(uint32_t ms) { now += (uint32_t)(ms - last32); last32 = ms; }
@@ -46,15 +51,15 @@ void Link::gpsTime(uint32_t ms, uint64_t utc) {
   }
   gps = true; syncAt = now;
 }
-bool Link::offer(const uint8_t* p, size_t n, Speed sp, bool answer) { if (outN || !n || n + STAMP > 255) return false; memcpy(out + STAMP, p, n); outN = n + STAMP; outSp = sp; outAnswer = answer; return true; }
-bool Link::offerReply(const uint8_t* p, size_t n, Speed sp) { if (repN || !n || n + STAMP > sizeof rep) return false; memcpy(rep + STAMP, p, n); repN = n + STAMP; repSp = sp; return true; }
+bool Link::offer(const uint8_t* p, size_t n, Speed sp, bool answer, bool twice) { if (outN || !n || n + STAMP > 255) return false; memcpy(out + STAMP, p, n); outN = n + STAMP; outSp = sp; outAnswer = answer; copy = twice && sp == LONG && n <= MAX_TEXT_PACKET; if (copy) { uint32_t c = sum32(p, n); for (int i = 0; i < 4; i++) out[outN++] = c >> 8 * i; out[STAMP] = FIRST; } return true; }
+bool Link::offerReply(const uint8_t* p, size_t n, Speed sp) { if (repN || !n || n + STAMP > sizeof rep) return false; memcpy(rep + STAMP, p, n); repN = n + STAMP; repSp = sp; repAgain = sp == LONG; return true; }
 bool Link::mayStart(Speed sp, uint64_t slot, int phase) {
   if (now < waitUntil) return false;
   if (sp == FAST) return speedAt(slot) == FAST && phase >= 40 && phase <= 900;
   if (sp == LONG && !fast && now < answerUntil) return phase >= 120 && phase <= 600;
   return plan(slot) == sp && phase >= startAt && phase <= (sp == LONG ? 600 : 750) && (!sharedOnly || slot % SHARED == 0);
 }
-void Link::listenNow() { tuned = net() / SLOT_MS; baseSlot = tuned; holdSince = 0; baseSp = speedAt(tuned); phy.listen(channel(tuned, 0), baseSp); }
+void Link::listenNow() { tuned = net() / SLOT_MS; baseSlot = tuned; holdSince = 0; baseSp = speedAt(tuned); phy.listen(baseSp == LONG ? longChannel(tuned, 0) : channel(tuned, 0), baseSp); }
 
 static constexpr int MAX_PIECES = 32;
 static int pieces(size_t n, Speed sp, uint16_t* ms) {                  // how long each piece of a packet stays on its channel, on the safe side
@@ -62,14 +67,14 @@ static int pieces(size_t n, Speed sp, uint16_t* ms) {                  // how lo
   while (left > 0 && k < MAX_PIECES) { double d = k ? HOP_SYMBOLS[sp] * sym : first; if (d > left) d = left; ms[k++] = (uint16_t)(d + 1); left -= d; } return k;
 }
 bool Link::allowed(uint64_t slot, size_t n, Speed sp) {
-  uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms), sum[CHANNELS] = {0};
-  for (Use& u : used) if (u.ms && now < u.at + DWELL_WINDOW_MS + 500) sum[u.ch] += u.ms;
-  for (int i = 0; i < k; i++) { int c = pieceChannel(slot, i, sp); sum[c] += ms[i]; if (sum[c] > DWELL_MS) return false; } return true;
+  uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms), mine[CHANNELS] = {0}; uint64_t at = now;
+  for (int i = 0; i < k; i++) { int c = pieceChannel(slot, i, sp), sum = mine[c] += ms[i]; for (Use& u : used) if (u.ms && u.ch == c && at < u.at + DWELL_WINDOW_MS + 200) sum += u.ms; if (sum > DWELL_MS) return false; at += ms[i]; } return true;
 }
 void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n) {
   uint8_t b[256]; memcpy(b, p, n); uint64_t t = (leaving ? now + newOffset : net()) / 10; for (int i = 0; i < 5; i++) b[i] = t >> 8 * i; b[5] = leaving ? newRank : rank();
   uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); uint64_t at = now; for (int i = 0; i < k; i++) { at += ms[i]; used[usedN].at = at; used[usedN].ms = ms[i]; used[usedN].ch = pieceChannel(slot, i, sp); usedN = (usedN + 1) % 96; }
-  if (wantAnswer && !calling && sp != FAST && b[STAMP] == 'M' && n >= 20) { memcpy(last.d, b, n); last.n = n; last.sp = sp; last.id = (uint8_t)slot; last.at = now; }
+  bool twin = b[STAMP] == FIRST || b[STAMP] == SECOND;
+  if ((wantAnswer || twin) && !calling && sp != FAST && (b[STAMP] == 'M' || twin) && n >= 20) { memcpy(last.d, b, n); last.d[STAMP] = 'M'; if (memcmp(lastId, b + STAMP + 3, 10)) { memcpy(lastId, b + STAMP + 3, 10); answerSeen = 0; } last.n = n; last.sp = sp; last.id = (uint8_t)slot; last.at = now; }
   baseSlot = slot; sending = true; sentAt = now; baseSp = sp; sendMs = airMs(n, sp); packets++; if (sp == LONG) expectUntil = now + sendMs + 30000; phy.send(pieceChannel(slot, 0, sp), sp, b, n);
 }
 void Link::sent(uint32_t ms) {
@@ -100,13 +105,20 @@ void Link::tick(uint32_t ms) {
   }
   if (hurtN && !fixN && now >= askAt) { if (hurtTries >= 5) hurtN = 0; else report(); }                      // no repair came: ask again
   if (fixN && mayStart(fixSp, slot, phase)) { if (allowed(slot, fixN, fixSp)) { size_t n = fixN; fixN = 0; wantAnswer = fixAnswer; transmit(slot, fixSp, fix, n); return; } deferred++; waitUntil = now + 200; }
-  if (repN) {
+  if (repN && now >= heldRep) {
     if (repSp == FAST && !fast) repSp = FAR;
-    if (mayStart(repSp, slot, phase)) { if (allowed(slot, repN, repSp)) { size_t n = repN; repN = 0; transmit(slot, repSp, rep, n); return; } deferred++; waitUntil = now + (repSp == FAST ? 40 : 200); }
+    if (mayStart(repSp, slot, phase)) { if (allowed(slot, repN, repSp)) { size_t n = repN; bool again = repAgain; repAgain = false; if (!again) repN = 0; transmit(slot, repSp, rep, n); if (again) { answerUntil = 0; heldRep = now + 1800; } return; } deferred++; waitUntil = now + (repSp == FAST ? 40 : 200); }
+  }
+  if (copy == 2 && fast) { outN = 0; copy = 0; }                                 // voice started: no second copy
+  if (outN && copy == 2) {                                                       // the second copy: at the first moment that everyone listens LONG again
+    if (now >= copyFrom && plan(slot) == LONG && phase >= 100 && phase <= 600 && allowed(slot, outN, LONG)) { size_t n = outN; outN = 0; copy = 0; wantAnswer = outAnswer; transmit(slot, LONG, out, n); }
+    return;
   }
   if (outN) {
     if (outSp == FAST && !fast) outSp = FAR;                                   // voice mode ended while this one was waiting
-    if (mayStart(outSp, slot, phase)) { if (allowed(slot, outN, outSp)) { size_t n = outN; outN = 0; wantAnswer = outAnswer; transmit(slot, outSp, out, n); return; } deferred++; waitUntil = now + (outSp == FAST ? 40 : 200); }
+    if (mayStart(outSp, slot, phase)) { if (allowed(slot, outN, outSp)) { 
+      if (copy == 1) { transmit(slot, LONG, out, outN); copy = 2; copyFrom = now + sendMs + 50; out[STAMP] = SECOND; return; }
+      size_t n = outN; outN = 0; wantAnswer = outAnswer; transmit(slot, outSp, out, n); return; } deferred++; waitUntil = now + (outSp == FAST ? 40 : 200); }
   }
   int r = rank(); if (r >= 200 || r > 60) {                                    // our time may be off: call on random channels
     bool lone = alone(), eager = lone && now < searchUntil;      // with company, only now and then and at a quiet moment
@@ -134,6 +146,7 @@ size_t Link::received(uint32_t ms, uint8_t* p, size_t n) {
   waitUntil = now + (baseSp == FAST ? 15 : 20 + phy.rnd() % 120);
   if (n > STAMP) longUntil = 0;
   if (wasLong && n > STAMP) answerUntil = now + 1700;
+  if (wasLong && n > STAMP + 4 && (p[STAMP] == FIRST || p[STAMP] == SECOND)) { listenNow(); return whole(p, n); }
   Speed how = baseSp; if (size_t k = control(p, n, true)) { listenNow(); if (k == (size_t)-1) return 0; heardAs = how; return k; }
   listenNow();
   memmove(p, p + STAMP, n - STAMP); return n - STAMP;
@@ -174,11 +187,15 @@ size_t Link::control(uint8_t* p, size_t n, bool whole) {     // 0: not a report 
 size_t Link::damaged(uint32_t ms, uint8_t* p, size_t n) {
   clock(ms); holdSince = 0; Speed sp = baseSp; uint8_t id = (uint8_t)baseSlot; heardAs = sp; size_t r = 0;
   if (sp != FAST && n >= STAMP + 3) {
-    r = control(p, n, false);
+    bool twin = sp == LONG && n >= STAMP + 15 && p[STAMP] != REPORT && p[STAMP] != REPAIR; r = twin && p[STAMP] != 'M' ? 0 : control(p, n, false);
     if (!r && last.n && now - last.at < 30000 && n == 20) {  // is it the answer we are waiting for? We know most of its bytes, so a part of them is enough
-      const uint8_t* q = last.d + STAMP; const uint8_t* a = p + STAMP; uint8_t w[14] = {'M', 'z', (uint8_t)((q[2] & 0xF0) | 7), q[6], q[7], q[8], q[3], q[4], q[5], 0, 0, q[11], q[12], 255}; int same = 0;
-      for (int i = 0; i < 13; i++) same += i != 9 && i != 10 && a[i] == w[i];
-      if (same >= 5 && (a[2] == w[2] || (a[11] == w[11] && a[12] == w[12]))) { memcpy(p, w, 14); r = 14; guessedAnswers++; }
+      const uint8_t* q = last.d + STAMP; const uint8_t* a = p + STAMP; uint8_t w[14] = {'M', 'z', (uint8_t)((q[2] & 0xF0) | 7), q[6], q[7], q[8], q[3], q[4], q[5], 0, 0, q[11], q[12], 255}; int same = 0;      // what one answer lost may be in the next one
+      for (int i = 0; i < 13; i++) { if (i != 9 && i != 10 && a[i] == w[i]) answerSeen |= 1 << i; same += answerSeen >> i & 1; }
+      if (same >= 6 && (answerSeen >> 11 & 3) == 3) { memcpy(p, w, 14); r = 14; guessedAnswers++; }
+    }
+    if (!r && twin && (p[STAMP] == FIRST || p[STAMP] == SECOND || (keptN && now - keptWhen < 60000 && n - STAMP == keptLen + 4))) {
+      heardAt = now; r = join(p, n); if (!r) { if (p[STAMP] == FIRST) awaitSecond(n); listenNow(); return 0; }
+      longUntil = 0; listenNow(); return r == (size_t)-1 ? 0 : r;
     }
     if (!r && n >= 30 && p[STAMP] == 'M' && number(p + STAMP + 3) == me) {
       memcpy(hurt, p, n); hurtN = n; hurtSp = sp; hurtId = id; hurtTries = 0; hurtAt = now; fixN = 0; report(); r = (size_t)-1;
@@ -186,6 +203,49 @@ size_t Link::damaged(uint32_t ms, uint8_t* p, size_t n) {
   }
   if (r) { heardAt = now; longUntil = 0; if (sp == LONG) answerUntil = now + 1700; waitUntil = now + 20 + phy.rnd() % 80; }
   listenNow(); return r == (size_t)-1 ? 0 : r;
+}
+
+// ---------------------------------------------------------------- two copies of a text
+uint64_t Link::nextLong() const {               // when the second copy starts at the latest, if the first one ended now
+  uint64_t t = net(), s = t / SLOT_MS; if (t % SLOT_MS > 540) s++; while (plan(s) != LONG) s++; return now + (int64_t)(s * SLOT_MS + 620 - t);
+}
+// Stay quiet while the second copy is on its way. It ends the wait as soon as it is in.
+void Link::awaitSecond(size_t n) { if (fast) { waitUntil = now + 20 + phy.rnd() % 120; return; } waitUntil = nextLong() + airMs(n, LONG) + 50; answerUntil = waitUntil + 1700; }
+size_t Link::whole(uint8_t* p, size_t n) {
+  bool second = p[STAMP] == SECOND; size_t l = n - STAMP - 4; memmove(p, p + STAMP, l); p[0] = 'M'; uint32_t c = sum32(p, l);
+  if (second && c == doneSum && now < doneUntil) { doneUntil = 0; return 0; }       // had it already; the answer may go now
+  if (!second) { awaitSecond(n); doneSum = c; doneUntil = waitUntil + 2000; }
+  if (l == keptLen) keptN = 0;
+  return l;
+}
+// Keeps this copy and looks for the combination of all copies whose checksum is right. 0: not yet, -1: it was here already
+size_t Link::join(uint8_t* p, size_t n) {
+  size_t l = n - STAMP - 4; if (l > MAX_TEXT_PACKET) return 0;
+  bool fresh = !keptN || now - keptWhen > 60000 || l != keptLen, second = p[STAMP] == SECOND; uint8_t* q = p + STAMP; q[0] = 'M';
+  if (!fresh) { int same = 0; for (size_t i = 1; i < l; i++) same += q[i] == kept[(keptAt + COPIES - 1) % COPIES][i]; if (same * 4 < (int)l) fresh = true; }      // another text of the same length
+  if (fresh) keptN = keptAt = 0;
+  memcpy(kept[keptAt], q, l + 4); keptAt = (keptAt + 1) % COPIES; if (keptN < COPIES) keptN++; keptLen = l; keptWhen = now;
+  // The chip codes 40 bits at a time, after the first 20, so damage comes in those stretches. Two copies that agree on one are right; else try each version.
+  auto nib = [](const uint8_t* d, size_t i) { return i & 1 ? d[i / 2] >> 4 : d[i / 2] & 15; };
+  auto put = [](uint8_t* d, size_t i, int v) { d[i / 2] = i & 1 ? (d[i / 2] & 15) | v << 4 : (d[i / 2] & 0xF0) | v; };
+  uint8_t w[MAX_TEXT_PACKET + 4]; memset(w, 0, sizeof w); struct Open { uint16_t a, b; uint8_t from[COPIES], n; } open[12]; int opens = 0; uint32_t ways = 1; size_t end = 2 * (l + 4);
+  for (size_t a = 0; a < end;) {
+    size_t b = a + 10 - (a + 2 * STAMP - 5) % 10; if (b > end) b = end;
+    Open o; o.a = a; o.b = b; o.n = 0; int agreed = -1;
+    for (int i = 0; i < keptN && agreed < 0; i++) { bool known = false; for (int k = 0; k < o.n; k++) { bool eq = true; for (size_t x = a; x < b; x++) eq &= nib(kept[i], x) == nib(kept[o.from[k]], x); if (eq) { known = true; if (b - a > 2) agreed = i; } } if (!known) o.from[o.n++] = i; }
+    if (agreed >= 0) { o.from[0] = agreed; o.n = 1; }
+    for (size_t x = a; x < b; x++) put(w, x, nib(kept[o.from[0]], x));
+    if (o.n > 1) { ways *= o.n; if (opens == 12 || ways > 4096) return 0; open[opens++] = o; } a = b;
+  }
+  for (uint32_t k = 0; k < ways; k++) {
+    uint32_t r = k; for (int j = 0; j < opens; j++) { Open& o = open[j]; int from = o.from[r % o.n]; if (k) for (size_t x = o.a; x < o.b; x++) put(w, x, nib(kept[from], x)); r /= o.n; }
+    uint32_t c = sum32(w, l); if (c != (w[l] | w[l + 1] << 8 | w[l + 2] << 16 | (uint32_t)w[l + 3] << 24)) continue;
+    keptN = 0; answerUntil = now + 1700; waitUntil = now + 20 + phy.rnd() % 80;
+    if (second && c == doneSum && now < doneUntil) { doneUntil = 0; return (size_t)-1; }
+    if (!second) { awaitSecond(n); doneSum = c; doneUntil = waitUntil + 2000; }
+    joined++; memcpy(p, w, l); return l;
+  }
+  return 0;
 }
 
 // Standby and waking someone
@@ -200,5 +260,5 @@ size_t Link::receivedCall(uint32_t ms, uint8_t* p, size_t n) {
   clock(ms); if (n < STAMP) return 0; uint64_t t = 0; for (int i = 4; i >= 0; i--) t = t << 8 | p[i];
   adopt((int64_t)(t * 10 + 5) - (int64_t)(now - airMs(n, LONG)), p[5]); heardAt = now; heardAs = LONG; expectUntil = now + 30000; answerUntil = now + 1700; memmove(p, p + STAMP, n - STAMP); return n - STAMP;
 }
-void Link::slept(uint32_t ms) { clock(ms); sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = fixN = hurtN = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
+void Link::slept(uint32_t ms) { clock(ms); sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = fixN = hurtN = 0; copy = keptN = 0; heldRep = 0; doneUntil = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
 }  // namespace hop

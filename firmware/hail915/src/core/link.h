@@ -2,12 +2,14 @@
 // Long packets also hop while they are being sent, so no channel is used for more than 0.4 s in 20 s.
 // Shared time comes from GPS when there is a fix, otherwise from the other messengers.
 // Three modes. LONG (SF12, 125 kHz): texts, furthest reach. FAR (SF11, 250 kHz): positions, hellos and nearby friends, four times quicker.
-// FAST (SF9): voice. Everyone listens LONG in every fourth second and FAR in the others. During voice, four of every five seconds are FAST.
+// FAST (SF9): voice. Everyone listens LONG in every third second and FAR in the others. During voice, four of every five seconds are FAST.
 // LONG only fits the 0.4 s limit because its warm-up is cut to the shortest the chip allows: the chip can first hop after the first header
 // symbol, so the opening is 6 + 4.25 + 1 symbols = 0.37 s (SX1276 data sheet, RegHopPeriod).
 // Standby: a sleeping unit listens for a moment every 0.3 s on one channel it told its friends about. To wake it, a caller sends
 // one 0.385 s burst of plain chirps there, then a call packet on channels that follow from it. That needs no shared clock.
-// Repairs: when a text arrives damaged, the receiver sends back one byte of fingerprint for every small chunk it got. The sender compares
+// Texts in LONG go out twice, one right after the other, on other channels, without waiting for an answer in between. Damaged copies are kept and
+// put together: a stretch that was lost in one copy is taken from another. A checksum decides which combination is right, so a wrong one is never shown.
+// Repairs, for all other packets: when one arrives damaged, the receiver sends back one byte of fingerprint for every small chunk it got. The sender compares
 // them with what it sent and sends only the wrong chunks. Nothing is added to the first try.
 // Portable C++: the same code runs on the ESP32-S3 and in the tests.
 #pragma once
@@ -23,7 +25,7 @@ constexpr int SF[3] = {11, 9, 12}, BW_KHZ[3] = {250, 250, 125}, PREAMBLE[3] = {8
 constexpr double SYMBOL_MS[3] = {8.192, 2.048, 32.768};
 constexpr int BURST_MS = 385, SNIFF_EVERY_MS = 300, CALL_GAP_MS = 100, CALL_WAIT_MS = 1100, SPARE_EVERY = 3;   // a burst always covers one whole sniff (2 symbols = 66 ms)
 constexpr int callChannel(int wake, int k) { return (wake + 25 + 7 * k) % CHANNELS; }          // where the call goes after a burst on channel wake
-constexpr int LONG_EVERY = 4, SHARED = 5;                                              // every fifth second is FAR for everyone
+constexpr int LONG_EVERY = 3, SHARED = 5;                                              // every fifth second is FAR for everyone
 constexpr int STAMP = 6;                                               // time and rank in front of every packet
 constexpr int DWELL_MS = 400, DWELL_WINDOW_MS = 20000;
 constexpr uint32_t FIRST_KHZ = 902750, STEP_KHZ = 500;                  // 902.75 to 927.25 MHz
@@ -51,7 +53,7 @@ class Link {
   bool wantsPacket() const { return !outN && !callStage; }
   bool wantsReply() const { return !repN && callStage < 2; }
   bool offerReply(const uint8_t* p, size_t n, Speed sp);       // answers go before anything else that is waiting
-  bool offer(const uint8_t* p, size_t n, Speed sp = FAR, bool answer = true);   // false: the last one is still waiting
+  bool offer(const uint8_t* p, size_t n, Speed sp = FAR, bool answer = true, bool twice = false);   // false: the last one is still waiting
   bool wakeCall(int wakeChannel, const uint8_t* p, size_t n);   // burst, then this packet
   size_t receivedCall(uint32_t ms, uint8_t* p, size_t n);       // a call that woke us: take over the caller's time
   void slept(uint32_t ms);                     // after standby: our time is only a guess again
@@ -62,7 +64,7 @@ class Link {
   void listenNowPublic() { listenNow(); }
   size_t damaged(uint32_t ms, uint8_t* p, size_t n);       // a packet that arrived with errors. Returns a length if it could be used after all
   uint32_t me = 0;                             // our radio number, to know which damaged packets are for us
-  uint32_t reports = 0, fixes = 0, rebuilt = 0, guessedAnswers = 0;      // fixes goes up when a friend is repairing our last packet: no need to send it again yet
+  uint32_t reports = 0, fixes = 0, rebuilt = 0, guessedAnswers = 0, joined = 0;      // fixes goes up when a friend is repairing our last packet: no need to send it again yet
   void broken(uint32_t ms) { clock(ms); listenNow(); }     // a damaged packet: back to the current channel
   void voice(bool on, bool shared) { fast = on; sharedOnly = on || shared; }   // shared: the other one may already be FAST, so send FAR packets only in the shared seconds
   void search() { searchUntil = now + 180000; }            // look for others with a different rhythm
@@ -83,8 +85,9 @@ class Link {
   uint8_t out[256]; size_t outN = 0; Speed outSp = FAR, baseSp = FAR; bool fast = false, sharedOnly = false;
   int startAt = 150; uint64_t startSlot = ~0ull;   // a fresh random starting moment every second, so two units rarely begin together
   int callStage = 0, callCh = 0; bool calling = false; uint64_t callAt = 0, expectUntil = 0; uint8_t callP[64]; size_t callN = 0;
+  uint64_t longBlock = ~0ull; uint8_t longPerm[CHANNELS]; bool repAgain = false; uint64_t heldRep = 0;     // a LONG answer goes out a second time in the next LONG second
   int longChannel(uint64_t slot, int k);
-  int pieceChannel(uint64_t slot, int k, Speed sp) { return calling ? callChannel(callCh, k) : sp == LONG && k ? longChannel(slot, k) : channel(slot, k); }
+  int pieceChannel(uint64_t slot, int k, Speed sp) { return calling ? callChannel(callCh, k) : sp == LONG ? longChannel(slot, k) : channel(slot, k); }
   Speed plan(uint64_t slot) const { return fast && slot % SHARED ? FAST : slot % LONG_EVERY ? FAR : LONG; }
   bool alone() const { return !heardAt || now - heardAt > 60000; }
   Speed speedAt(uint64_t slot) const { if (!fast && now < longUntil) return LONG; return alone() && rank() >= 200 && now >= expectUntil && !fast ? FAR : plan(slot); }   // lost units only listen for the quick search calls
@@ -97,6 +100,12 @@ class Link {
   uint8_t hurt[256]; size_t hurtN = 0; Speed hurtSp = FAR; uint8_t hurtId = 0, hurtTries = 0; uint64_t hurtAt = 0, askAt = 0;   // a damaged packet that is being repaired
   uint8_t fix[256]; size_t fixN = 0; Speed fixSp = FAR; bool fixAnswer = false;                             // the report or repair waiting to go out
   void report(); bool answerReport(const uint8_t* p, size_t n); size_t mend(uint8_t* p, size_t n, bool whole); size_t control(uint8_t* p, size_t n, bool whole);
+  static constexpr uint8_t FIRST = '1', SECOND = '2'; static constexpr int COPIES = 4; static constexpr size_t MAX_TEXT_PACKET = 220;
+  int copy = 0; uint64_t copyFrom = 0;           // sending: 1 = the first copy is next, 2 = the second one
+  uint8_t kept[COPIES][MAX_TEXT_PACKET + 4]; int keptN = 0, keptAt = 0; size_t keptLen = 0; uint64_t keptWhen = 0;    // damaged copies of one text
+  uint16_t answerSeen = 0; uint8_t lastId[10] = {0};      // which bytes of the answer we wait for have been seen
+  uint32_t doneSum = 0; uint64_t doneUntil = 0;  // this text is already in: its second copy needs no second answer
+  size_t join(uint8_t* p, size_t n); size_t whole(uint8_t* p, size_t n); void awaitSecond(size_t n); uint64_t nextLong() const;
   void call(); void adopt(int64_t off, uint8_t r); static int64_t dist(int64_t a) { return a < 0 ? -a : a; }
 };
 }  // namespace hop

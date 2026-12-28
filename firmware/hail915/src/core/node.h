@@ -60,7 +60,8 @@ class Node {
   size_t nextPacket(uint8_t* out);            // 0 = nothing to send. Call only when the channel is quiet
   void received(const uint8_t* p, size_t n, int rssi, uint8_t mode = M_FAR);
 
-  bool answer = false;                        // the packet nextPacket just made is for one person, who will answer
+  static constexpr int MAX_TWICE = 130;        // longer texts (over 116 letters) go out once: two copies would need too many channels
+  bool answer = false; bool twice = false;                        // the packet nextPacket just made is for one person, who will answer
   uint8_t mode = M_FAR, callCh = 0;           // how to send the packet nextPacket just made, and for M_CALL on which wake channel
   bool voiceMode();                           // true: use the fast mode now
   bool voiceShared() const { return clipState == CALLING && callTries > 1; }
