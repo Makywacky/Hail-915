@@ -58,6 +58,10 @@ Planned size: 65 x 111.6 x 15 mm. The board is 60.6 x 54.9 mm with four copper l
 - Radio rules differ by country. This band is not free to use everywhere. In Canada see ISED's RSS-247; in the United States, FCC Part 15.
 - LiPo batteries can catch fire if shorted, crushed, punctured or charged badly.
 
+## Using this project
+
+You may build and change it for personal use. You may not sell it, sell devices made from it, or use it to make money. See section 8 of the [Terms of Service](TERMS.md).
+
 ## Credits
 
 Demo map data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Font: Inter, SIL Open Font License 1.1.
