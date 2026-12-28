@@ -37,9 +37,19 @@ A device made from this project transmits radio signals and has not been certifi
 
 Building a device involves soldering, lithium batteries and radio power. Mistakes can cause fire, injury or damage. Only build one if you have the skills, or have help from someone who does.
 
-## 8. Rights to the files
+## 8. Personal use only, no selling
 
-No open-source licence has been chosen yet. You may view the files and use GitHub's normal features, such as forking. Ask before selling the project or devices made from it. Third-party parts keep their own licences, including OpenStreetMap data (ODbL) and the Inter font (SIL Open Font License 1.1).
+You may view, change and build the project for your own personal, non-commercial use. You may not use it for financial gain. That means you may not, without our written permission:
+
+- sell the files, the software or devices made from them, whether changed or not
+- charge others for building, renting or supplying devices made from them
+- use them in a paid product or service
+
+If you share a changed version, share it free of charge, under these same terms, and say that it comes from Hail 915.
+
+Third-party parts keep their own licences, including OpenStreetMap data (ODbL) and the Inter font (SIL Open Font License 1.1). These limits do not apply to those parts.
+
+We plan to keep the software source code public. Schematics, circuit board files and other hardware designs may be removed or kept private in later versions.
 
 ## 9. No warranty
 
