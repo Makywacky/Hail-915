@@ -1,8 +1,12 @@
 // Channel hopping. Everyone listens on the same channel, and that channel changes every second.
 // Long packets also hop while they are being sent, so no channel is used for more than 0.4 s in 20 s.
 // Shared time comes from GPS when there is a fix, otherwise from the other messengers.
-// Two speeds: FAR (SF11, longest range) for everything, FAST (SF9) while two messengers exchange voice.
-// During voice every fifth second stays FAR, so texts and positions still get through.
+// Three modes. LONG (SF12, 125 kHz): texts, furthest reach. FAR (SF11, 250 kHz): positions, hellos and nearby friends, four times quicker.
+// FAST (SF9): voice. Everyone listens LONG in every fourth second and FAR in the others. During voice, four of every five seconds are FAST.
+// LONG only fits the 0.4 s limit because its warm-up is cut to the shortest the chip allows: the chip can first hop after the first header
+// symbol, so the opening is 6 + 4.25 + 1 symbols = 0.37 s (SX1276 data sheet, RegHopPeriod).
+// Standby: a sleeping unit listens for a moment every 0.3 s on one channel it told its friends about. To wake it, a caller sends
+// one 0.385 s burst of plain chirps there, then a call packet on channels that follow from it. That needs no shared clock.
 // Portable C++: the same code runs on the ESP32-S3 and in the tests.
 #pragma once
 #include <stdint.h>
@@ -12,9 +16,12 @@
 namespace hop {
 
 constexpr int CHANNELS = 50, SLOT_MS = 1000;
-enum Speed : uint8_t { FAR = 0, FAST = 1 };
-constexpr int SF[2] = {11, 9}, HOP_SYMBOLS[2] = {24, 96}, BW_KHZ = 250, PREAMBLE = 8;   // a piece lasts about 0.2 s at both speeds
-constexpr int SHARED = 5;                                              // every fifth second is FAR for everyone
+enum Speed : uint8_t { FAR = 0, FAST = 1, LONG = 2 };
+constexpr int SF[3] = {11, 9, 12}, BW_KHZ[3] = {250, 250, 125}, PREAMBLE[3] = {8, 8, 6}, HOP_SYMBOLS[3] = {46, 96, 10};   // pieces of 0.38, 0.2 and 0.33 s: as few as the 0.4 s limit allows, because a packet is lost if any of its pieces is
+constexpr double SYMBOL_MS[3] = {8.192, 2.048, 32.768};
+constexpr int BURST_MS = 385, SNIFF_EVERY_MS = 300, CALL_GAP_MS = 100, CALL_WAIT_MS = 1100, SPARE_EVERY = 3;   // a burst always covers one whole sniff (2 symbols = 66 ms)
+constexpr int callChannel(int wake, int k) { return (wake + 25 + 7 * k) % CHANNELS; }          // where the call goes after a burst on channel wake
+constexpr int LONG_EVERY = 4, SHARED = 5;                                              // every fifth second is FAR for everyone
 constexpr int STAMP = 6;                                               // time and rank in front of every packet
 constexpr int DWELL_MS = 400, DWELL_WINDOW_MS = 20000;
 constexpr uint32_t FIRST_KHZ = 902750, STEP_KHZ = 500;                  // 902.75 to 927.25 MHz
@@ -26,6 +33,8 @@ uint32_t airMs(size_t bytes, Speed sp = FAR);
 struct Phy {                                   // what the link needs from the radio chip
   virtual void listen(int channel, Speed sp) = 0;
   virtual void send(int channel, Speed sp, const uint8_t* p, size_t n) = 0;       // at once
+  virtual void burst(int channel) = 0;         // plain LONG chirps until endBurst
+  virtual void endBurst() = 0;
   virtual int hearing() = 0;                   // 0 nothing, 1 maybe a signal, 2 a packet is coming in
   virtual uint32_t rnd() = 0;
   virtual ~Phy() {}
@@ -37,16 +46,24 @@ class Link {
   void begin(uint32_t ms);
   void tick(uint32_t ms);                      // every few milliseconds
   void gpsTime(uint32_t ms, uint64_t utcMs);   // UTC at that moment, only with a fix
-  bool wantsPacket() const { return !outN; }
-  bool offer(const uint8_t* p, size_t n, Speed sp = FAR);   // false: the last one is still waiting
-  int hopChannel(int k) { return channel(baseSlot, k); }   // where the packet in the air goes for its k-th piece
+  bool wantsPacket() const { return !outN && !callStage; }
+  bool wantsReply() const { return !repN && callStage < 2; }
+  bool offerReply(const uint8_t* p, size_t n, Speed sp);       // answers go before anything else that is waiting
+  bool offer(const uint8_t* p, size_t n, Speed sp = FAR, bool answer = true);   // false: the last one is still waiting
+  bool wakeCall(int wakeChannel, const uint8_t* p, size_t n);   // burst, then this packet
+  size_t receivedCall(uint32_t ms, uint8_t* p, size_t n);       // a call that woke us: take over the caller's time
+  void slept(uint32_t ms);                     // after standby: our time is only a guess again
+  bool busy() const { return sending || callStage || outN || repN; }
+  int hopChannel(int k) { return pieceChannel(baseSlot, k, baseSp); }   // where the packet in the air goes for its k-th piece
   void sent(uint32_t ms);
   size_t received(uint32_t ms, uint8_t* p, size_t n);      // at the end of a packet. Moves the contents to the front, returns their length
+  void listenNowPublic() { listenNow(); }
   void broken(uint32_t ms) { clock(ms); listenNow(); }     // a damaged packet: back to the current channel
   void voice(bool on, bool shared) { fast = on; sharedOnly = on || shared; }   // shared: the other one may already be FAST, so send FAR packets only in the shared seconds
   void search() { searchUntil = now + 180000; }            // look for others with a different rhythm
 
-  bool sending = false; uint32_t packets = 0, probes = 0, deferred = 0, merges = 0;
+  Speed heardAs = FAR;                         // mode of the last packet received
+  bool sending = false; uint32_t calls = 0, packets = 0, probes = 0, deferred = 0, merges = 0;
   int rank() const;                            // 0 GPS now, 1-199 minutes since GPS time, 200+ no GPS time
   uint64_t net() const { return now + offset; }
   int channel(uint64_t slot, int k);
@@ -56,11 +73,19 @@ class Link {
   uint64_t tuned = ~0ull, baseSlot = 0, holdSince = 0, heardAt = 0, searchUntil = 0, probeAt = 0, waitUntil = 0, replyAt = 0, sentAt = 0; uint32_t sendMs = 0;
   int replies = 0; int64_t replyOff = 0;
   bool leaving = false; int64_t newOffset = 0; uint8_t newRank = 0; uint64_t leaveBy = 0;
+  uint8_t rep[32]; size_t repN = 0; Speed repSp = FAR; uint64_t longUntil = 0, answerUntil = 0; bool outAnswer = true, wantAnswer = false;   // after a LONG packet we keep listening LONG a moment (longUntil), and the answer may start at once (answerUntil)
+  bool mayStart(Speed sp, uint64_t slot, int phase);
   uint8_t out[256]; size_t outN = 0; Speed outSp = FAR, baseSp = FAR; bool fast = false, sharedOnly = false;
-  Speed speedAt(uint64_t slot) const { return fast && slot % SHARED ? FAST : FAR; }
+  int startAt = 150; uint64_t startSlot = ~0ull;   // a fresh random starting moment every second, so two units rarely begin together
+  int callStage = 0, callCh = 0; bool calling = false; uint64_t callAt = 0, expectUntil = 0; uint8_t callP[64]; size_t callN = 0;
+  int longChannel(uint64_t slot, int k);
+  int pieceChannel(uint64_t slot, int k, Speed sp) { return calling ? callChannel(callCh, k) : sp == LONG && k ? longChannel(slot, k) : channel(slot, k); }
+  Speed plan(uint64_t slot) const { return fast && slot % SHARED ? FAST : slot % LONG_EVERY ? FAR : LONG; }
+  bool alone() const { return !heardAt || now - heardAt > 60000; }
+  Speed speedAt(uint64_t slot) const { if (!fast && now < longUntil) return LONG; return alone() && rank() >= 200 && now >= expectUntil && !fast ? FAR : plan(slot); }   // lost units only listen for the quick search calls
   struct Use { uint64_t at = 0; uint16_t ms = 0; uint8_t ch = 0; }; Use used[96]; int usedN = 0;
   uint64_t permBlock = ~0ull; uint8_t perm[CHANNELS];
   void clock(uint32_t ms); void listenNow(); bool allowed(uint64_t slot, size_t n, Speed sp = FAR); void transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n);
-  void adopt(int64_t off, uint8_t r); static int64_t dist(int64_t a) { return a < 0 ? -a : a; }
+  void call(); void adopt(int64_t off, uint8_t r); static int64_t dist(int64_t a) { return a < 0 ? -a : a; }
 };
 }  // namespace hop

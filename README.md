@@ -14,7 +14,7 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | --- | --- |
 | Schematic (v13) | Done |
 | Circuit board (v13) | Laid out and rule-checked, never built |
-| Software (v2) | Compiles, tested on simulated radios, never run on real hardware |
+| Software (v3) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | **None.** Anyone with a similar radio can read messages and positions |
 
 Do not rely on it in an emergency.
@@ -27,6 +27,7 @@ Do not rely on it in an emergency.
 - **Live location:** share with up to 8 friends for 15 minutes, 1 hour, 8 hours or until you stop
 - **Offline maps:** made from OpenStreetMap and kept on an SD card
 - **Channel hopping:** 50 channels, a new one every second, against interference and simple jammers
+- **Standby:** both radio and processor sleep, and a friend's call wakes them in about ten seconds
 
 Planned: encryption, push-to-talk voice (the radio part is ready), and maps downloaded over Wi-Fi.
 

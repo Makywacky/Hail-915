@@ -14,7 +14,7 @@ static void air() {
   for (int i = 0; i < N; i++) { n[i]->loop();
     if (len[i]) { if (now_ >= endAt[i]) { for (int j = 0; j < N; j++) if (j != i && on[i] && on[j] && !len[j] && !hit[i]) n[j]->received(pkt[i], len[i], -(60 + (int)(metres(n[i]->fix, n[j]->fix) / 60))); len[i] = 0; nextAt[i] = now_ + 60 + m[i].rnd() % 200; } continue; }
     if (now_ < nextAt[i]) continue; bool busy = false; for (int j = 0; j < N; j++) busy |= j != i && len[j] && on[i] && on[j]; if (busy) { nextAt[i] = now_ + 40 + m[i].rnd() % 160; continue; }
-    if ((len[i] = n[i]->nextPacket(pkt[i]))) { endAt[i] = now_ + 60 + len[i] * 3; hit[i] = false; } }
+    if ((len[i] = n[i]->nextReply(pkt[i])) || (len[i] = n[i]->nextPacket(pkt[i]))) { endAt[i] = now_ + 60 + len[i] * 3; hit[i] = false; } }
 }
 EX(start) void start(uint32_t seed, uint32_t epoch) {
   sd = seed | 1; epoch0 = epoch; static const char* nm[] = {"Max", "Alex", "Sam"};

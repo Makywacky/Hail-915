@@ -1,4 +1,4 @@
-# Hail 915, software v2 (proof of concept)
+# Hail 915, software v3 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -28,16 +28,28 @@ Download your province from https://download.geofabrik.de as .osm.pbf, then on a
 `--box` is south,west,north,east. The SD card must be FAT32. The biggest area costs the most space: each zoom step makes about four times as many tiles, 65 kB each. A whole province needs a computer with a lot of memory; cut the file down first with `osmium extract` if it runs out. Maps are (c) OpenStreetMap contributors, ODbL.
 
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v2 cannot talk to v1.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v3 cannot talk to v1 or v2.
 
-- **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second. Long packets also hop every 0.2 s while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
+- **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.
-- **Far mode (SF11, 250 kHz):** texts, friend requests and positions. Longest range, about 1 kbit/s.
-- **Fast mode (SF9, 250 kHz):** voice clips. About 5 dB less range, about 3.5 kbit/s. The two units switch by themselves and return to far mode afterwards. If the fast mode does not get through, the clip goes in far mode, only slower. Every fifth second stays in far mode so texts still arrive.
-- **The channel order is not secret.** It protects against interference and simple jammers, not against someone who has this code. A secret order needs encryption keys first.
+
+| Mode | Used for | Settings | A 45-letter text |
+| --- | --- | --- | --- |
+| Long | texts | SF12, 125 kHz, warm-up cut to 6 symbols | 2.7 s |
+| Far | positions, hellos, friends with a strong signal | SF11, 250 kHz | 0.6 s |
+| Fast | voice clips | SF9, 250 kHz | |
+
+Long only fits the 0.4 s limit because the warm-up is as short as the chip allows. The chip can first hop after the first header symbol, so the opening lasts 0.37 s. Everyone listens in long mode every fourth second. Texts take turns between long and far if there is no answer.
+
+**In a city, long mode adds almost no range in simulation.** It hops over eight or more channels per text, and losing one of them loses the text. Over open ground it adds roughly 1 km to 8. Error correction across the hops would fix this and is not written yet.
+
+- **Standby:** after 3 minutes without use, the screen, GPS and SD card lose power and the radio and ESP32 sleep. Every 0.3 s the radio listens for 66 ms on the wake channel this unit chose and told its friends about in every packet.
+- **Waking someone:** one 0.385 s burst of plain chirps on their wake channel, then a call packet that also sets their clock. If they missed the last wake channel, a fixed spare channel per radio number works too, but takes minutes. Standby does not start while charging or sharing a live position.
+- **Battery in standby (calculated, never measured):** about 6 mA, so about 9 days on 1500 mAh.
+- **The channel order is not secret.** It protects against interference and simple jammers, not against someone who has this code.
 - **Power:** `chipDbm` is 2 (lowest) for desk testing. Never transmit without the antenna. Nothing here has been certified: check the ISED rules (RSS-247) before using full power.
 
-Simulated texts delivered within 60 s: 97% with 15 of 50 channels jammed, 80% with 25 jammed, none with all jammed.
+Simulated texts delivered within 60 s to a nearby friend: 100% with 5 of 50 channels jammed, about 80% with 15, about 20% with 25, none with all jammed.
 
 ## Not in this version
 Encryption, passing messages on, compass, sound, USB bay. Voice: the sending part works in simulation (`Node::sendClip`), but recording, compressing and playing do not exist yet.

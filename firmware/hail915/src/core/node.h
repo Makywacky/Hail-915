@@ -10,9 +10,10 @@ namespace msg {
 constexpr uint32_t ANYONE = 0xFFFFFF;
 constexpr uint32_t NUMBER_MAX = 9999999;      // seven digits, shown as 123-4567
 constexpr int MAX_CONTACTS = 32, MAX_MESSAGES = 150, MAX_NEARBY = 12, NAME_LEN = 16, TEXT_LEN = 160;
+constexpr int WAKE_CHANNELS = 50; constexpr uint32_t STANDBY_AFTER = 180000;   // ms without use
 constexpr int MAX_SHARE = 8;                  // friends in one position packet
 constexpr int CLIP_PART = 200, CLIP_PARTS = 32, MAX_CLIP = CLIP_PART * CLIP_PARTS;   // compressed voice, about 40 s at 1.3 kbit/s
-constexpr int MAX_PACKET = 13 + 4 + CLIP_PART;
+constexpr int MAX_PACKET = 14 + 4 + CLIP_PART;
 enum Clip : uint8_t { NO_CLIP, CALLING, SENDING_FAST, SENDING_FAR, ARRIVED, FAILED };
 
 struct Hal {                                  // what the protocol needs from the machine it runs on
@@ -25,7 +26,8 @@ struct Hal {                                  // what the protocol needs from th
   virtual ~Hal() {}
 };
 
-enum Type : uint8_t { HELLO = 1, WHO, REQUEST, ACCEPT, REMOVE, TEXT, ACK, POSITION, STOP, VOICE_ON, VOICE, VOICE_GOT };
+enum Type : uint8_t { HELLO = 1, WHO, REQUEST, ACCEPT, REMOVE, TEXT, ACK, POSITION, STOP, VOICE_ON, VOICE, VOICE_GOT, WAKE, SLEEPING };
+enum Mode : uint8_t { M_FAR = 0, M_FAST = 1, M_LONG = 2, M_CALL = 3 };   // same order as the radio's modes; M_CALL = wake burst, then this packet
 enum Friend : uint8_t { NONE, ASKED, ASKS_ME, FRIENDS };
 enum Sent : uint8_t { INCOMING, WAITING, DELIVERED };
 
@@ -40,6 +42,7 @@ struct Contact {
   uint8_t unread = 0;
   // the rest starts fresh after a restart
   Fix pos; uint32_t posAt = 0, heardAt = 0; int16_t rssi = 0; bool heard = false, live = false;
+  uint8_t wakeCh = 255, calls = 0; bool asleep = false, calling = false;   // the channel they said they can be woken on
   bool sharing = false; uint32_t shareUntil = 0;   // you share with them; 0 = until stopped
 };
 struct Message { uint32_t number; uint32_t epoch; uint16_t seq; Sent state; char text[TEXT_LEN + 1]; };
@@ -52,12 +55,24 @@ class Node {
   void loop();                                // call often
 
   // radio side
+  size_t nextReply(uint8_t* out);             // answers. Ask for these first
   size_t nextPacket(uint8_t* out);            // 0 = nothing to send. Call only when the channel is quiet
-  void received(const uint8_t* p, size_t n, int rssi);
+  void received(const uint8_t* p, size_t n, int rssi, uint8_t mode = M_FAR);
 
-  bool fastPacket = false;                    // the packet nextPacket just made is for the fast mode
+  bool answer = false;                        // the packet nextPacket just made is for one person, who will answer
+  uint8_t mode = M_FAR, callCh = 0;           // how to send the packet nextPacket just made, and for M_CALL on which wake channel
   bool voiceMode();                           // true: use the fast mode now
   bool voiceShared() const { return clipState == CALLING && callTries > 1; }
+
+  // standby
+  uint8_t wakeCh = 0;                         // where we can be woken. Told in every packet, new after each standby
+  static uint8_t homeChannel(uint32_t number) { return (number * 2654435761u >> 8) % WAKE_CHANNELS; }   // spare one, for friends who missed the last one
+  void newWakeChannel();
+  void used() { usedAt = t(); saidNight = false; }
+  bool readyToSleep(uint32_t after = STANDBY_AFTER);   // says good night first, then true
+  uint32_t sleepFor();                        // ms until something has to be tried again
+  void wokeUp(bool byPerson);
+  bool wakesMe(const uint8_t* p, size_t n);   // is this call for us, from someone we know?
 
   // user side
   bool ready() const { return name[0] != 0; }
@@ -90,14 +105,18 @@ class Node {
   uint32_t sentPackets = 0, gotPackets = 0;
 
  private:
-  struct Out { bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; };
+  bool near(const Contact* c); uint8_t pick(const Contact* c, int tries);
+  uint32_t clipWait = 0;
+  int lastOut = -1; uint32_t lastWait = 0;     // the try that was handed over last. Its waiting time starts when it has left
+  uint32_t usedAt = 0, strangerAt = 0; bool saidNight = false;
+  struct Out { bool called = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; };
   static constexpr int OUT = 24;
   Hal& hal; Out out[OUT]; uint16_t seq = 1;
   uint32_t seenFrom[32] = {0}; uint16_t seenSeq[32] = {0}; uint8_t seenN = 0;
-  uint32_t ackTo[8]; uint16_t ackSeq[8]; int nAck = 0;
+  uint32_t ackTo[8]; uint16_t ackSeq[8]; uint8_t ackMode[8]; int nAck = 0; uint8_t broadcasts = 0;
   uint32_t helloAt = 0, posAtMs = 0, posGap = 9000; Fix lastSent; bool dirty = false; uint32_t dirtyAt = 0;
   uint8_t clipOut[MAX_CLIP], clipIn[MAX_CLIP]; size_t clipN = 0, inN = 0; uint16_t clipId = 0, inId = 0; uint32_t left = 0, round = 0, inGot = 0, inFrom = 0, clipAt = 0, fastUntil = 0, gotFor = 0; uint16_t gotId = 0; uint32_t gotMap = 0;
-  uint8_t callTries = 0, rounds = 0, inParts = 0; bool fastOn = false, enterFast = false, inDone = false; uint32_t quietAt = 0;
+  uint8_t enterFast = 0, callTries = 0, rounds = 0, inParts = 0; bool fastOn = false,  inDone = false; uint32_t quietAt = 0;
   size_t clipPacket(uint8_t* o, uint32_t now); uint32_t noFastTo = 0, noFastUntil = 0; bool gotAny = false;
   void startRound() { round = 0; uint32_t l = left; for (int i = 0; i < 8 && l; i++) { round |= l & (0 - l); l &= l - 1; } }   // up to 8 parts, then wait for the list
   uint32_t t();
