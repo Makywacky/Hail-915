@@ -1,2 +1,61 @@
-# Hail-915
-Hail 915: a handheld LoRa radio messenger. Text friends by radio number and see them live on an offline map, with no internet or cell service.
+# Hail 915
+
+Hail 915 is a handheld LoRa radio messenger that works without internet or a phone network. Each one has its own radio number. You add friends by number, send texts, and see each other live on an offline map.
+
+The name: to hail someone is to call out to them, and the radio works around 915 MHz.
+
+**[Try it in your browser](https://woodenworkscanada-cell.github.io/Hail-915/demo/)** · [Project page](https://woodenworkscanada-cell.github.io/Hail-915/) · [Terms of Service](TERMS.md)
+
+![Chats, a conversation, the map and a contact](docs/screens.png)
+
+## Status: proof of concept
+
+| Part | State |
+| --- | --- |
+| Schematic (v13) | Done |
+| Circuit board (v13) | Not laid out yet |
+| Software (v1) | Compiles, tested on simulated radios, never run on real hardware |
+| Encryption | **None.** Anyone with a similar radio can read messages and positions |
+
+Do not rely on it in an emergency.
+
+## What it does
+
+- **Radio numbers:** seven digits, like 492-9467, plus a name you choose
+- **Friends:** ask by number or from a list of people nearby. They accept or decline. Up to 32 contacts
+- **Texts:** a tick shows a text arrived. If a friend is out of range, it waits and sends when they are heard again
+- **Live location:** share with up to 8 friends for 15 minutes, 1 hour, 8 hours or until you stop
+- **Offline maps:** made from OpenStreetMap and kept on an SD card
+
+Planned: encryption, push-to-talk voice, channel hopping against interference, and maps downloaded over Wi-Fi.
+
+## Hardware
+
+| Part | Choice |
+| --- | --- |
+| Processor | ESP32-S3-WROOM-1, 16 MB flash, 8 MB PSRAM |
+| Radio | EBYTE E32-900M30S (SX1276, up to 1 W, 902 to 928 MHz) |
+| Screen | MSP4031, 4 inch, 320 x 480, touch, SD card slot |
+| GPS / compass | ATGM336H / QMC5883P |
+| Sound | NS4168 amplifier, T3902 microphone |
+| Power | 1500 mAh LiPo, USB-C charging |
+
+Planned size: 65 x 111.6 x 15 mm.
+
+![Planned layout](docs/hail-915-v13-layout.png)
+
+## What is in here
+
+- `hardware/`: v13 schematic for KiCad 7, a PDF, and the Python that generates it
+- `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md)
+- `docs/`: the project page and browser demo
+
+## Before you transmit
+
+- Always attach the antenna first. Transmitting without one can destroy the radio.
+- Radio rules differ by country. This band is not free to use everywhere. In Canada see ISED's RSS-247; in the United States, FCC Part 15.
+- LiPo batteries can catch fire if shorted, crushed, punctured or charged badly.
+
+## Credits
+
+Demo map data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Font: Inter, SIL Open Font License 1.1.
