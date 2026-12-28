@@ -1,4 +1,4 @@
-# Hail 915, software v1 (proof of concept)
+# Hail 915, software v2 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -27,12 +27,22 @@ Download your province from https://download.geofabrik.de as .osm.pbf, then on a
 
 `--box` is south,west,north,east. The SD card must be FAT32. The biggest area costs the most space: each zoom step makes about four times as many tiles, 65 kB each. A whole province needs a computer with a lot of memory; cut the file down first with `osmium extract` if it runs out. Maps are (c) OpenStreetMap contributors, ODbL.
 
-## Radio settings
-`hail915/src/board/radio.h`: 915 MHz, 500 kHz wide, SF10. All messengers must match. `chipDbm` is 2 (lowest) for desk testing. Never transmit without the antenna. Before using full power, check the ISED rules for the way it transmits (RSS-247).
+## Radio
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v2 cannot talk to v1.
+
+- **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second. Long packets also hop every 0.2 s while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
+- **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.
+- **Far mode (SF11, 250 kHz):** texts, friend requests and positions. Longest range, about 1 kbit/s.
+- **Fast mode (SF9, 250 kHz):** voice clips. About 5 dB less range, about 3.5 kbit/s. The two units switch by themselves and return to far mode afterwards. If the fast mode does not get through, the clip goes in far mode, only slower. Every fifth second stays in far mode so texts still arrive.
+- **The channel order is not secret.** It protects against interference and simple jammers, not against someone who has this code. A secret order needs encryption keys first.
+- **Power:** `chipDbm` is 2 (lowest) for desk testing. Never transmit without the antenna. Nothing here has been certified: check the ISED rules (RSS-247) before using full power.
+
+Simulated texts delivered within 60 s: 97% with 15 of 50 channels jammed, 80% with 25 jammed, none with all jammed.
 
 ## Not in this version
-Encryption, talk-then-send voice, anti-jam channel hopping, passing messages on, compass, sound, USB bay.
+Encryption, passing messages on, compass, sound, USB bay. Voice: the sending part works in simulation (`Node::sendClip`), but recording, compressing and playing do not exist yet.
 
 ## Tests
     g++ -std=c++17 test/test.cpp hail915/src/core/node.cpp -o t && ./t
+    g++ -std=c++17 -O2 test/hop_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o h && ./h
 Fonts: Inter, SIL Open Font License 1.1.

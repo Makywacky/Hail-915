@@ -24,12 +24,12 @@ int main() {
     printf("four messengers, %d%% of packets lost\n", (int)(loss * 100)); Air a; a.loss = loss; Node* n[4]; const char* nm[] = {"Max", "Alex", "Sam", "Zo\xC3\xA9"}; for (int i = 0; i < 4; i++) n[i] = a.u[a.add(nm[i])]->n;
     a.run(20000); n[0]->add(n[1]->number, "Lex"); n[0]->add(n[2]->number); n[3]->add(n[0]->number); a.run(120000);
     CHECK(n[1]->find(n[0]->number) && n[1]->find(n[0]->number)->state == ASKS_ME); CHECK(!strcmp(n[1]->find(n[0]->number)->name, "Max")); CHECK(n[0]->find(n[3]->number)->state == ASKS_ME); CHECK(!n[0]->sendText(n[1]->number, "too early"));
-    n[1]->accept(n[0]->number); n[2]->accept(n[0]->number); n[0]->accept(n[3]->number); a.run(150000);
+    n[1]->accept(n[0]->number); n[2]->accept(n[0]->number); n[0]->accept(n[3]->number); a.run(300000);
     for (int i = 1; i < 4; i++) { CHECK(n[0]->find(n[i]->number)->state == FRIENDS); CHECK(n[i]->find(n[0]->number)->state == FRIENDS); }
     CHECK(!strcmp(n[0]->find(n[1]->number)->name, "Lex")); CHECK(!strcmp(n[0]->find(n[2]->number)->name, "Sam"));
     for (int k = 0; k < 10; k++) { char t[40]; snprintf(t, 40, "message %d", k); n[0]->sendText(n[1]->number, t); n[1]->sendText(n[0]->number, t); n[2]->sendText(n[0]->number, t); a.run(3000); } a.run(600000);
     CHECK(texts(n[1], n[0]->number, INCOMING) == 10); CHECK(texts(n[0], n[1]->number, INCOMING) == 10); CHECK(texts(n[0], n[2]->number, INCOMING) == 10); CHECK(texts(n[0], n[1]->number, DELIVERED) == 10);
-    Fix f; f.ok = true; f.lat = 436435000; f.lon = -795655000; n[0]->setFix(f); n[0]->share(n[1]->number, 0); n[0]->share(n[3]->number, 600); a.run(130000);
+    Fix f; f.ok = true; f.lat = 436435000; f.lon = -795655000; n[0]->setFix(f); n[0]->share(n[1]->number, 0); n[0]->share(n[3]->number, 600); a.run(200000);
     CHECK(n[1]->find(n[0]->number)->live); CHECK(n[3]->find(n[0]->number)->live); CHECK(!n[2]->find(n[0]->number)->pos.ok); CHECK(n[1]->find(n[0]->number)->pos.lat == f.lat && n[1]->find(n[0]->number)->pos.lon == f.lon);
     for (int k = 0; k < 40; k++) { f.lat += 3000; n[0]->setFix(f); a.run(3000); } a.run(70000); if (loss < .5) CHECK(metres(n[1]->find(n[0]->number)->pos, f) < 150);
     a.run(520000); CHECK(!n[0]->find(n[3]->number)->sharing); CHECK(!n[3]->find(n[0]->number)->live); CHECK(n[0]->find(n[1]->number)->sharing);
@@ -42,7 +42,7 @@ int main() {
   { printf("both ask at once; same number twice; strangers; junk\n"); Air a; int x = a.add("A"), y = a.add("B"); Node *p = a.u[x]->n, *q = a.u[y]->n; a.run(9000); p->add(q->number); q->add(p->number); a.run(60000); CHECK(p->find(q->number)->state == FRIENDS && q->find(p->number)->state == FRIENDS);
     int z = a.add("C"); Node* c = a.u[z]->n; c->number = p->number; a.run(700000); CHECK(c->number != p->number); CHECK(!c->add(c->number)); CHECK(!c->add(0));
     for (int i = 0; i < 300000; i++) { uint8_t b[255]; size_t n = rnd_() % 255; for (size_t j = 0; j < n; j++) b[j] = rnd_(); if (rnd_() & 1 && n > 13) { b[0] = 'M'; b[1] = 'z'; b[2] = 0x10 | (b[2] & 15); if (b[3] & 1) { b[3] = p->number; b[4] = p->number >> 8; b[5] = p->number >> 16; } if (b[4] & 1) { b[6] = q->number; b[7] = q->number >> 8; b[8] = q->number >> 16; } } p->received(b, n, -100); if (i % 50 == 0) { uint8_t o[256]; p->loop(); p->nextPacket(o); } } printf("  300000 junk packets survived, contacts %d\n", p->nContacts); }
-  { printf("number busy: 12 messengers all sharing with 8 friends for 30 minutes\n"); Air a; Node* n[12]; for (int i = 0; i < 12; i++) { char s[16]; snprintf(s, 16, "U%d", i); n[i] = a.u[a.add(s)]->n; } a.run(20000); for (int i = 0; i < 12; i++) for (int j = 0; j < i; j++) n[i]->add(n[j]->number); a.run(60000); for (int i = 0; i < 12; i++) for (int k = 0; k < n[i]->nContacts; k++) n[i]->accept(n[i]->contacts[k].number); a.run(600000);
+  { printf("number busy: 12 messengers all sharing with 8 friends for 30 minutes\n"); Air a; Node* n[12]; for (int i = 0; i < 12; i++) { char s[16]; snprintf(s, 16, "U%d", i); n[i] = a.u[a.add(s)]->n; } a.run(20000); for (int i = 0; i < 12; i++) for (int j = 0; j < i; j++) n[i]->add(n[j]->number); a.run(60000); for (int r = 0; r < 10; r++) { for (int i = 0; i < 12; i++) for (int k = 0; k < n[i]->nContacts; k++) n[i]->accept(n[i]->contacts[k].number); a.run(60000); }
     int fr = 0, live = 0, want = 0; for (auto m : n) for (int k = 0; k < m->nContacts; k++) fr += m->contacts[k].state == FRIENDS; CHECK(fr == 132);
     for (int i = 0; i < 12; i++) for (int k = 0; k < 8; k++) want += n[i]->share(n[i]->contacts[k].number, 0); CHECK(!n[0]->share(n[0]->contacts[9].number, 0));
     for (int s = 0; s < 360; s++) { for (int i = 0; i < 12; i++) { Fix f; f.ok = true; f.lat = 436000000 + i * 10000 + s * 1000; f.lon = -795000000; n[i]->setFix(f); } a.run(5000); }
