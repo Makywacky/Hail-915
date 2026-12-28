@@ -13,7 +13,7 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | Part | State |
 | --- | --- |
 | Schematic (v13) | Done |
-| Circuit board (v13) | Not laid out yet |
+| Circuit board (v13) | Laid out and rule-checked, never built |
 | Software (v1) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | **None.** Anyone with a similar radio can read messages and positions |
 
@@ -40,13 +40,15 @@ Planned: encryption, push-to-talk voice, channel hopping against interference, a
 | Sound | NS4168 amplifier, T3902 microphone |
 | Power | 1500 mAh LiPo, USB-C charging |
 
-Planned size: 65 x 111.6 x 15 mm.
+Planned size: 65 x 111.6 x 15 mm. The board is 60.6 x 54.9 mm with four copper layers.
+
+![The v13 board, front and back](docs/board.png)
 
 ![Planned layout](docs/hail-915-v13-layout.png)
 
 ## What is in here
 
-- `hardware/`: v13 schematic for KiCad 7, a PDF, and the Python that generates it
+- `hardware/`: v13 schematic and board for KiCad 7, factory files in `order/`, a 3D model, and the [build guide](hardware/README.md)
 - `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md)
 - `docs/`: the project page and browser demo
 

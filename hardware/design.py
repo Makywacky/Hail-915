@@ -1,5 +1,5 @@
 # Hail 915 v13 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
-# Single source of truth: ref -> (symbol lib, symbol, value, footprint, {pin:net}, position, group). Positions are still those of v12: the v13 board is not laid out yet.
+# Single source of truth: ref -> (symbol lib, symbol, value, footprint, {pin:net}, position, group).
 R='Resistor_SMD:R_0603_1608Metric'; C='Capacitor_SMD:C_0603_1608Metric'; S23='Package_TO_SOT_SMD:SOT-23'; SMA='Diode_SMD:D_SMA'
 P={}
 def add(ref,lib,sym,val,fp,nets,pos,grp): assert ref not in P,ref; P[ref]=(lib,sym,val,fp,{str(k):v for k,v in nets.items()},pos,grp)
