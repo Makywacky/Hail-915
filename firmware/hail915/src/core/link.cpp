@@ -69,6 +69,7 @@ bool Link::allowed(uint64_t slot, size_t n, Speed sp) {
 void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n) {
   uint8_t b[256]; memcpy(b, p, n); uint64_t t = (leaving ? now + newOffset : net()) / 10; for (int i = 0; i < 5; i++) b[i] = t >> 8 * i; b[5] = leaving ? newRank : rank();
   uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); uint64_t at = now; for (int i = 0; i < k; i++) { at += ms[i]; used[usedN].at = at; used[usedN].ms = ms[i]; used[usedN].ch = pieceChannel(slot, i, sp); usedN = (usedN + 1) % 96; }
+  if (wantAnswer && !calling && sp != FAST && b[STAMP] == 'M' && n >= 20) { memcpy(last.d, b, n); last.n = n; last.sp = sp; last.id = (uint8_t)slot; last.at = now; }
   baseSlot = slot; sending = true; sentAt = now; baseSp = sp; sendMs = airMs(n, sp); packets++; if (sp == LONG) expectUntil = now + sendMs + 30000; phy.send(pieceChannel(slot, 0, sp), sp, b, n);
 }
 void Link::sent(uint32_t ms) {
@@ -97,6 +98,8 @@ void Link::tick(uint32_t ms) {
     uint8_t e[STAMP]; if (now >= leaveBy) { leaving = false; merges++; if (newRank == 0) { offset = newOffset; gps = true; syncAt = now; } else adopt(newOffset, newRank); listenNow(); return; }
     if (window && slot % LONG_EVERY && allowed(slot, STAMP)) { transmit(slot, FAR, e, STAMP); waitUntil = now + 900; } return;
   }
+  if (hurtN && !fixN && now >= askAt) { if (hurtTries >= 5) hurtN = 0; else report(); }                      // no repair came: ask again
+  if (fixN && mayStart(fixSp, slot, phase)) { if (allowed(slot, fixN, fixSp)) { size_t n = fixN; fixN = 0; wantAnswer = fixAnswer; transmit(slot, fixSp, fix, n); return; } deferred++; waitUntil = now + 200; }
   if (repN) {
     if (repSp == FAST && !fast) repSp = FAR;
     if (mayStart(repSp, slot, phase)) { if (allowed(slot, repN, repSp)) { size_t n = repN; repN = 0; transmit(slot, repSp, rep, n); return; } deferred++; waitUntil = now + (repSp == FAST ? 40 : 200); }
@@ -131,8 +134,58 @@ size_t Link::received(uint32_t ms, uint8_t* p, size_t n) {
   waitUntil = now + (baseSp == FAST ? 15 : 20 + phy.rnd() % 120);
   if (n > STAMP) longUntil = 0;
   if (wasLong && n > STAMP) answerUntil = now + 1700;
+  Speed how = baseSp; if (size_t k = control(p, n, true)) { listenNow(); if (k == (size_t)-1) return 0; heardAs = how; return k; }
   listenNow();
   memmove(p, p + STAMP, n - STAMP); return n - STAMP;
+}
+
+// ---------------------------------------------------------------- repairs
+static uint8_t print8(const uint8_t* p, size_t n, uint8_t round) { uint8_t c = 0x5A ^ round * 0x1D;   // a different fingerprint every round, so a wrong chunk that looks right once is caught the next time
+  while (n--) { c ^= *p++; for (int i = 0; i < 8; i++) c = c & 0x80 ? c << 1 ^ 0x2F : c << 1; } return c; }
+static uint16_t print16(const uint8_t* p, size_t n) { uint16_t c = 0xFFFF; while (n--) { c ^= *p++ << 8; for (int i = 0; i < 8; i++) c = c & 0x8000 ? c << 1 ^ 0x1021 : c << 1; } return c; }
+static uint32_t number(const uint8_t* p) { return p[0] | p[1] << 8 | (uint32_t)p[2] << 16; }
+
+// 'D', which packet, which round, one fingerprint for each chunk
+void Link::report() {
+  size_t c = chunkOf(hurtSp), k = 0; fix[STAMP + k++] = REPORT; fix[STAMP + k++] = hurtId; fix[STAMP + k++] = hurtTries; for (size_t i = 0; i < hurtN; i += c) fix[STAMP + k++] = print8(hurt + i, hurtN - i < c ? hurtN - i : c, hurtTries);
+  fixN = STAMP + k; fixSp = hurtSp; fixAnswer = true; hurtTries++; reports++; askAt = now + airMs(fixN, fixSp) + airMs(60, fixSp) + (hurtSp == LONG ? 5000 : 2500);
+}
+// 'R', which packet, checksum of the whole packet, which chunks, then those chunks
+bool Link::answerReport(const uint8_t* p, size_t n) {
+  size_t c = chunkOf(last.sp), chunks = (last.n + c - 1) / c; if (!last.n || now - last.at > 60000 || n != STAMP + 3 + chunks || p[STAMP + 1] != last.id) return false;
+  uint8_t* o = fix + STAMP; o[0] = REPAIR; o[1] = last.id; uint16_t w = print16(last.d, last.n); o[2] = w; o[3] = w >> 8; size_t m = (chunks + 7) / 8, k = 4 + m; memset(o + 4, 0, m);
+  for (size_t i = 0; i < chunks; i++) { size_t at = i * c, l = last.n - at < c ? last.n - at : c; if (print8(last.d + at, l, p[STAMP + 2]) == p[STAMP + 3 + i]) continue; if (STAMP + k + l > 250) break; o[4 + i / 8] |= 1 << i % 8; memcpy(o + k, last.d + at, l); k += l; }
+  fixN = STAMP + k; fixSp = last.sp; fixAnswer = true; fixes++; return true;
+}
+// Puts the new chunks in place. A repair that is itself damaged is used too: the next report shows what is still wrong.
+size_t Link::mend(uint8_t* p, size_t n, bool whole) {
+  if (!hurtN || n < STAMP + 4 || p[STAMP + 1] != hurtId) return 0;
+  size_t c = chunkOf(hurtSp), chunks = (hurtN + c - 1) / c, k = STAMP + 4 + (chunks + 7) / 8; uint16_t want = p[STAMP + 2] | p[STAMP + 3] << 8;
+  for (size_t i = 0; i < chunks; i++) if (p[STAMP + 4 + i / 8] >> i % 8 & 1) { size_t l = hurtN - i * c < c ? hurtN - i * c : c; if (k + l > n) break; memcpy(hurt + i * c, p + k, l); k += l; }
+  if (print16(hurt, hurtN) == want) { size_t l = hurtN - STAMP; memcpy(p, hurt + STAMP, l); hurtN = 0; rebuilt++; return l; }
+  hurtAt = now; report(); return (size_t)-1;
+}
+size_t Link::control(uint8_t* p, size_t n, bool whole) {     // 0: not a report or repair. -1: dealt with
+  if (n < STAMP + 3) return 0;
+  if (p[STAMP] == REPORT) return answerReport(p, n) || whole ? (size_t)-1 : 0;
+  if (p[STAMP] == REPAIR) { size_t k = mend(p, n, whole); return k ? k : whole ? (size_t)-1 : 0; }
+  return 0;
+}
+size_t Link::damaged(uint32_t ms, uint8_t* p, size_t n) {
+  clock(ms); holdSince = 0; Speed sp = baseSp; uint8_t id = (uint8_t)baseSlot; heardAs = sp; size_t r = 0;
+  if (sp != FAST && n >= STAMP + 3) {
+    r = control(p, n, false);
+    if (!r && last.n && now - last.at < 30000 && n == 20) {  // is it the answer we are waiting for? We know most of its bytes, so a part of them is enough
+      const uint8_t* q = last.d + STAMP; const uint8_t* a = p + STAMP; uint8_t w[14] = {'M', 'z', (uint8_t)((q[2] & 0xF0) | 7), q[6], q[7], q[8], q[3], q[4], q[5], 0, 0, q[11], q[12], 255}; int same = 0;
+      for (int i = 0; i < 13; i++) same += i != 9 && i != 10 && a[i] == w[i];
+      if (same >= 5 && (a[2] == w[2] || (a[11] == w[11] && a[12] == w[12]))) { memcpy(p, w, 14); r = 14; guessedAnswers++; }
+    }
+    if (!r && n >= 30 && p[STAMP] == 'M' && number(p + STAMP + 3) == me) {
+      memcpy(hurt, p, n); hurtN = n; hurtSp = sp; hurtId = id; hurtTries = 0; hurtAt = now; fixN = 0; report(); r = (size_t)-1;
+    }
+  }
+  if (r) { heardAt = now; longUntil = 0; if (sp == LONG) answerUntil = now + 1700; waitUntil = now + 20 + phy.rnd() % 80; }
+  listenNow(); return r == (size_t)-1 ? 0 : r;
 }
 
 // Standby and waking someone
@@ -147,5 +200,5 @@ size_t Link::receivedCall(uint32_t ms, uint8_t* p, size_t n) {
   clock(ms); if (n < STAMP) return 0; uint64_t t = 0; for (int i = 4; i >= 0; i--) t = t << 8 | p[i];
   adopt((int64_t)(t * 10 + 5) - (int64_t)(now - airMs(n, LONG)), p[5]); heardAt = now; heardAs = LONG; expectUntil = now + 30000; answerUntil = now + 1700; memmove(p, p + STAMP, n - STAMP); return n - STAMP;
 }
-void Link::slept(uint32_t ms) { clock(ms); sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
+void Link::slept(uint32_t ms) { clock(ms); sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = fixN = hurtN = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
 }  // namespace hop

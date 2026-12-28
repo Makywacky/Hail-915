@@ -44,8 +44,11 @@ struct Radio : hop::Phy {
       if (f & 0x02) { tune(link.hopChannel(rd(0x1C) & 0x3F)); wr(0x12, 0x02); }                              // the next piece goes here
       if (tx) { if (f & 0x08) { wr(0x12, 0xFF); link.sent(millis()); } }
       else if (f & 0x40) {
-        size_t n = rd(0x13); bool good = !(f & 0x20) && rd(0x1C) & 0x40 && n <= sizeof in.d; int rs = rd(0x1A) - 157; int8_t snr = rd(0x19); if (snr < 0) rs += snr / 4; uint32_t at = millis();
-        if (good) { wr(0x0D, rd(0x10)); for (size_t i = 0; i < n; i++) in.d[i] = rd(0x00); if ((n = link.received(at, in.d, n))) { in.n = n; in.mode = link.heardAs; in.rssi = rs; xQueueSend(inbox, &in, 0); } } else link.broken(at);
+        size_t n = rd(0x13); bool good = !(f & 0x20) && rd(0x1C) & 0x40, fits = n <= sizeof in.d; int rs = rd(0x1A) - 157; int8_t snr = rd(0x19); if (snr < 0) rs += snr / 4; uint32_t at = millis();
+        if (fits) {                                                                                       // a damaged packet stays in the chip too, and is mostly right
+          wr(0x0D, rd(0x10)); for (size_t i = 0; i < n; i++) in.d[i] = rd(0x00);
+          if ((n = good ? link.received(at, in.d, n) : link.damaged(at, in.d, n))) { in.n = n; in.mode = link.heardAs; in.rssi = rs; xQueueSend(inbox, &in, 0); }
+        } else link.broken(at);
       }
       link.tick(millis()); xSemaphoreGive(lock);
     }

@@ -147,9 +147,10 @@ size_t Node::clipPacket(uint8_t* o, uint32_t now) {
   if (!round) { clipWait = quick ? 2600 : 9000; clipAt = now + 60000; }   // the wait starts when this part has left
   return n + 4 + l;
 }
-// Clearly strong a moment ago: the quicker FAR mode, with a LONG try now and then. Otherwise LONG first, then in turn.
+// Clearly strong a moment ago: the quicker FAR mode, with a LONG try now and then. Otherwise LONG, with a FAR try now and then.
 bool Node::near(const Contact* c) { return c && c->heard && t() - c->heardAt < 120000 && c->rssi > -112; }
-uint8_t Node::pick(const Contact* c, int tries) { return near(c) ? (tries % 4 == 3 ? M_LONG : M_FAR) : (tries & 1 ? M_FAR : M_LONG); }
+uint8_t Node::pick(const Contact* c, int tries) { return near(c) ? (tries % 4 == 3 ? M_LONG : M_FAR) : (tries % 4 == 1 ? M_FAR : M_LONG); }
+void Node::beingRepaired() { int i = lastOut >= 0 ? lastOut : lastTry; if (i < 0 || !out[i].used) return; uint32_t w = t() + 11000; if (lastOut >= 0) { if (lastWait < 11000) lastWait = 11000; } else if ((int32_t)(w - out[i].at) > 0) out[i].at = w; }
 size_t Node::nextReply(uint8_t* o) {
   mode = M_FAR; if (!ready()) return 0;
   size_t n; if (enterFast == 2) { enterFast = 0; fastOn = true; fastUntil = t() + 45000; }   // our answer to a voice call has left, now we may switch
@@ -165,7 +166,7 @@ size_t Node::nextReply(uint8_t* o) {
 size_t Node::nextPacket(uint8_t* o) {
   mode = M_FAR; answer = false; if (!ready()) return 0;
   uint32_t now = t(); size_t n;
-  if (lastOut >= 0) { if (out[lastOut].used) out[lastOut].at = now + lastWait; lastOut = -1; }   // the previous packet has just left
+  if (lastOut >= 0) { lastTry = lastOut; if (out[lastOut].used) out[lastOut].at = now + lastWait; lastOut = -1; }   // the previous packet has just left
   if (clipWait) { clipAt = now + clipWait; clipWait = 0; }
   if (nAck) return 0;
   if ((n = clipPacket(o, now))) { sentPackets++; return n; }
@@ -225,7 +226,8 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   char txt[TEXT_LEN + 1]; size_t tl = l > (size_t)TEXT_LEN ? (size_t)TEXT_LEN : l; memcpy(txt, b, tl); txt[tl] = 0; for (size_t i = 0; i < tl; i++) if ((uint8_t)txt[i] < 32) txt[i] = ' ';
   Contact* c = find(from);
   if (c) {
-    c->wakeCh = p[13]; bool night = ty == SLEEPING; c->asleep = night;
+    if (p[13] < WAKE_CHANNELS) c->wakeCh = p[13];
+    bool night = ty == SLEEPING; c->asleep = night;
     if (!night && (c->calling || !c->heard || now - c->heardAt > 20000))  // back in range: send what is waiting now, not at the next retry
       for (Out& o : out) if (o.used && o.to == from && (o.tries > 1 || o.called || c->calling)) { o.at = now + 100 + hal.rnd() % 700; o.tries = 0; o.called = false; }
     if (!night) c->calling = false;

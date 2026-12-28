@@ -7,6 +7,8 @@
 // symbol, so the opening is 6 + 4.25 + 1 symbols = 0.37 s (SX1276 data sheet, RegHopPeriod).
 // Standby: a sleeping unit listens for a moment every 0.3 s on one channel it told its friends about. To wake it, a caller sends
 // one 0.385 s burst of plain chirps there, then a call packet on channels that follow from it. That needs no shared clock.
+// Repairs: when a text arrives damaged, the receiver sends back one byte of fingerprint for every small chunk it got. The sender compares
+// them with what it sent and sends only the wrong chunks. Nothing is added to the first try.
 // Portable C++: the same code runs on the ESP32-S3 and in the tests.
 #pragma once
 #include <stdint.h>
@@ -53,11 +55,14 @@ class Link {
   bool wakeCall(int wakeChannel, const uint8_t* p, size_t n);   // burst, then this packet
   size_t receivedCall(uint32_t ms, uint8_t* p, size_t n);       // a call that woke us: take over the caller's time
   void slept(uint32_t ms);                     // after standby: our time is only a guess again
-  bool busy() const { return sending || callStage || outN || repN; }
+  bool busy() const { return sending || callStage || outN || repN || fixN || hurtN; }
   int hopChannel(int k) { return pieceChannel(baseSlot, k, baseSp); }   // where the packet in the air goes for its k-th piece
   void sent(uint32_t ms);
   size_t received(uint32_t ms, uint8_t* p, size_t n);      // at the end of a packet. Moves the contents to the front, returns their length
   void listenNowPublic() { listenNow(); }
+  size_t damaged(uint32_t ms, uint8_t* p, size_t n);       // a packet that arrived with errors. Returns a length if it could be used after all
+  uint32_t me = 0;                             // our radio number, to know which damaged packets are for us
+  uint32_t reports = 0, fixes = 0, rebuilt = 0, guessedAnswers = 0;      // fixes goes up when a friend is repairing our last packet: no need to send it again yet
   void broken(uint32_t ms) { clock(ms); listenNow(); }     // a damaged packet: back to the current channel
   void voice(bool on, bool shared) { fast = on; sharedOnly = on || shared; }   // shared: the other one may already be FAST, so send FAR packets only in the shared seconds
   void search() { searchUntil = now + 180000; }            // look for others with a different rhythm
@@ -86,6 +91,12 @@ class Link {
   struct Use { uint64_t at = 0; uint16_t ms = 0; uint8_t ch = 0; }; Use used[96]; int usedN = 0;
   uint64_t permBlock = ~0ull; uint8_t perm[CHANNELS];
   void clock(uint32_t ms); void listenNow(); bool allowed(uint64_t slot, size_t n, Speed sp = FAR); void transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n);
+  static constexpr uint8_t REPORT = 'D', REPAIR = 'R';
+  static size_t chunkOf(Speed sp) { return sp == LONG ? 5 : 10; }
+  struct Last { uint8_t d[256]; size_t n = 0; Speed sp = FAR; uint8_t id = 0; uint64_t at = 0; } last;      // what we sent last, and may have to repair
+  uint8_t hurt[256]; size_t hurtN = 0; Speed hurtSp = FAR; uint8_t hurtId = 0, hurtTries = 0; uint64_t hurtAt = 0, askAt = 0;   // a damaged packet that is being repaired
+  uint8_t fix[256]; size_t fixN = 0; Speed fixSp = FAR; bool fixAnswer = false;                             // the report or repair waiting to go out
+  void report(); bool answerReport(const uint8_t* p, size_t n); size_t mend(uint8_t* p, size_t n, bool whole); size_t control(uint8_t* p, size_t n, bool whole);
   void call(); void adopt(int64_t off, uint8_t r); static int64_t dist(int64_t a) { return a < 0 ? -a : a; }
 };
 }  // namespace hop

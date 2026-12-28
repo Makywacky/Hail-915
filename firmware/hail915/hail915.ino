@@ -74,7 +74,7 @@ void standby() {
 void loop() {
   uint32_t now = millis(); static uint8_t buf[256];
   static Radio::Packet in; while (radio.get(in)) node->received(in.d, in.n, in.rssi, in.mode);
-  radio.with([&](hop::Link& l) { l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
+  radio.with([&](hop::Link& l) { l.me = node->number; static uint32_t fixed = 0; if (fixed != l.fixes) { fixed = l.fixes; node->beingRepaired(); } l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
     if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else l.offer(buf, n, hop::Speed(node->mode), node->answer); } });
   while (Serial1.available()) if (gps.feed(Serial1.read())) {
