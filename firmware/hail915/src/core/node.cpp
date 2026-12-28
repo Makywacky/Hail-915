@@ -5,7 +5,7 @@
 
 namespace msg {
 // Packet: 'M' 'z' | version+type | to 3 | from 3 | device 2 | seq 2 | wake channel 1 = 14 bytes, then the contents.
-static constexpr uint8_t VERSION = 2; static constexpr size_t HEAD = 14;
+static constexpr uint8_t VERSION = 3; static constexpr size_t HEAD = 14;
 static void p24(uint8_t* o, uint32_t v) { o[0] = v; o[1] = v >> 8; o[2] = v >> 16; }
 static uint32_t g24(const uint8_t* o) { return o[0] | o[1] << 8 | (uint32_t)o[2] << 16; }
 static void p16(uint8_t* o, uint16_t v) { o[0] = v; o[1] = v >> 8; }
@@ -147,9 +147,9 @@ size_t Node::clipPacket(uint8_t* o, uint32_t now) {
   if (!round) { clipWait = quick ? 2600 : 9000; clipAt = now + 60000; }   // the wait starts when this part has left
   return n + 4 + l;
 }
-// Clearly strong a moment ago: the quicker FAR mode, with a LONG try now and then. Otherwise LONG, with a FAR try now and then.
+// Clearly strong a moment ago: the quicker FAR mode, with every sixth try in LONG. Otherwise LONG.
 bool Node::near(const Contact* c) { return c && c->heard && t() - c->heardAt < 120000 && c->rssi > -112; }
-uint8_t Node::pick(const Contact* c, int tries) { return near(c) ? (tries % 4 == 3 ? M_LONG : M_FAR) : (tries % 4 == 1 ? M_FAR : M_LONG); }
+uint8_t Node::pick(const Contact* c, int tries) { return near(c) ? (tries % 6 == 5 ? M_LONG : M_FAR) : M_LONG; }
 void Node::beingRepaired() { int i = lastOut >= 0 ? lastOut : lastTry; if (i < 0 || !out[i].used) return; uint32_t w = t() + 11000; if (lastOut >= 0) { if (lastWait < 11000) lastWait = 11000; } else if ((int32_t)(w - out[i].at) > 0) out[i].at = w; }
 size_t Node::nextReply(uint8_t* o) {
   mode = M_FAR; if (!ready()) return 0;
@@ -164,7 +164,7 @@ size_t Node::nextReply(uint8_t* o) {
   return 0;
 }
 size_t Node::nextPacket(uint8_t* o) {
-  mode = M_FAR; answer = false; if (!ready()) return 0;
+  mode = M_FAR; answer = twice = false; if (!ready()) return 0;
   uint32_t now = t(); size_t n;
   if (lastOut >= 0) { lastTry = lastOut; if (out[lastOut].used) out[lastOut].at = now + lastWait; lastOut = -1; }   // the previous packet has just left
   if (clipWait) { clipAt = now + clipWait; clipWait = 0; }
@@ -191,6 +191,8 @@ size_t Node::nextPacket(uint8_t* o) {
     uint32_t w = (x.tries < 8 ? 1800 + (300u << x.tries) : x.tries < 12 ? 120000 : 600000) + (mode == M_LONG ? 2500 + 40 * (uint32_t)n : 0); x.at = now + w + hal.rnd() % (w / 2);
     if (near(c) && x.tries < 14 && w > 5000) { x.at = now + 4000 + hal.rnd() % 2000 + (mode == M_LONG ? 40 * (uint32_t)n : 0); }   // they were here a moment ago: probably interference, so keep at it
     if (c && c->calling && x.tries < 24) x.at = now + 6000 + hal.rnd() % 2000 + (mode == M_LONG ? 40 * (uint32_t)n : 0);   // keep calling for a few minutes
+    // LONG texts go out twice, then there is time for the answer, then twice again: one round takes 12 s. After 12 rounds only now and then
+    twice = x.type == TEXT && mode == M_LONG && n <= (size_t)MAX_TWICE; if (twice && x.tries < 12) x.at = now + 5500 + 33 * (uint32_t)n + hal.rnd() % 1500;   // counted from the start of the second copy
     if (x.type == WHO) x.used = false;
     if (x.type == SLEEPING) { x.at = now + 1200; if (x.tries >= 2) x.used = false; }
     if ((x.type == REMOVE || x.type == STOP) && x.tries >= 6) x.used = false;
