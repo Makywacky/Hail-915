@@ -31,7 +31,8 @@ int batteryPercent() {                                     // the board halves t
   static float v = 0; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; static const float P[][2] = {{3.3f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}};
   if (v <= P[0][0]) return 1; for (int i = 1; i < 6; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
 }
-void wake(bool on) { awake = on; usedAt = millis(); screen.light(on ? 200 : 0); if (on && node) node->changed++; }
+bool partsOn = true; void parts(bool on);
+void wake(bool on) { if (on && !partsOn) parts(true); awake = on; usedAt = millis(); if (on && node) node->used(); screen.light(on ? 200 : 0); if (on && node) node->changed++; }
 
 void setup() {
   Serial.begin(115200);
@@ -53,10 +54,29 @@ void gpsClock() {
   radio.with([&](hop::Link& l) { l.gpsTime(at, (uint64_t)(best + at + GPS_LAG)); });
 }
 
+// Screen, SD card and GPS lose their power in standby, so they start afresh.
+void parts(bool on) {
+  partsOn = on;
+  if (!on) { screen.light(0); SD.end(); sdOk = false; digitalWrite(PIN_SD_CS, LOW); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_PER_EN, HIGH); return; }
+  digitalWrite(PIN_SD_CS, HIGH); digitalWrite(PIN_LCD_CS, HIGH); digitalWrite(PIN_PER_EN, LOW); delay(30); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); ui->cardOk = sdOk; node->changed++;
+}
+// After three minutes without use: tell friends the channel to wake us on, then sleep until a call, a button or the next retry.
+void standby() {
+  bool idle = false; if (awake || !radio.ok || digitalRead(PIN_VBUS)) return;             // not while charging
+  radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
+  if (partsOn) { parts(false); node->fix.ok = false; gps.ok = false; }
+  static Radio::Packet in; auto why = radio.standby(node->wakeCh, msg::Node::homeChannel(node->number), node->sleepFor(), in, [](const uint8_t* p, size_t n) { return node->wakesMe(p, n); });
+  node->wokeUp(why != Radio::TIME_UP); if (why == Radio::TIME_UP) return;                                            // only a retry: leave the screen and GPS off
+  parts(true);
+  if (why == Radio::CALL) node->received(in.d, in.n, in.rssi, in.mode); else { while (!digitalRead(PIN_POWER)) delay(10); wake(true); }
+}
+
 void loop() {
   uint32_t now = millis(); static uint8_t buf[256];
-  static Radio::Packet in; while (radio.get(in)) node->received(in.d, in.n, in.rssi);
-  radio.with([&](hop::Link& l) { l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) l.offer(buf, n, node->fastPacket ? hop::FAST : hop::FAR); });
+  static Radio::Packet in; while (radio.get(in)) node->received(in.d, in.n, in.rssi, in.mode);
+  radio.with([&](hop::Link& l) { l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
+    if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
+    if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else l.offer(buf, n, hop::Speed(node->mode), node->answer); } });
   while (Serial1.available()) if (gps.feed(Serial1.read())) {
     gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh); f.battery = ui->battery; static msg::Fix shown; node->setFix(f); ui->satellites = gps.sats;
     if (f.ok != shown.ok || msg::metres(f, shown) > 5) { shown = f; node->changed++; }
@@ -69,7 +89,8 @@ void loop() {
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(PIN_POWER);
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) wake(!awake); }                                    // power button: screen on and off
   if (!pw && now - pwAt > 3000) { screen.light(0); node->changed++; delay(1800); node->loop(); while (!digitalRead(PIN_POWER)) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_POWER, 0); esp_deep_sleep_start(); }   // hold 3 s: off
-  static uint32_t tAt = 0; if (now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
+  static uint32_t tAt = 0; if (partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
   if (awake && now - usedAt > 60000) wake(false);
+  standby();
   if (awake && ui->draw()) screen.show(pixels);
 }

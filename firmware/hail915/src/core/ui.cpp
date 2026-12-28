@@ -163,7 +163,7 @@ void Ui::friends() {
     Contact& c = me.contacts[i]; if ((c.state == ASKS_ME) != (pass == 0)) continue; numberText(c.number, b);
     if (pass == 0) { g.round(12, y, W - 24, 112, 14, CARD); face(44, y + 32, 20, c); g.text(76, y + 12, c.name[0] ? c.name : "No name", B16, INK, 210); snprintf(b + 8, 30, " wants to add you"); g.text(76, y + 34, b, F13, DIM); button(24, y + 60, 132, "Accept", ACCEPTA, c.number); button(164, y + 60, 132, "Decline", DECLINE, c.number, 1); y += 122; continue; }
     face(38, y + 32, 20, c); g.text(72, y + 11, c.name[0] ? c.name : b, B16, INK, 200); uint16_t col = DIM; char s[44];
-    if (c.state == ASKED) snprintf(s, 44, "Request sent"); else if (c.state == NONE) snprintf(s, 44, "Not connected"); else if (c.live) { char q[24]; away(c, q, 24); snprintf(s, 44, "Live: %s", q); col = GOOD; } else if (c.heard) { char q[24]; ago(hal.ms() - c.heardAt, q, 24); snprintf(s, 44, "Heard %s", q); } else snprintf(s, 44, "Not heard yet");
+    if (c.state == ASKED) snprintf(s, 44, "Request sent"); else if (c.state == NONE) snprintf(s, 44, "Not connected"); else if (c.calling) snprintf(s, 44, "Connecting..."); else if (c.asleep) snprintf(s, 44, "In standby"); else if (c.live) { char q[24]; away(c, q, 24); snprintf(s, 44, "Live: %s", q); col = GOOD; } else if (c.heard) { char q[24]; ago(hal.ms() - c.heardAt, q, 24); snprintf(s, 44, "Heard %s", q); } else snprintf(s, 44, "Not heard yet");
     g.text(72, y + 34, s, F13, col, 220); chevron(W - 26, y + 32, false, DIM); g.rect(72, y + 63, W - 72, 1, CARD); hit(0, y, W, 64, OPENCONTACT, c.number); y += 64;
   }
   scrollMax = y + scroll - TOP - LISTH; g.unclip(); if (!me.nContacts) { numberText(me.number, b); empty("Nobody here yet", "Type a friend's number, or give them yours:", 170); g.text((W - widthOf(b, B34)) / 2, 262, b, B34, INK); } tabs();
@@ -204,7 +204,7 @@ void Ui::sharePage() {
   wrap(16, 342, 288, "Not encrypted yet: anyone with the same kind of radio could read your position.", F16, DIM, true); if (!me.fix.ok) wrap(16, 416, 288, "No GPS yet. Sharing starts when it has a position.", F16, HOT, true);
 }
 void Ui::chat() {
-  Contact* c = me.find(who); if (!c) { open(CHATS); chats(); return; } if (c->unread) me.markRead(who); header(c->name[0] ? c->name : "Chat", true); hit(56, 0, 200, TOP, OPENCONTACT, who);
+  Contact* c = me.find(who); if (!c) { open(CHATS); chats(); return; } if (c->unread) me.markRead(who); header(c->calling ? "Connecting..." : c->name[0] ? c->name : "Chat", true); hit(56, 0, 200, TOP, OPENCONTACT, who);
   int kb = 300, bot = kb - 50; g.clip(0, TOP, W, bot - TOP); int total = 8; for (int i = 0; i < me.nMessages; i++) if (me.messages[i].number == who) total += wrap(0, 0, 214, me.messages[i].text, F16, INK, false) + 24;
   scrollMax = total - (bot - TOP); if (scrollMax < 0) scrollMax = 0; if (stick || scroll > scrollMax) scroll = scrollMax; int y = TOP + 6 - scroll; if (total < bot - TOP) y = bot - total;
   for (int i = 0; i < me.nMessages; i++) { Message& m = me.messages[i]; if (m.number != who) continue; int w, h = wrap(0, 0, 214, m.text, F16, INK, false, &w); bool mine = m.state != INCOMING; int bw = w + 24 + (mine ? 16 : 0), x = mine ? W - 12 - bw : 12;
