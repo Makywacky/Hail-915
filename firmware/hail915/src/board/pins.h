@@ -18,6 +18,7 @@
 #define PIN_LORA_MISO 21
 #define PIN_LORA_DIO0 38
 #define PIN_LCD_BL 39
+#define PIN_LORA_DIO1 40
 #define PIN_LCD_MISO 41
 #define PIN_SCL 42
 #define PIN_SD_CS 43

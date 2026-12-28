@@ -45,21 +45,30 @@ void setup() {
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 
+// The time line arrives a little after the second it names. The least delayed of the last 16 is the best one.
+// GPS_LAG is a guess at that smallest delay. It is the same in every Hail, so an error in it does not matter between them.
+void gpsClock() {
+  static constexpr int GPS_LAG = 350; static int64_t s[16]; static int n = 0; uint32_t at = millis(); s[n++ % 16] = (int64_t)gps.epoch * 1000 - at; if (n < 3) return;
+  int64_t best = s[0]; for (int i = 1; i < min(n, 16); i++) best = max(best, s[i]);
+  radio.with([&](hop::Link& l) { l.gpsTime(at, (uint64_t)(best + at + GPS_LAG)); });
+}
+
 void loop() {
-  uint32_t now = millis(); static uint8_t buf[256]; int rssi;
-  if (size_t n = radio.poll(buf, rssi)) node->received(buf, n, rssi);
-  if (radio.ok && !radio.sending && (int32_t)(now - radio.waitUntil) >= 0) { if (radio.quiet()) { if (size_t n = node->nextPacket(buf)) radio.send(buf, n); } else radio.holdOff(); }
+  uint32_t now = millis(); static uint8_t buf[256];
+  static Radio::Packet in; while (radio.get(in)) node->received(in.d, in.n, in.rssi);
+  radio.with([&](hop::Link& l) { l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) l.offer(buf, n, node->fastPacket ? hop::FAST : hop::FAR); });
   while (Serial1.available()) if (gps.feed(Serial1.read())) {
-    gpsAt = now; if (gps.ok) clockAt = now; msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh); f.battery = ui->battery; static msg::Fix shown; node->setFix(f); ui->satellites = gps.sats;
+    gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh); f.battery = ui->battery; static msg::Fix shown; node->setFix(f); ui->satellites = gps.sats;
     if (f.ok != shown.ok || msg::metres(f, shown) > 5) { shown = f; node->changed++; }
   }
   if (node->fix.ok && now - gpsAt > 10000) { node->fix.ok = false; node->changed++; }
   node->loop();
+  static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes); }); }
   static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); ui->charging = digitalRead(PIN_VBUS); }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(PIN_POWER);
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) wake(!awake); }                                    // power button: screen on and off
-  if (!pw && now - pwAt > 3000) { screen.light(0); node->changed++; delay(1800); node->loop(); while (!digitalRead(PIN_POWER)) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.mode(0); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_POWER, 0); esp_deep_sleep_start(); }   // hold 3 s: off
+  if (!pw && now - pwAt > 3000) { screen.light(0); node->changed++; delay(1800); node->loop(); while (!digitalRead(PIN_POWER)) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_POWER, 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
   if (awake && now - usedAt > 60000) wake(false);
   if (awake && ui->draw()) screen.show(pixels);
