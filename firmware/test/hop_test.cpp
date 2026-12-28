@@ -7,6 +7,7 @@
 #include <vector>
 #include <functional>
 #include <algorithm>
+#include <string>
 using namespace msg; using hop::Link; using hop::Speed;
 static double T = 0; static uint32_t seed_ = 11; static uint32_t rnd_() { seed_ ^= seed_ << 13; seed_ ^= seed_ >> 17; seed_ ^= seed_ << 5; return seed_; } static double frac() { return rnd_() / 4294967296.0; }
 struct Unit; struct Piece { double a, b; int ch; };
@@ -18,10 +19,10 @@ struct Unit : Hal, hop::Phy {
   uint32_t ms() override { return local(); } uint32_t rnd() override { return rnd_(); } uint32_t epoch() override { return 1798000000u; }
   void clip(uint32_t, const uint8_t* p, size_t k) override { clips.emplace_back(p, p + k); }
   void listen(int c, Speed s) override { rx = nullptr; ch = c; sp = s; } void send(int c, Speed s, const uint8_t* p, size_t n) override; int hearing() override; void burst(int c) override; void endBurst() override;
-  bool sleeps = false, asleep = false; int sniffN = 0, sniffCh = 0; double sniffAt = 0, waitUntil = 0, sleptAt = 0, wakeAt = 0, asleepMs = 0, listenMs = 0; int stage = 0, falseWakes = 0; Wave* bw = nullptr; unsigned ghosts = 0;
+  bool sleeps = false, asleep = false; int sniffN = 0, sniffCh = 0; double sniffAt = 0, waitUntil = 0, sleptAt = 0, wakeAt = 0, asleepMs = 0, listenMs = 0; int stage = 0, falseWakes = 0; Wave* bw = nullptr; unsigned ghosts = 0; uint32_t fixSeen = 0;
 };
 struct World {
-  std::vector<Unit*> u; std::vector<Wave*> air; std::vector<std::vector<bool>> cut, noFast; double loss = 0; std::function<bool(int, double)> jam; std::function<bool(Unit*, Unit*, Wave*)> hears; long worstDwell = 0; std::vector<std::vector<Piece>> log; int tx = 0, rxok = 0, broken = 0, jammed = 0;
+  std::vector<Unit*> u; std::vector<Wave*> air; std::vector<std::vector<bool>> cut, noFast; double loss = 0; std::function<bool(int, double)> jam; std::function<bool(Unit*, Unit*, Wave*)> hears; std::function<bool(Unit*, Unit*, Wave*, Piece&)> clear; bool repairs = true; int mended = 0; long worstDwell = 0; std::vector<std::vector<Piece>> log; int tx = 0, rxok = 0, broken = 0, jammed = 0;
   Unit* add(const char* name, double ppm = 0) { Unit* x = new Unit; x->w = this; x->id = u.size(); x->ppm = ppm; x->boot = T; x->l = new Link(*x); x->l->begin(x->local()); x->n = new Node(*x); x->n->begin(100 + x->id); x->n->setName(name); u.push_back(x); log.push_back({}); return x; }
   bool link(Unit* a, Unit* b, Speed s) { if (!a->on || !b->on) return false; if (cut.size() && cut[a->id][b->id]) return false; return !(s == hop::FAST && noFast.size() && noFast[a->id][b->id]); }
   void run(double ms) {
@@ -31,7 +32,7 @@ struct World {
       if (!x.rx) for (Wave* v : air) if (!v->plain && v->from != &x && v->sp == x.sp && v->p[0].ch == x.ch && T >= v->a && T < v->a + (v->sp == hop::LONG ? 2 : 4) * hop::SYMBOL_MS[v->sp] && link(v->from, &x, v->sp)) { x.rx = v; break; }
       if ((t & 1) == 0) { x.l->tick(t); }
       if (x.gps && (long)T % 1000 == (i * 37) % 1000) x.l->gpsTime(t, 1798000000000ull + (uint64_t)(T + x.gpsErr));
-      if ((long)T % 5 == 0) { x.n->loop(); x.l->voice(x.n->voiceMode(), x.n->voiceShared()); if (x.l->wantsReply()) { uint8_t b[64]; if (size_t k = x.n->nextReply(b)) x.l->offerReply(b, k, Speed(x.n->mode)); } if (x.l->wantsPacket()) { uint8_t b[256]; if (size_t k = x.n->nextPacket(b)) { if (k > (size_t)MAX_PACKET) { puts("TOO LONG"); exit(1); } if (x.n->mode == M_CALL) x.l->wakeCall(x.n->callCh, b, k); else x.l->offer(b, k, Speed(x.n->mode), x.n->answer); } }
+      if ((long)T % 5 == 0) { x.n->loop(); x.l->me = x.n->number; if (x.fixSeen != x.l->fixes) { x.fixSeen = x.l->fixes; x.n->beingRepaired(); } x.l->voice(x.n->voiceMode(), x.n->voiceShared()); if (x.l->wantsReply()) { uint8_t b[64]; if (size_t k = x.n->nextReply(b)) x.l->offerReply(b, k, Speed(x.n->mode)); } if (x.l->wantsPacket()) { uint8_t b[256]; if (size_t k = x.n->nextPacket(b)) { if (k > (size_t)MAX_PACKET) { puts("TOO LONG"); exit(1); } if (x.n->mode == M_CALL) x.l->wakeCall(x.n->callCh, b, k); else x.l->offer(b, k, Speed(x.n->mode), x.n->answer); } }
         if (x.sleeps && !x.l->busy() && x.n->readyToSleep()) { x.asleep = true; x.rx = nullptr; x.stage = 0; x.sniffAt = T; x.sleptAt = T; x.wakeAt = T + x.n->sleepFor(); } }
     }
   }
@@ -48,12 +49,23 @@ struct World {
   void account(int id, Wave* v);
   void finish(Wave* v) {
     for (Unit* x : u) if (x->rx == v) {
-      bool ok = (!hears || hears(v->from, x, v)) && frac() >= loss, j = false; if (jam) for (Piece& p : v->p) for (double t = p.a; t < p.b; t += 20) if (jam(p.ch, t)) { j = true; break; }
-      if (ok && !j) for (Wave* o : air) if (o != v && link(o->from, x, o->sp)) for (Piece& p : v->p) for (Piece& q : o->p) if (p.ch == q.ch && p.a < q.b && q.a < p.b && o->sp == v->sp && !v->plain) ok = false;
-      if (j) { jammed++; x->rx = nullptr; if (x->asleep) { x->stage = 0; x->sniffAt = T; } else x->l->broken(x->local()); continue; } if (!ok) { broken++; x->rx = nullptr; if (x->asleep) { x->stage = 0; x->sniffAt = T; } else x->l->broken(x->local()); continue; }
+      // what gets through, piece by piece. Damage spoils every block of 5 symbols it touches; without the header nothing is left
+      bool ok = (!hears || hears(v->from, x, v)) && frac() >= loss, j = false; std::vector<char> bad(v->p.size());
+      for (size_t i = 0; i < v->p.size(); i++) { Piece& p = v->p[i];
+        if (jam) for (double t = p.a; t < p.b; t += 20) if (jam(p.ch, t)) { bad[i] = 1; j = true; break; }
+        if (clear && !clear(v->from, x, v, p)) bad[i] = 1;
+        for (Wave* o : air) if (o != v && link(o->from, x, o->sp) && !v->plain && o->sp == v->sp) for (Piece& q : o->p) if (p.ch == q.ch && p.a < q.b && q.a < p.b) bad[i] = 1; }
+      bool any = false; for (char c : bad) any |= c;
+      if (!ok || any) {
+        (j ? jammed : broken)++; x->rx = nullptr; if (x->asleep) { x->stage = 0; x->sniffAt = T; continue; }
+        int H = hop::HOP_SYMBOLS[v->sp], S = hop::symbols(v->d.size(), v->sp), per = 4 * (hop::SF[v->sp] - (v->sp == hop::LONG ? 2 : 0)), first = 4 * hop::SF[v->sp] - 28; int head = 0; uint8_t b[256]; memcpy(b, v->d.data(), v->d.size());
+        for (size_t i = 0; i < bad.size(); i++) if (bad[i]) for (int y = i ? 1 + H * (i - 1) : 0, e = std::min(S, i ? 1 + H * (int)i : 1); y < e; y++) { if (y < 8) { head += i ? 1 : 8; continue; } int k = (y - 8) / 5; for (int a = first + per * k; a < first + per * (k + 1); a += 4) if (a / 8 < (int)v->d.size()) b[a / 8] = rnd_(); }
+        if (!ok || head > 1 || !repairs) { x->l->broken(x->local()); continue; }
+        size_t k = x->l->damaged(x->local(), b, v->d.size()); if (k) { rxok++; mended++; x->n->received(b, k, clear ? -125 : -95, x->l->heardAs); } continue;
+      }
       x->rx = nullptr; uint8_t b[256]; memcpy(b, v->d.data(), v->d.size());
       if (x->asleep) { size_t k = v->d.size() - hop::STAMP; if (!x->n->wakesMe(b + hop::STAMP, k)) { x->stage = 0; x->sniffAt = T; continue; } wake(*x, true); k = x->l->receivedCall(x->local(), b, v->d.size()); x->l->listenNowPublic(); x->n->received(b, k, -95, M_LONG); continue; }
-      size_t k = x->l->received(x->local(), b, v->d.size()); if (k) { rxok++; x->n->received(b, k, hears ? -125 : -95, x->l->heardAs); }
+      size_t k = x->l->received(x->local(), b, v->d.size()); if (k) { rxok++; x->n->received(b, k, hears || clear ? -125 : -95, x->l->heardAs); }
     }
     std::vector<Wave*> keep; for (Wave* o : air) if (o->b > T - 9000) keep.push_back(o); air = keep; 
   }
@@ -76,7 +88,7 @@ static int texts(Node* n, uint32_t from, Sent s) { int k = 0; for (int i = 0; i 
 struct Pub {}; static bool agree(World& w, double tol = 120) { double lo = 1e18, hi = -1e18; for (Unit* x : w.u) { x->l->tick(x->local()); double v = (double)x->l->net() - T; lo = std::min(lo, v); hi = std::max(hi, v); } return hi - lo < tol; }
 static double joinTime(World& w, double max) { double t = T; while (T - t < max && !agree(w)) w.run(500); return (T - t) / 1000; }
 static void befriend(World& w, Unit* a, Unit* b) { a->n->add(b->n->number); double t = T; while (T - t < 300000 && !(b->n->find(a->n->number))) w.run(500); b->n->accept(a->n->number); while (T - t < 400000 && a->n->find(b->n->number)->state != FRIENDS) w.run(500); }
-int main() {
+int main(int argc, char** argv) { if (argc > 1) seed_ = atoi(argv[1]);      // another number = another run of luck
   puts("channel plan"); { World w; Unit* x = w.add("A"); std::vector<int> c(50); for (int s = 0; s < 50000; s++) c[x->l->channel(s, 0)]++; check(*std::min_element(c.begin(), c.end()) == 1000 && *std::max_element(c.begin(), c.end()) == 1000, "all 50 channels used equally"); int bad = 0; for (int s = 0; s < 5000; s++) for (int i = 0; i < 9; i++) for (int j = 0; j < i; j++) bad += x->l->channel(s, i) == x->l->channel(s, j); check(!bad, "no channel twice in one packet"); }
   puts("two units, no GPS, finding each other"); { std::vector<double> t; for (int k = 0; k < 60; k++) { World w; w.add("A", 10); w.run(rnd_() % 9000); w.add("B", -10); t.push_back(joinTime(w, 600000)); } std::sort(t.begin(), t.end()); printf("  half within %.0f s, 9 of 10 within %.0f s, slowest %.0f s\n", t[30], t[54], t[59]); check(t[59] < 300, "always found each other"); }
   puts("two units with GPS time"); { World w; Unit* a = w.add("A", 10); Unit* b = w.add("B", -10); a->gps = b->gps = true; a->gpsErr = 60; b->gpsErr = -60; check(joinTime(w, 60000) < 3 || agree(w, 200), "same rhythm at once"); }
@@ -96,6 +108,8 @@ int main() {
       if (mode == 1) a->n->find(b->n->number)->wakeCh = (b->n->wakeCh + 13) % 50; if (mode == 3) { int c = b->n->wakeCh; w.jam = [c](int ch, double) { return ch == c; }; } if (mode == 4) w.loss = .2;
       w.run(600000 + rnd_() % 3000); listen += b->listenMs; all += b->asleepMs; w.wake(*a, true); a->n->used(); q = T; a->n->sendText(b->n->number, "wake up, are you there?"); while (T - q < 600000 && !texts(a->n, b->n->number, DELIVERED)) w.run(20); if (T - q >= 600000) fails2++; else t.push_back((T - q) / 1000); dwell = std::max(dwell, w.worstDwell); }
     std::sort(t.begin(), t.end()); printf(" %s\n  %zu of 30 delivered, half within %.0f s, 9 of 10 within %.0f s, slowest %.0f s; radio listens %.0f%% of standby\n", nm[mode], t.size(), t.empty() ? 0 : t[t.size() / 2], t.empty() ? 0 : t[t.size() * 9 / 10], t.empty() ? 0 : t.back(), 100 * listen / all); check(!fails2, "always woke up"); check(dwell <= 400, "within 400 ms"); }
+  puts("repairs: 45-letter texts in long mode, each piece lost now and then"); for (double q : {0.05, 0.1, 0.2}) { double avg[2]; for (int on = 0; on < 2; on++) { double sum = 0; int n = 0, early = 0, wrong = 0; long dwell = 0; for (int r = 0; r < 8; r++) { World w; w.repairs = on; Unit* a = w.add("A", 8); Unit* b = w.add("B", -8); a->gps = b->gps = true; w.run(4000); befriend(w, a, b); std::vector<std::string> said; w.clear = [q](Unit*, Unit*, Wave* v, Piece&) { return v->sp == hop::LONG && frac() >= q; };
+      for (int k = 0; k < 10; k++) { char s[46]; for (int i = 0; i < 45; i++) s[i] = 'a' + rnd_() % 26; s[45] = 0; said.push_back(s); int h = texts(a->n, b->n->number, DELIVERED); double t = T; a->n->sendText(b->n->number, s); while (T - t < 300000 && texts(a->n, b->n->number, DELIVERED) == h) w.run(20); sum += T - t; n++; early += T - t < 60000; w.run(15000); } for (int i = 0; i < b->n->nMessages; i++) wrong += std::find(said.begin(), said.end(), b->n->messages[i].text) == said.end(); dwell = std::max(dwell, w.worstDwell); } avg[on] = sum / n / 1000; printf("  %2.0f%% of pieces lost, %s: average %.1f s, within a minute %d%%\n", q * 100, on ? "with repairs" : "whole texts again", avg[on], early * 100 / n); if (on) { check(!wrong, "no text ever arrived changed"); check(dwell <= 400, "within 400 ms"); } } check(avg[1] < avg[0], "repairs are quicker"); }
   puts("voice clips"); for (int mode = 0; mode < 3; mode++) { World w; Unit* a = w.add("A", 8); Unit* b = w.add("B", -8); Unit* c = w.add("C", 3); joinTime(w, 600000); befriend(w, a, b); befriend(w, c, b); if (mode == 1) { w.noFast.assign(3, std::vector<bool>(3, true)); } if (mode == 2) w.loss = .25;
     printf(" %s\n", mode == 0 ? "in fast range" : mode == 1 ? "too far for the fast mode" : "25% of packets lost"); for (size_t len : {(size_t)812, (size_t)1625, (size_t)6400}) { std::vector<uint8_t> d(len); for (auto& v : d) v = rnd_(); size_t had = b->clips.size(); double t = T; a->n->sendClip(b->n->number, d.data(), len); c->n->sendText(b->n->number, "text during voice"); double got = 0; Clip via = NO_CLIP; while (T - t < 600000 && a->n->clipState != ARRIVED && a->n->clipState != FAILED) { w.run(20); if (!got && b->clips.size() > had) { got = T - t; via = a->n->clipState; } } bool same = b->clips.size() == had + 1 && b->clips.back() == d; printf("  %4zu bytes (about %.0f s of talking): there after %.1f s, %s\n", len, len * 8 / 1300.0, got / 1000, via == SENDING_FAST ? "fast mode" : "far mode"); check(same && a->n->clipState == ARRIVED, "arrived complete, once"); check((via == SENDING_FAST) == (mode != 1) || mode == 2, "right mode"); w.run(3000); }
     w.run(90000); check(texts(b->n, c->n->number, INCOMING) == 3, "texts from a third unit still arrived"); check(!a->n->voiceMode() && !b->n->voiceMode(), "both back in far mode"); check(w.worstDwell <= 400, "within 400 ms"); }

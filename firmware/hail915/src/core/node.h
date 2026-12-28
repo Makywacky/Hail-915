@@ -55,6 +55,7 @@ class Node {
   void loop();                                // call often
 
   // radio side
+  void beingRepaired();                       // a friend has most of our last packet and is fetching the rest: do not send it again yet
   size_t nextReply(uint8_t* out);             // answers. Ask for these first
   size_t nextPacket(uint8_t* out);            // 0 = nothing to send. Call only when the channel is quiet
   void received(const uint8_t* p, size_t n, int rssi, uint8_t mode = M_FAR);
@@ -107,7 +108,7 @@ class Node {
  private:
   bool near(const Contact* c); uint8_t pick(const Contact* c, int tries);
   uint32_t clipWait = 0;
-  int lastOut = -1; uint32_t lastWait = 0;     // the try that was handed over last. Its waiting time starts when it has left
+  int lastTry = -1; int lastOut = -1; uint32_t lastWait = 0;     // the try that was handed over last. Its waiting time starts when it has left
   uint32_t usedAt = 0, strangerAt = 0; bool saidNight = false;
   struct Out { bool called = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; };
   static constexpr int OUT = 24;
