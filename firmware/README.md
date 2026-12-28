@@ -36,7 +36,7 @@ Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers
 | Mode | Used for | Settings | A 45-letter text |
 | --- | --- | --- | --- |
 | Long | texts | SF12, 125 kHz, warm-up cut to 6 symbols | 2.7 s |
-| Far | positions, hellos, friends with a strong signal | SF11, 250 kHz | 0.6 s |
+| Far | positions, hellos, friends with a strong signal | SF11, 250 kHz | 0.7 s |
 | Fast | voice clips | SF9, 250 kHz | |
 
 Long only fits the 0.4 s limit because the warm-up is as short as the chip allows. The chip can first hop after the first header symbol, so the opening lasts 0.37 s. Everyone listens in long mode every fourth second. Texts take turns between long and far if there is no answer.
