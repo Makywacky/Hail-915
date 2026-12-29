@@ -1,0 +1,16 @@
+name: Android app
+on:
+  push:
+    branches: [android-app, main]
+    paths: ['android/**', 'firmware/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: What is here
+        run: |
+          echo "$ANDROID_HOME"; ls $ANDROID_HOME $ANDROID_HOME/platforms $ANDROID_HOME/build-tools; java -version; gradle --version; ls -la /dev/kvm; nproc; free -g
