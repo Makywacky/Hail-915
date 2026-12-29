@@ -1,4 +1,4 @@
-# Hail 915, software v8 (proof of concept)
+# Hail 915, software v9 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -10,7 +10,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - A tick means the text arrived. Without one it is still waiting, and goes out when the friend is heard again.
 - Positions go out every 9 to 14 s while moving and every minute while still, only to the friends you pick (up to 8), for the time you pick.
 - Up to 32 contacts. The last 150 messages are kept.
-- Direct range only: messengers do not pass messages on for each other yet.
+- **Left or right hand:** a button on the Me page swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
 
 ## Put it on an ESP32-S3
 **Ready-made file** (v12 and v13 boards): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
@@ -73,7 +73,7 @@ If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing
 | CS | GPIO13 | | | |
 
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v8 can only talk to v8.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v8 and v9 can only talk to each other.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.
