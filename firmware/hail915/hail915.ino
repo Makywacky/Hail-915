@@ -51,7 +51,7 @@ void setup() {
   Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin();
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
-  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "7"; phone->radioOk = r; startBt();
+  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "8"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 

@@ -1,4 +1,4 @@
-# Hail 915, software v7 (proof of concept)
+# Hail 915, software v8 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -38,6 +38,29 @@ The app is in `../android`. Its texts, friends, map and settings all go through 
 
 The bytes between them are described in `hail915/src/core/phone.h`. `android/app/test-key.jks` is public on purpose, so an app signed with it proves nothing about who made it.
 
+## Mesh
+Every Hail passes on texts, friend requests and live positions for others, up to 6 times. It needs no setup, and it also helps people who are not your friends. Turn it off, or keep a Hail always awake for it, on the Me page or in the app.
+
+- **Direct first:** a friend who was heard in the last 2 minutes gets four direct tries before others are asked.
+- **Paths:** each Hail remembers whom it hears, and through whom it heard others. A known path is used first. Whoever misses twice is dropped, and then everyone who hears the text passes it on, holding back when somebody else already did.
+- **Answers** go back the same way. A Hail that knows a text has arrived answers for the receiver, so it is not carried twice.
+- **Sleeping Hails** in between are called awake one by one.
+- **Live positions** go through others about every 75 seconds or slower, only when a friend is out of direct reach. Voice clips are never passed on.
+- **Not private:** nothing is encrypted yet, and those in between can read what they carry.
+
+Simulated hunting groups in forest: 1 W, full whips, everyone in a random spot in a square and sharing their position. The average of four runs of 48 texts, each given 4 minutes:
+
+| Group | Area | Texts arrive, direct only | With the mesh | Half arrive within | Friends live on the map, direct / mesh |
+| --- | --- | --- | --- | --- | --- |
+| 5 people | 2.5 x 2.5 km | 99% | 100% | 7 s | 95% / 99% |
+| 5 people | 4 x 4 km | 85% | 100% | 10 s | 83% / 97% |
+| 5 people | 5.5 x 5.5 km | 77% | 89% | 13 s | 65% / 85% |
+| 8 people | 2.5 x 2.5 km | 90% | 99% | 17 s | 89% / 98% |
+| 8 people | 4 x 4 km | 76% | 98% | 25 s | 63% / 93% |
+| 8 people | 5.5 x 5.5 km | 48% | 74% | 38 s | 41% / 70% |
+
+More people means more traffic on the same channels, so it gets slower. This has never run on real radios.
+
 ## Small test screen
 If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing code, your number and the last text. All on 3.3 V:
 
@@ -50,7 +73,7 @@ If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing
 | CS | GPIO13 | | | |
 
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v7 can talk to v5 and v6, but not to v1 to v4.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v8 can only talk to v8.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.
@@ -88,7 +111,7 @@ The text itself arrives before the tick: in a separate run half of them were in 
 Simulated texts delivered within 60 s to a nearby friend: 100% with 5 of 50 channels jammed, about 85% with 15, about 10% with 25, none with all jammed.
 
 ## Not in this version
-Encryption, passing messages on, compass, sound, USB bay. Voice: the sending part works in simulation (`Node::sendClip`), but recording, compressing and playing do not exist yet.
+Encryption, compass, sound, USB bay. Voice: the sending part works in simulation (`Node::sendClip`), but recording, compressing and playing do not exist yet.
 
 ## Tests
     g++ -std=c++17 test/test.cpp hail915/src/core/node.cpp -o t && ./t
@@ -96,5 +119,6 @@ Encryption, passing messages on, compass, sound, USB bay. Voice: the sending par
 
 `./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in about 3% of clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
 
-    g++ -std=c++17 test/phone_test.cpp hail915/src/core/node.cpp hail915/src/core/phone.cpp -o p && ./p
+    g++ -std=c++17 test/phone_test.cpp hail915/src/core/node.cpp hail915/src/core/phone.cpp -o p && ./p    g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o m && ./m
+
 Fonts: Inter, SIL Open Font License 1.1.

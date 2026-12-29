@@ -1,4 +1,7 @@
 // Messenger protocol: radio numbers, friends, texts, live positions. No encryption yet.
+// Mesh: whoever does not answer directly is tried through the other Hails. A MESH packet carries another packet up to MAX_HOPS further. Every Hail
+// remembers whom it hears and through whom it heard others, so an answer goes straight back the same way and later texts take the known path.
+// Without a known path everyone who hears it passes it on, but holds back when somebody else already did.
 // Portable C++: the same code runs on the ESP32-S3, in the tests and in the browser demo.
 #pragma once
 #include <stdint.h>
@@ -13,6 +16,7 @@ constexpr int MAX_CONTACTS = 32, MAX_MESSAGES = 150, MAX_NEARBY = 12, NAME_LEN =
 constexpr int WAKE_CHANNELS = 50; constexpr uint32_t STANDBY_AFTER = 180000;   // ms without use
 constexpr int MAX_SHARE = 8;                  // friends in one position packet
 constexpr int CLIP_PART = 200, CLIP_PARTS = 32, MAX_CLIP = CLIP_PART * CLIP_PARTS;   // compressed voice, about 40 s at 1.3 kbit/s
+constexpr int MAX_HOPS = 6;                   // how many others may pass a packet on
 constexpr int MAX_PACKET = 14 + 4 + CLIP_PART;
 enum Clip : uint8_t { NO_CLIP, CALLING, SENDING_FAST, SENDING_FAR, ARRIVED, FAILED };
 
@@ -26,7 +30,7 @@ struct Hal {                                  // what the protocol needs from th
   virtual ~Hal() {}
 };
 
-enum Type : uint8_t { HELLO = 1, WHO, REQUEST, ACCEPT, REMOVE, TEXT, ACK, POSITION, STOP, VOICE_ON, VOICE, VOICE_GOT, WAKE, SLEEPING };
+enum Type : uint8_t { HELLO = 1, WHO, REQUEST, ACCEPT, REMOVE, TEXT, ACK, POSITION, STOP, VOICE_ON, VOICE, VOICE_GOT, WAKE, SLEEPING, MESH };
 enum Mode : uint8_t { M_FAR = 0, M_FAST = 1, M_LONG = 2, M_CALL = 3 };   // same order as the radio's modes; M_CALL = wake burst, then this packet
 enum Friend : uint8_t { NONE, ASKED, ASKS_ME, FRIENDS };
 enum Sent : uint8_t { INCOMING, WAITING, DELIVERED };
@@ -43,6 +47,8 @@ struct Contact {
   // the rest starts fresh after a restart
   Fix pos; uint32_t posAt = 0, heardAt = 0; int16_t rssi = 0; bool heard = false, live = false;
   uint8_t wakeCh = 255, calls = 0; bool asleep = false, calling = false;   // the channel they said they can be woken on
+  uint8_t hops = 0; uint32_t meshAt = 0;      // how many others passed on what we last got from them, and when that was
+  uint32_t lastSeen() const { return !heard ? meshAt : meshAt && (int32_t)(meshAt - heardAt) > 0 ? meshAt : heardAt; }     // 0 = never
   bool sharing = false; uint32_t shareUntil = 0;   // you share with them; 0 = until stopped
 };
 struct Message { uint32_t number; uint32_t epoch; uint16_t seq; Sent state; char text[TEXT_LEN + 1]; };
@@ -82,6 +88,7 @@ class Node {
   bool ready() const { return name[0] != 0; }
   void setName(const char* s);
   void newNumber();
+  Contact* make_(uint32_t n) { return make(n); } uint32_t t_() { return t(); }       // for the tests
   Contact* add(uint32_t number, const char* called = nullptr);   // makes the contact and asks them
   bool accept(uint32_t number);
   void remove(uint32_t number);               // also declines a request
@@ -99,6 +106,8 @@ class Node {
   char name[NAME_LEN + 1] = {0};
   uint32_t number = 0; uint16_t device = 0;
   bool visible = true, numberClash = false;
+  uint8_t relay = 1; uint32_t passedOn = 0;   // for others: 0 nothing, 1 pass on, 2 pass on and never go to standby for it
+  void setRelay(uint8_t v) { relay = v > 2 ? 1 : v; touch(); }
   Fix fix;
   Contact contacts[MAX_CONTACTS]; int nContacts = 0;
   Message messages[MAX_MESSAGES]; int nMessages = 0;
@@ -113,11 +122,28 @@ class Node {
   uint32_t clipWait = 0;
   int lastTry = -1; int lastOut = -1; uint32_t lastWait = 0;     // the try that was handed over last. Its waiting time starts when it has left
   uint32_t usedAt = 0, strangerAt = 0; bool saidNight = false;
-  struct Out { bool called = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; };
+  // mesh
+  struct Near { uint32_t number = 0, at = 0; int16_t rssi = 0; uint8_t wakeCh = 255, calls = 0, missed = 0; bool asleep = false; } nears[24];        // heard directly
+  struct Path { uint32_t dest = 0, via = 0, at = 0; uint8_t hops = 0; } paths[24];                                                    // heard through someone
+  struct Seen { uint32_t from = 0, to = 0, at = 0, passedAt = 0; uint16_t seq = 0; uint8_t type = 0; bool done = false; } seenM[32]; uint8_t seenMN = 0;
+  struct Pass { bool used = false, called = false; Type type; uint32_t from, to, before, next, at; uint16_t dev, seq; uint8_t hops, tries, others, how, n; uint8_t d[TEXT_LEN]; } pass[8];
+  struct Back { uint32_t to, from, next; uint16_t seq; uint8_t hops, how; } back[8]; int nBack = 0;                                    // answers on their way back
+  uint32_t viaNow = 0; uint8_t hopsNow = 0; uint32_t meshPosAt = 0; uint8_t meshPos = 0, turn = 0; int lastPass = -1;
+  Near* nearOf(uint32_t n) { for (Near& x : nears) if (x.number == n) return &x; return nullptr; }
+  void heardFrom(uint32_t n, int rssi, uint8_t ch, bool night); void learn(uint32_t dest, uint32_t via, uint8_t hops);
+  bool direct(uint32_t n, uint32_t within) { Near* x = nearOf(n); return x && t() - x->at < within; }
+  bool company(uint32_t except, uint32_t within); uint32_t nextHop(uint32_t dest, uint32_t not1, uint32_t not2, int tries, bool& known);
+  Seen* seenId(uint32_t from, uint32_t to, uint16_t s, uint8_t ty, bool make);
+  size_t meshHead(uint8_t* o, Type ty, uint8_t hops, uint32_t to, uint32_t from, uint16_t dev, uint16_t s, uint32_t next);
+  void meshIn(const uint8_t* p, size_t n, int rssi, uint8_t how); void arrivedAt(uint32_t from, uint32_t to, uint16_t s); void sendBack(uint32_t to, uint32_t from, uint16_t s, uint8_t hops, uint8_t how);
+  size_t passPacket(uint8_t* o, Pass& x, uint32_t now); uint8_t modeTo(uint32_t n, int tries); bool mustCall(uint32_t n);
+  void silent(uint32_t n);                    // they were asked to pass something on, and nothing was heard
+  size_t callNear(uint8_t* o, uint32_t n);
+  struct Out { uint32_t next = 0; bool mesh = false, carried = false; bool called = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; };
   static constexpr int OUT = 24;
   Hal& hal; Out out[OUT]; uint16_t seq = 1;
   uint32_t seenFrom[32] = {0}; uint16_t seenSeq[32] = {0}; uint8_t seenN = 0;
-  uint32_t ackTo[8]; uint16_t ackSeq[8]; uint8_t ackMode[8]; int nAck = 0; uint8_t broadcasts = 0;
+  uint32_t ackTo[8]; uint16_t ackSeq[8]; uint8_t ackMode[8]; uint32_t ackVia[8]; int nAck = 0; uint8_t broadcasts = 0;
   uint32_t helloAt = 0, posAtMs = 0, posGap = 9000; Fix lastSent; bool dirty = false; uint32_t dirtyAt = 0;
   uint8_t clipOut[MAX_CLIP], clipIn[MAX_CLIP]; size_t clipN = 0, inN = 0; uint16_t clipId = 0, inId = 0; uint32_t left = 0, round = 0, inGot = 0, inFrom = 0, clipAt = 0, fastUntil = 0, gotFor = 0; uint16_t gotId = 0; uint32_t gotMap = 0;
   uint8_t enterFast = 0, callTries = 0, rounds = 0, inParts = 0; bool fastOn = false,  inDone = false; uint32_t quietAt = 0;

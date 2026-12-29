@@ -144,7 +144,8 @@ class MainActivity : ComponentActivity(), LocationListener {
 @Composable fun Face(c: Contact, size: Int = 46) = Box(Modifier.size(size.dp).clip(CircleShape).background(faceColor(c.number)), Alignment.Center) { Text(c.title.first().uppercase(), color = Ink, fontWeight = FontWeight.Bold, fontSize = (size * .42).sp) }
 fun faceColor(n: Int) = listOf(0xFFFFB38A, 0xFF9FD8C0, 0xFFA9C7F5, 0xFFE8C46C, 0xFFD9B3E8, 0xFFB9D67A).let { Color(it[n % it.size]) }
 fun ago(s: Long) = when { s < 60 -> "just now"; s < 3600 -> "${s / 60} min ago"; s < 86400 -> "${s / 3600} h ago"; else -> "${s / 86400} d ago" }
-fun state(c: Contact) = when { c.state == Friendship.ASKED -> "Waiting for them to accept"; c.state == Friendship.ASKS_ME -> "Wants to be friends"; c.calling -> "Waking their Hail"; c.asleep -> "On standby"; c.heardAgo == null -> "Not heard yet"; else -> "Heard ${ago(c.heardAgo)}" }
+fun state(c: Contact) = when { c.state == Friendship.ASKED -> "Waiting for them to accept"; c.state == Friendship.ASKS_ME -> "Wants to be friends"; c.calling -> "Waking their Hail"; c.asleep -> "On standby"; c.heardAgo == null -> "Not heard yet"; else -> "Heard ${ago(c.heardAgo)}" + over(c) }
+fun over(c: Contact) = when (c.hops) { 0 -> ""; 1 -> ", through 1 Hail"; 2 -> ", through 2 Hails"; else -> ", through 3 or more Hails" }
 
 @Composable private fun Chats(open: (Int) -> Unit, friends: () -> Unit) {
     val last = remember(Hail.texts, Hail.me) { Hail.store.last(Hail.me) }; val list = Hail.contacts.filter { it.state == Friendship.FRIENDS }.sortedByDescending { last[it.number]?.id ?: 0 }
@@ -183,7 +184,7 @@ fun state(c: Contact) = when { c.state == Friendship.ASKED -> "Waiting for them 
 }
 
 /** Distance and direction, when both positions are known. */
-fun where(c: Contact): String? { val p = c.place ?: return null; if (!c.live) return null; val m = Hail.info?.place ?: return "Live"; val r = FloatArray(2); Location.distanceBetween(m.lat, m.lon, p.lat, p.lon, r); val d = if (r[0] < 1000) "${r[0].toInt()} m" else "%.1f km".format(r[0] / 1000); return "Live, $d ${listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[Math.floorMod(Math.round(r[1] / 45), 8)]}" }
+fun where(c: Contact): String? { val p = c.place ?: return null; if (!c.live) return null; val m = Hail.info?.place ?: return "Live"; val r = FloatArray(2); Location.distanceBetween(m.lat, m.lon, p.lat, p.lon, r); val d = if (r[0] < 1000) "${r[0].toInt()} m" else "%.1f km".format(r[0] / 1000); return "Live, $d ${listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[Math.floorMod(Math.round(r[1] / 45), 8)]}" + over(c) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun FriendSheet(c: Contact, close: () -> Unit, gone: () -> Unit) {
@@ -240,6 +241,8 @@ fun where(c: Contact): String? { val p = c.place ?: return null; if (!c.live) re
             Line("Battery", if (!Hail.connected) "Last seen at ${i.battery}%" else "${i.battery}%" + if (i.charging) ", charging" else "", if (i.battery < 15) Bad else Paper)
             Line("Radio", if (i.radioOk) "Working" else "Not found", if (i.radioOk) Good else Bad); Line("Position", if (i.place != null) (if (i.satellites > 0) "GPS, ${i.satellites} satellites" else "Known") else "Searching", if (i.place != null) Good else Paper); Line("Map card", if (i.cardOk) "Found" else "None", Paper); Line("Software", i.version, Paper)
             Toggle("Visible to people nearby", "Your name and number show up on other Hails", i.visible, Hail.connected) { Hail.visible(it) }
+            Toggle("Pass on for others", "Your Hail carries texts and positions for Hails that can't reach each other", i.relay > 0, Hail.connected) { Hail.relay(if (it) 1 else 0) }
+            Toggle("Always awake for others", "No standby, so the battery lasts much shorter", i.relay == 2, Hail.connected && i.relay > 0) { Hail.relay(if (it) 2 else 1) }
             Toggle("Use this phone's location", "For a Hail without GPS, while this app is open", lending, true) { v -> if (v && ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) permit.launch(Manifest.permission.ACCESS_FINE_LOCATION) else { lending = v; Hail.lending = v; lend() } }
         }
         TextButton({ if (sure) Hail.forget() else sure = true }, Modifier.padding(horizontal = 8.dp)) { Text(if (sure) "Tap again to disconnect" else "Use another Hail", color = if (sure) Bad else Hot) }

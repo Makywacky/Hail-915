@@ -6,7 +6,7 @@ import org.junit.Test
 class WireTest {
     // these bytes came out of the Hail's own code (firmware/test/fake_hail.cpp)
     private val info = byteArrayOf(1, 1, 0xaa.toByte(), 0xca.toByte(), 0x5a, 0, 3, 'M'.code.toByte(), 'a'.code.toByte(), 'x'.code.toByte(), 82, 0x1e, 9) + byteArrayOf(0xc8.toByte(), 0xf5.toByte(), 0xff.toByte(), 0x19, 0xa0.toByte(), 0x3f, 0x9b.toByte(), 0xd0.toByte()) + byteArrayOf(4) + "test".toByteArray()
-    @Test fun readsInfo() { val i = (decode(info) as InfoFrame).info; assertEquals(5950122, i.number); assertEquals("Max", i.name); assertEquals(82, i.battery); assertEquals(43.62, i.place!!.lat, .01); assertEquals(-79.51, i.place!!.lon, .01); assertTrue(i.radioOk && i.visible && !i.charging) }
+    @Test fun readsInfo() { val i = (decode(info) as InfoFrame).info; assertEquals(5950122, i.number); assertEquals("Max", i.name); assertEquals(82, i.battery); assertEquals(43.62, i.place!!.lat, .01); assertEquals(-79.51, i.place!!.lon, .01); assertTrue(i.radioOk && i.visible && !i.charging); assertEquals(0, i.relay); assertEquals(2, (decode(info.clone().also { it[11] = 0x9e.toByte() }) as InfoFrame).info.relay) }
     @Test fun piecesOfAnySize() { val f = Say.text(5950122, "Zoë"); for (size in 1..f.size) { val g = Frames(); val out = (f + f).toList().chunked(size).flatMap { g.add(it.toByteArray()) }; assertEquals(2, out.size); assertArrayEquals(f.copyOfRange(2, f.size), out[1]) } }
     @Test fun cutFramesAreRefused() { for (n in 1 until info.size) assertThrows(BadFrame::class.java) { decode(info.copyOf(n)) } }
     @Test fun standby() { assertEquals(StandbyFrame(30), decode(byteArrayOf(7, 30))); assertArrayEquals(byteArrayOf(1, 0, 15), Say.stay()) }
