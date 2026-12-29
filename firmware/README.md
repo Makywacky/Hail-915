@@ -1,4 +1,4 @@
-# Hail 915, software v10 (proof of concept)
+# Hail 915, software v11 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -10,7 +10,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - A tick means the text arrived. Without one it is still waiting, and goes out when the friend is heard again.
 - Positions go out every 9 to 14 s while moving and every minute while still, only to the friends you pick (up to 8), for the time you pick.
 - Up to 32 contacts. The last 150 messages are kept.
-- **Left or right hand:** a button on the Me page swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
+- **Left or right hand:** Settings (on the Me page) swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
 
 ## Put it on an ESP32-S3
 **Ready-made file** (v12 and v13 boards): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
@@ -39,7 +39,7 @@ The app is in `../android`. Its texts, friends, map and settings all go through 
 The bytes between them are described in `hail915/src/core/phone.h`. `android/app/test-key.jks` is public on purpose, so an app signed with it proves nothing about who made it.
 
 ## Mesh
-Every Hail passes on texts, friend requests and live positions for others, up to 6 times. It needs no setup, and it also helps people who are not your friends. Turn it off, or keep a Hail always awake for it, on the Me page or in the app.
+Every Hail passes on texts, friend requests and live positions for others, up to 6 times. It needs no setup, and it also helps people who are not your friends. Turn it off, or keep a Hail always awake for it, in Settings or in the app.
 
 - **Direct first:** a friend who was heard in the last 2 minutes gets four direct tries before others are asked.
 - **Paths:** each Hail remembers whom it hears, and through whom it heard others. A known path is used first. Whoever misses twice is dropped, and then everyone who hears the text passes it on, holding back when somebody else already did.
@@ -62,7 +62,7 @@ Simulated hunting groups in forest: 1 W, full whips, everyone in a random spot i
 More people means more traffic on the same channels, so it gets slower. This has never run on real radios.
 
 ## Talking
-Open a friend's chat (or use the last one) and hold **Talk**. The Me page sets what the button does, and how loud the speaker is.
+Open a friend's chat (or use the last one) and hold **Talk**. Settings, on the Me page, sets what the button does, and how loud the speaker is.
 
 - **Walkie-talkie:** it calls the friend, then sends while you speak, and they hear it while you speak. Let go, and they can answer. Only one can talk at a time.
 - **Voice message:** it records up to 38 s and sends it when you let go. Lost pieces are sent again until all is there. It stays in the chat, tap it to hear it again.
@@ -97,7 +97,7 @@ If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing
 | CS | GPIO13 | | | |
 
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, v8, v9 and v10 understand each other's texts, but only v10 can talk live.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, all versions from v8 understand each other's texts, but only v10 and newer can talk live.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.

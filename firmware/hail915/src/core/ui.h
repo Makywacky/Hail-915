@@ -14,8 +14,8 @@ struct Ui {
   uint32_t talkTo() const { return page == CHAT || page == CONTACT ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
   void goTo(double lat, double lon, int zoom);           // map start position
  private:
-  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE };
-  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY };
+  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS };
+  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
   Page page = CHATS, tab = CHATS, backTo = CHATS; uint32_t who = 0;
@@ -31,7 +31,7 @@ struct Ui {
   bool button(int x, int y, int w, const char* s, Act a, int32_t arg = 0, int style = 0);
   void header(const char* title, bool back); void tabs(); void keyboard(int y, const char* done, bool can); void field(int x, int y, int w, const char* hint);
   void face(float x, float y, float r, const msg::Contact& c); void chevron(int x, int y, bool left, uint16_t c); void tick(int x, int y, uint16_t c);
-  void setup(); void chats(); void friends(); void map(); void mePage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage();
+  void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage();
   const uint8_t* tile(int z, int x, int y); void mapTiles(int h); void centre(const msg::Fix& f); void away(const msg::Contact& c, char* o, size_t n); void ago(uint32_t ms, char* o, size_t n);
   void empty(const char* a, const char* b, int y);
   int wrap(int x, int y, int w, const char* s, const Font& f, uint16_t c, bool paint, int* widest = nullptr);
