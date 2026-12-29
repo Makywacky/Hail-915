@@ -49,5 +49,14 @@ class WholeTest {
         // the connection comes back by itself, and nothing is stored twice
         val before = Hail.store.chat(Hail.me, Hail.contacts.first { it.name == "Alex" }.number).size; inst.runOnMainSync { Hail.choose("tcp:10.0.2.2:9150") }; Thread.sleep(500); ui.waitUntil(20000) { Hail.connected }; Thread.sleep(3000)
         assertEquals(before, Hail.store.chat(Hail.me, Hail.contacts.first { it.name == "Alex" }.number).size)
+        // standby: a warning, a way to call it off, and a half-typed text that survives
+        val alex = Hail.contacts.first { it.name == "Alex" }.number; inst.runOnMainSync { Hail.stop(alex) }
+        ActivityScenario.launch<MainActivity>(Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)).use {
+            see("Alex"); ui.onNodeWithTag("chat Alex").performClick(); ui.onNodeWithTag("draft").performTextInput("Half a tex")
+            see("Disconnecting in", 70000); shot("standby-warning"); ui.onNodeWithText("Stay connected").performClick(); ui.waitUntil(8000) { Hail.standbyAt == 0L }; assertTrue(Hail.connected)
+            see("Disconnecting in", 70000); ui.waitUntil(40000) { Hail.asleep }; see("is in standby"); shot("standby"); ui.onNodeWithTag("draft").assertTextContains("Half a tex", substring = true)
+            ui.waitUntil(40000) { Hail.connected }; assertFalse(Hail.asleep); ui.onNodeWithTag("draft").assertTextContains("Half a tex", substring = true)
+            ui.onNodeWithContentDescription("Send").performClick(); see("Copy: Half a tex", 30000); assertEquals("", Hail.draft(alex)); shot("after-standby")
+        }
     }
 }

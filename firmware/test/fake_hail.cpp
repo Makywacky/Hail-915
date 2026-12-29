@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < N; i++) { n[i] = new Node(m[i]); n[i]->begin(i + 1); if (i || !fresh) n[i]->setName(nm[i]); gps(i); }
   auto run = [&](int ms) { for (; ms > 0; ms -= 10) { now_ += 10; air(); } }; run(8000);
   if (!fresh) { n[0]->add(n[1]->number); run(5000); n[1]->accept(n[0]->number); run(5000); n[1]->share(n[0]->number, 0); n[1]->sendText(n[0]->number, "Hey, I turned on live location"); run(9000); n[0]->sendText(n[1]->number, "Got it, I see you on the map"); run(5000); n[1]->sendText(n[0]->number, "Meet at the pier at 5?"); n[2]->add(n[0]->number); run(9000); }
-  Phone ph(*n[0], m[0]); ph.battery = 82; ph.satellites = 9; ph.version = "test"; char num[12]; numberText(n[0]->number, num); printf("Hail %s on port %d, Sam is %u, Kim is %u\n", num, port, (unsigned)n[2]->number, (unsigned)n[3]->number); fflush(stdout);
+  Phone ph(*n[0], m[0]); ph.battery = 82; ph.satellites = 9; ph.version = "test"; ph.restAfter = 45000; ph.warnMs = 15000; uint32_t asleepTill = 0; char num[12]; numberText(n[0]->number, num); printf("Hail %s on port %d, Sam is %u, Kim is %u\n", num, port, (unsigned)n[2]->number, (unsigned)n[3]->number); fflush(stdout);
   int s = socket(AF_INET, SOCK_STREAM, 0), one = 1, c = -1; setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one); sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(INADDR_ANY); if (bind(s, (sockaddr*)&a, sizeof a) || listen(s, 1)) { perror("port"); return 1; } fcntl(s, F_SETFL, O_NONBLOCK);
   int heard[N] = {0}; for (int i = 0; i < N; i++) heard[i] = n[i]->nMessages; uint32_t moveAt = 0; timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0); uint32_t from = now_;
   while (true) {
@@ -35,7 +35,9 @@ int main(int argc, char** argv) {
     for (int i = 1; i < N; i++) { for (int k = 0; k < n[i]->nContacts; k++) if (n[i]->contacts[k].state == ASKS_ME) n[i]->accept(n[i]->contacts[k].number);      // friends accept, and answer every text
       if (n[i]->nMessages > heard[i]) { Message& x = n[i]->messages[heard[i]++]; if (x.state == INCOMING) { char r[TEXT_LEN + 1]; snprintf(r, sizeof r, "Copy: %.140s", x.text); uint32_t to = x.number; n[i]->sendText(to, r); heard[i] = n[i]->nMessages; } } }
     if (now_ - moveAt > 3000) { moveAt = now_; double w = now_ / 60000.0; lat[1] = 43.6262 + .003 * sin(w); lon[1] = -79.4988 + .004 * cos(w); gps(1); gps(0); }
-    if (c < 0) { c = accept(s, nullptr, nullptr); if (c >= 0) { fcntl(c, F_SETFL, O_NONBLOCK); setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one); ph.opened(); puts("phone connected"); fflush(stdout); } }
+    if (ph.open() && ph.mayStandby(false) && n[0]->readyToSleep(ph.restAfter)) { close(c); c = -1; ph.closed(); asleepTill = now_ + 9000; puts("standby"); fflush(stdout); }      // sleeps for 9 s, then someone presses its button
+    if (asleepTill && now_ >= asleepTill) { asleepTill = 0; n[0]->wokeUp(true); puts("awake"); fflush(stdout); }
+    if (c < 0 && !asleepTill) { c = accept(s, nullptr, nullptr); if (c >= 0) { fcntl(c, F_SETFL, O_NONBLOCK); setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one); ph.opened(); puts("phone connected"); fflush(stdout); } }
     if (c >= 0) {
       uint8_t b[512]; ssize_t k = read(c, b, sizeof b); if (k > 0) ph.feed(b, k); else if (k == 0) { close(c); c = -1; ph.closed(); puts("phone left"); fflush(stdout); }
       size_t z; if (c >= 0 && (z = ph.take(b, 180))) for (size_t at = 0; at < z;) { ssize_t w = write(c, b + at, z - at); if (w > 0) at += w; else usleep(1000); }

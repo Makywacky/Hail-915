@@ -71,6 +71,8 @@ class Node {
   static uint8_t homeChannel(uint32_t number) { return (number * 2654435761u >> 8) % WAKE_CHANNELS; }   // spare one, for friends who missed the last one
   void newWakeChannel();
   void used() { usedAt = t(); saidNight = false; }
+  uint32_t lastUse() const { return usedAt; }
+  bool restful(uint32_t after);               // unused for this long, and nothing going on
   bool readyToSleep(uint32_t after = STANDBY_AFTER);   // says good night first, then true
   uint32_t sleepFor();                        // ms until something has to be tried again
   void wokeUp(bool byPerson);

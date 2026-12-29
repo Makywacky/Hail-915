@@ -65,7 +65,8 @@ struct Bt {
     esp_ble_gap_set_security_param(ESP_BLE_SM_SET_INIT_KEY, &keys, 1); esp_ble_gap_set_security_param(ESP_BLE_SM_SET_RSP_KEY, &keys, 1); esp_ble_gap_set_security_param(ESP_BLE_SM_ONLY_ACCEPT_SPECIFIED_SEC_AUTH, &only, 1);
     up = true; return esp_ble_gatts_app_register(0) == ESP_OK;
   }
-  void end() { if (!up) return; up = false; clear(); esp_bluedroid_disable(); esp_bluedroid_deinit(); btStop(); if (in) xStreamBufferReset(in); }
+  void end() { if (!up) return; up = false; if (connected) { drop(); for (int i = 0; i < 80 && connected; i++) delay(10); } clear();     // says goodbye, so that the phone knows at once
+    esp_bluedroid_disable(); esp_bluedroid_deinit(); btStop(); if (in) xStreamBufferReset(in); }
   void drop() { if (connected) esp_ble_gap_disconnect(peer); }
   bool ready() { return connected && subscribed; }
   bool canSend() { if (waiting && millis() - sentAt > 5000) drop(); return ready() && !waiting; }                         // one piece at a time: the phone confirms each

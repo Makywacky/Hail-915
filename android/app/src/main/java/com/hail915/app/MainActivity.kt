@@ -10,6 +10,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
@@ -92,8 +93,19 @@ class MainActivity : ComponentActivity(), LocationListener {
     } }
 }
 
+/** The warning before the Hail goes to standby, on every page. */
+@Composable private fun StandbyBar() {
+    val at = Hail.standbyAt; if (at == 0L || !Hail.connected) return
+    val left by produceState(((at - SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0), at) { while (true) { value = ((at - SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0); delay(250) } }
+    Row(Modifier.fillMaxWidth().background(Card2).padding(16.dp, 10.dp, 10.dp, 10.dp).testTag("standby"), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(if (left > 0) "Disconnecting in $left s" else "Disconnecting now", fontWeight = FontWeight.SemiBold); Text("Your Hail is going to standby. Unsent text is saved.", color = Dim, fontSize = 13.sp) }
+        Spacer(Modifier.width(10.dp)); Button({ Hail.stay() }) { Text("Stay connected") }
+    }
+}
+
 @Composable private fun StatusBar() {
-    if (Hail.connected) return
+    if (Hail.connected) { StandbyBar(); return }
+    if (Hail.asleep) { Text("Your Hail is in standby. Press its power button to reconnect.", Modifier.fillMaxWidth().background(Card2).padding(16.dp, 12.dp), fontSize = 14.sp); return }
     Row(Modifier.fillMaxWidth().background(Card2).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(16.dp), Hot, 2.dp); Spacer(Modifier.width(12.dp))
         Text(when (Hail.status) { Status.PAIRING -> "Type the code your Hail shows"; Status.CONNECTING -> "Connecting"; else -> "Looking for your Hail. If it is asleep, press its power button." }, fontSize = 14.sp)
@@ -146,18 +158,18 @@ fun state(c: Contact) = when { c.state == Friendship.ASKED -> "Waiting for them 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun Chat(c: Contact, snack: SnackbarHostState, back: () -> Unit) {
-    val x = LocalContext.current; val all = remember(Hail.texts, c.number) { Hail.store.chat(Hail.me, c.number).asReversed() }; var draft by rememberSaveable(c.number) { mutableStateOf("") }; var more by remember { mutableStateOf(false) }; val list = rememberLazyListState()
+    val x = LocalContext.current; val all = remember(Hail.texts, c.number) { Hail.store.chat(Hail.me, c.number).asReversed() }; val draft = Hail.draft(c.number); var more by remember { mutableStateOf(false) }; val list = rememberLazyListState()
     DisposableEffect(c.number) { Hail.openChat = c.number; Hail.read(c.number); LinkService.clear(x, c.number); onDispose { Hail.openChat = null } }
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(life, c.number) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) Hail.openChat = null; if (e == androidx.lifecycle.Lifecycle.Event.ON_START) { Hail.openChat = c.number; Hail.read(c.number); LinkService.clear(x, c.number) } }; life.lifecycle.addObserver(o); onDispose { life.lifecycle.removeObserver(o) } }
     LaunchedEffect(all.firstOrNull()?.id) { list.animateScrollToItem(0) }
-    fun send() { val s = draft.trim(); if (s.isNotEmpty() && bytesOf(s) <= TEXT_MAX && Hail.text(c.number, s)) draft = "" }
-    Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = { TopAppBar({ Column { Text(c.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(where(c) ?: state(c), color = Dim, fontSize = 13.sp, maxLines = 1) } }, navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-        actions = { IconButton({ more = true }) { Icon(Icons.Filled.MoreVert, "More") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Card)) },
+    fun send() { val s = draft.trim(); if (s.isNotEmpty() && bytesOf(s) <= TEXT_MAX && Hail.text(c.number, s)) Hail.draft(c.number, "") }
+    Scaffold(snackbarHost = { SnackbarHost(snack) }, topBar = { Column { TopAppBar({ Column { Text(c.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(where(c) ?: state(c), color = Dim, fontSize = 13.sp, maxLines = 1) } }, navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        actions = { IconButton({ more = true }) { Icon(Icons.Filled.MoreVert, "More") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Card)); StandbyBar() } },
         bottomBar = { Column(Modifier.background(Card).navigationBarsPadding().imePadding()) {
-            if (!Hail.connected) Text("Your Hail is not connected", Modifier.padding(20.dp, 8.dp, 20.dp, 0.dp), color = Dim, fontSize = 13.sp); val left = TEXT_MAX - bytesOf(draft)
+            if (!Hail.connected) Text(if (Hail.asleep) "Your Hail is in standby. Press its power button to reconnect." else "Your Hail is not connected", Modifier.padding(20.dp, 8.dp, 20.dp, 0.dp), color = Dim, fontSize = 13.sp); val left = TEXT_MAX - bytesOf(draft)
             Row(Modifier.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextField(draft, { draft = it }, Modifier.weight(1f).testTag("draft"), placeholder = { Text("Text") }, maxLines = 5, shape = RoundedCornerShape(24.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), colors = TextFieldDefaults.colors(focusedContainerColor = Card2, unfocusedContainerColor = Card2, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent), suffix = if (left < 40) { { Text("$left", color = if (left < 0) Bad else Dim, fontSize = 13.sp) } } else null)
+                TextField(draft, { Hail.draft(c.number, it); Hail.typing() }, Modifier.weight(1f).testTag("draft"), placeholder = { Text("Text") }, maxLines = 5, shape = RoundedCornerShape(24.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), colors = TextFieldDefaults.colors(focusedContainerColor = Card2, unfocusedContainerColor = Card2, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent), suffix = if (left < 40) { { Text("$left", color = if (left < 0) Bad else Dim, fontSize = 13.sp) } } else null)
                 Spacer(Modifier.width(8.dp)); FilledIconButton(::send, Modifier.size(48.dp), draft.isNotBlank() && left >= 0 && Hail.connected) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
             } } }) { p ->
         if (all.isEmpty()) Box(Modifier.padding(p)) { Empty("No texts yet", "Say something to ${c.title}.") }
