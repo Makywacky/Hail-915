@@ -108,6 +108,8 @@ class Node {
   bool visible = true, numberClash = false;
   uint8_t relay = 1; uint32_t passedOn = 0;   // for others: 0 nothing, 1 pass on, 2 pass on and never go to standby for it
   void setRelay(uint8_t v) { relay = v > 2 ? 1 : v; touch(); }
+  bool rightHand = false;                     // true: Talk and Power swap places, for holding it in the right hand
+  void setRightHand(bool v) { rightHand = v; touch(); }
   Fix fix;
   Contact contacts[MAX_CONTACTS]; int nContacts = 0;
   Message messages[MAX_MESSAGES]; int nMessages = 0;

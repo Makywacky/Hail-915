@@ -469,7 +469,7 @@ static constexpr uint32_t MAGIC = 0x317A4D53;
 void Node::store() {
   dirty = false; size_t sz = sizeof(SavedHead) + nContacts * sizeof(SavedContact) + nMessages * sizeof(Message);
   uint8_t* buf = (uint8_t*)calloc(1, sz); if (!buf) return;
-  SavedHead* h = (SavedHead*)buf; h->magic = MAGIC; h->number = number; h->nC = nContacts; h->nM = nMessages; memcpy(h->name, name, sizeof name); h->visible = visible | relay << 1 | 8;
+  SavedHead* h = (SavedHead*)buf; h->magic = MAGIC; h->number = number; h->nC = nContacts; h->nM = nMessages; memcpy(h->name, name, sizeof name); h->visible = visible | relay << 1 | 8 | rightHand << 4;
   uint8_t* q = buf + sizeof *h;
   for (int i = 0; i < nContacts; i++, q += sizeof(SavedContact)) { SavedContact s; memset(&s, 0, sizeof s); Contact& c = contacts[i]; s.number = c.number; s.device = c.device; s.state = c.state; s.renamed = c.renamed; s.unread = c.unread; memcpy(s.name, c.name, sizeof s.name); memcpy(q, &s, sizeof s); }
   memcpy(q, messages, nMessages * sizeof(Message)); hal.save(buf, sz); free(buf);
@@ -478,7 +478,7 @@ void Node::restore() {
   size_t max = sizeof(SavedHead) + MAX_CONTACTS * sizeof(SavedContact) + MAX_MESSAGES * sizeof(Message); uint8_t* buf = (uint8_t*)malloc(max); if (!buf) return;
   size_t n = hal.load(buf, max); SavedHead h; if (n >= sizeof h) memcpy(&h, buf, sizeof h);
   if (n >= sizeof h && h.magic == MAGIC && h.nC <= MAX_CONTACTS && h.nM <= MAX_MESSAGES && n == sizeof h + h.nC * sizeof(SavedContact) + h.nM * sizeof(Message)) {
-    number = h.number; memcpy(name, h.name, sizeof name); name[NAME_LEN] = 0; visible = h.visible & 1; relay = h.visible & 8 ? h.visible >> 1 & 3 : 1; if (relay > 2) relay = 1; nContacts = h.nC; nMessages = h.nM; uint8_t* q = buf + sizeof h;
+    number = h.number; memcpy(name, h.name, sizeof name); name[NAME_LEN] = 0; visible = h.visible & 1; relay = h.visible & 8 ? h.visible >> 1 & 3 : 1; if (relay > 2) relay = 1; rightHand = h.visible & 16; nContacts = h.nC; nMessages = h.nM; uint8_t* q = buf + sizeof h;
     for (int i = 0; i < nContacts; i++, q += sizeof(SavedContact)) { SavedContact s; memcpy(&s, q, sizeof s); Contact& c = contacts[i]; c = Contact(); c.number = s.number; c.device = s.device; c.state = Friend(s.state); c.renamed = s.renamed; c.unread = s.unread; memcpy(c.name, s.name, sizeof c.name); c.name[NAME_LEN] = 0; }
     memcpy(messages, q, nMessages * sizeof(Message));
   }

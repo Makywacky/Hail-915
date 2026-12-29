@@ -70,7 +70,7 @@ The E32 has a small antenna socket and an antenna pad. Which of the two is live 
 - Before switching the peripherals off, set every pin that goes to them low or floating.
 - **Bay on** needs the booster on first. The USB-C data lines are cut while the bay is on. Charging goes on.
 - To talk to a computer over USB-C, take the module out of the bay first.
-- Hold Talk and tap Reset for update mode.
+- Hold the button on the left side (Talk) and tap Reset for update mode, also when the two buttons are swapped for right-hand use.
 - The radio has no reset line (it resets itself at power-up). Use DIO1 for the hop signal. The touch panel has no interrupt line, so poll it.
 - Full 1 W in Canada is for hopping over 50 or more channels in 902 to 928 MHz (RSS-247). The anti-jam hopping needs that anyway.
 

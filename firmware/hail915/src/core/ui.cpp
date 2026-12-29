@@ -63,6 +63,7 @@ void Ui::doit(Act a, int32_t v) {
     case SHAREFOR: me.share(who, v); open(CONTACT); break;
     case STOPA: me.stopSharing(v); break;
     case RELAY: me.setRelay((me.relay + 1) % 3); break;
+    case HAND: me.setRightHand(!me.rightHand); break;
     case STOPALL: for (int i = 0; i < me.nContacts; i++) me.stopSharing(me.contacts[i].number); break;
     case ONMAP: if (c && c->pos.ok) { pick = who; follow = false; placed = true; centre(c->pos); if (mz < 14) mz = 14; open(MAP); } break;
     case PICK: pick = v; if (Contact* k = me.find(v)) if (k->pos.ok) { centre(k->pos); follow = false; } break;
@@ -221,7 +222,7 @@ void Ui::mePage() {
   if (me.fix.ok) snprintf(b, 48, "%d satellites", satellites); else snprintf(b, 48, satellites ? "Searching, %d seen" : "Searching", satellites); row("GPS", b, me.fix.ok ? GOOD : INK);
   if (me.fix.ok) { snprintf(b, 48, "%.5f, %.5f", me.fix.lat / 1e7, me.fix.lon / 1e7); row("Position", b, INK); } row("Radio", radioOk ? "Working" : "Not answering", radioOk ? GOOD : BAD); row("Map card", cardOk ? "Found" : "Missing", cardOk ? GOOD : BAD); row("Phone", phone ? "Connected" : "Not connected", phone ? GOOD : INK);
   snprintf(b, 48, "%u sent, %u heard", (unsigned)me.sentPackets, (unsigned)me.gotPackets); row("Packets", b, INK); snprintf(b, 48, "%u", (unsigned)me.passedOn); row("Passed on for others", b, INK); y += 8;
-  button(16, y, 288, me.visible ? "Visible to people nearby" : "Hidden from people nearby", VISIBLE, 0, 1); y += 52; button(16, y, 288, me.relay == 2 ? "Pass on for others, never sleep" : me.relay ? "Pass on for others" : "Do not pass on for others", RELAY, 0, 1); y += 52; if (int k = me.sharingWith()) { snprintf(b, 48, "Stop sharing location (%d)", k); button(16, y, 288, b, STOPALL, 0, 2); y += 52; } if (!me.nContacts) { button(16, y, 288, "Get another number", NEWNUM, 0, 1); y += 52; }
+  button(16, y, 288, me.visible ? "Visible to people nearby" : "Hidden from people nearby", VISIBLE, 0, 1); y += 52; button(16, y, 288, me.relay == 2 ? "Pass on for others, never sleep" : me.relay ? "Pass on for others" : "Do not pass on for others", RELAY, 0, 1); y += 52; button(16, y, 288, me.rightHand ? "Right hand: Talk on the right" : "Left hand: Talk on the left", HAND, 0, 1); y += 52; if (int k = me.sharingWith()) { snprintf(b, 48, "Stop sharing location (%d)", k); button(16, y, 288, b, STOPALL, 0, 2); y += 52; } if (!me.nContacts) { button(16, y, 288, "Get another number", NEWNUM, 0, 1); y += 52; }
   scrollMax = y + scroll - TOP - LISTH; g.unclip(); tabs();
 }
 // ------------------------------------------------------------------ map
