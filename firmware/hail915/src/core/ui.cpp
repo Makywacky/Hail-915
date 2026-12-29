@@ -56,7 +56,7 @@ void Ui::doit(Act a, int32_t v) {
     case ACCEPTA: me.accept(v); break;
     case DECLINE: me.remove(v); if (page == CONTACT) open(FRIENDSP); break;
     case SENDT: if (me.sendText(who, edit)) { edit[0] = 0; shift = true; stick = true; } break;
-    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME) open(backTo); else if (page == SHARE) open(CONTACT); else if (page == SETUP) open(ME); break;
+    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME) open(backTo); else if (page == SHARE) open(CONTACT); else if (page == SETUP || page == SETTINGS) open(ME); break;
     case RENAME: if (c) { strcpy(edit, c->name); shift = false; syms = false; backTo = CONTACT; open(NAME); } break;
     case REMOVEA: if (wasSure) { me.remove(who); open(FRIENDSP); } else { sure = true; sureAt = hal.ms(); } break;
     case SHAREA: open(SHARE); break;
@@ -65,6 +65,7 @@ void Ui::doit(Act a, int32_t v) {
     case RELAY: me.setRelay((me.relay + 1) % 3); break;
     case HAND: me.setRightHand(!me.rightHand); break;
     case TALKMODE: me.setClipMode(!me.clipMode); break;
+    case OPENSET: open(SETTINGS); break;
     case VOLUME: me.setVolume(me.volume + 1); break;
     case PLAY: if (v >= 0 && v < me.nMessages) io.play(me.messages[v].number, me.messages[v].seq); break;
     case STOPALL: for (int i = 0; i < me.nContacts; i++) me.stopSharing(me.contacts[i].number); break;
@@ -219,14 +220,26 @@ void Ui::chat() {
   field(10, bot + 2, 300, "Message"); keyboard(kb, "Send", *edit);
 }
 void Ui::mePage() {
-  header("Me", false); char b[48]; g.clip(0, TOP, W, LISTH); int y = TOP - scroll; g.text(16, y + 4, "Your number", F16, DIM); numberText(me.number, b); g.text(16, y + 26, b, B34, INK); g.text(16, y + 74, me.name, B22, INK, 190); button(218, y + 66, 86, "Edit", EDITME, 0, 1); y += 122;
+  header("Me", false); char b[48]; g.clip(0, TOP, W, LISTH); int y = TOP - scroll; g.text(16, y + 4, "Your number", F16, DIM); numberText(me.number, b); g.text(16, y + 26, b, B34, INK); g.text(16, y + 74, me.name, B22, INK, 190); button(218, y + 66, 86, "Edit", EDITME, 0, 1); y += 118; button(16, y, 288, "Settings", OPENSET, 0, 1); y += 56;
   if (me.numberClash) y += wrap(16, y, 288, "Another messenger in range uses this number. Agree on who changes.", F16, BAD, true) + 10;
   auto row = [&](const char* k, const char* v, uint16_t c) { g.text(16, y + 9, k, F16, DIM); g.text(W - 16 - widthOf(v, F16), y + 9, v, F16, c); g.rect(16, y + 37, W - 32, 1, CARD); y += 38; };
   if (me.fix.ok) snprintf(b, 48, "%d satellites", satellites); else snprintf(b, 48, satellites ? "Searching, %d seen" : "Searching", satellites); row("GPS", b, me.fix.ok ? GOOD : INK);
   if (me.fix.ok) { snprintf(b, 48, "%.5f, %.5f", me.fix.lat / 1e7, me.fix.lon / 1e7); row("Position", b, INK); } row("Radio", radioOk ? "Working" : "Not answering", radioOk ? GOOD : BAD); row("Map card", cardOk ? "Found" : "Missing", cardOk ? GOOD : BAD); row("Phone", phone ? "Connected" : "Not connected", phone ? GOOD : INK);
   snprintf(b, 48, "%u sent, %u heard", (unsigned)me.sentPackets, (unsigned)me.gotPackets); row("Packets", b, INK); snprintf(b, 48, "%u", (unsigned)me.passedOn); row("Passed on for others", b, INK); y += 8;
-  button(16, y, 288, me.visible ? "Visible to people nearby" : "Hidden from people nearby", VISIBLE, 0, 1); y += 52; button(16, y, 288, me.relay == 2 ? "Pass on for others, never sleep" : me.relay ? "Pass on for others" : "Do not pass on for others", RELAY, 0, 1); y += 52; button(16, y, 288, me.rightHand ? "Right hand: Talk on the right" : "Left hand: Talk on the left", HAND, 0, 1); y += 52; button(16, y, 288, me.clipMode ? "Talk sends a voice message" : "Talk is a walkie-talkie", TALKMODE, 0, 1); y += 52; button(16, y, 288, me.volume == 0 ? "Speaker: loud" : me.volume == 1 ? "Speaker: middle" : "Speaker: quiet", VOLUME, 0, 1); y += 52; if (int k = me.sharingWith()) { snprintf(b, 48, "Stop sharing location (%d)", k); button(16, y, 288, b, STOPALL, 0, 2); y += 52; } if (!me.nContacts) { button(16, y, 288, "Get another number", NEWNUM, 0, 1); y += 52; }
+  if (int k = me.sharingWith()) { snprintf(b, 48, "Stop sharing location (%d)", k); button(16, y, 288, b, STOPALL, 0, 2); y += 52; }
   scrollMax = y + scroll - TOP - LISTH; g.unclip(); tabs();
+}
+void Ui::settingsPage() {                       // one row for each setting, a tap goes to the next choice
+  header("Settings", true); g.clip(0, TOP, W, H - TOP); int y = TOP - scroll;
+  auto row = [&](const char* name, const char* about, const char* value, Act a) {
+    bool on = pressed >= 0 && hits[pressed].act == a; if (on) g.rect(0, y, W, 63, CARD); g.text(16, y + 11, name, B16, INK); g.text(16, y + 35, about, F13, DIM); g.text(W - 16 - widthOf(value, B16), y + 11, value, B16, HOT); g.rect(16, y + 63, W - 32, 1, CARD); hit(0, y, W, 64, a); y += 64; };
+  row("Talk button", me.clipMode ? "Records, then sends it when you let go" : "They hear you while you speak", me.clipMode ? "Voice message" : "Walkie-talkie", TALKMODE);
+  row("Holding hand", me.rightHand ? "Talk is on the right, Power on the left" : "Talk is on the left, Power on the right", me.rightHand ? "Right" : "Left", HAND);
+  row("Speaker", "For talking and voice messages", me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet", VOLUME);
+  row("Show me nearby", me.visible ? "People in range can find you" : "Only friends know you are here", me.visible ? "On" : "Off", VISIBLE);
+  row("Pass on for others", me.relay == 2 ? "Never sleeps, uses more battery" : me.relay ? "Helps messages reach further" : "Only your own messages", me.relay == 2 ? "Always" : me.relay ? "On" : "Off", RELAY);
+  if (!me.nContacts) row("Get another number", "Only possible before you add friends", "Change", NEWNUM);
+  scrollMax = y + scroll - H; g.unclip();
 }
 // ------------------------------------------------------------------ map
 void Ui::centre(const Fix& f) { double la = f.lat * 1.7453292519943295e-9; mx = f.lon / 3.6e9 + .5; my = .5 - log(tan(la) + 1 / cos(la)) / 6.283185307179586; }
@@ -272,7 +285,7 @@ bool Ui::draw() {
     wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return true;
   }
   if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == CONTACT || page == SHARE) scrollMax = 0;
-  switch (page) { case SETUP: setup(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; }
+  switch (page) { case SETUP: setup(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; }
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); g.text((W - widthOf(banner, B16)) / 2, 15, banner, B16, bannerKind == 2 ? INK : ONHOT, W); }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
   if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { pressed = i; break; } }
