@@ -16,7 +16,7 @@ jobs:
       - name: Build
         working-directory: android
         run: |
-          gradle wrapper --gradle-version 8.14.3 --quiet && ./gradlew --console=plain -q testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest
+          ./gradlew --console=plain -q testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest
           cp app/build/outputs/apk/release/app-release.apk ../hail-915-app.apk
       - uses: actions/upload-artifact@v4
         with: { name: app, path: hail-915-app.apk }
