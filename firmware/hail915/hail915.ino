@@ -9,13 +9,17 @@
 #include "src/board/screen.h"
 #include "src/board/gps.h"
 #include "src/core/ui.h"
+#include "src/core/phone.h"
+#include "src/core/small.h"
+#include "src/board/bt.h"
+#include "src/board/oled.h"
 
-SPIClass lcdSpi(FSPI); Screen screen(lcdSpi); Radio radio; Gps gps; uint32_t gpsAt = 0, clockAt = 0; bool sdOk = false;
+SPIClass lcdSpi(FSPI); Screen screen(lcdSpi); Radio radio; Gps gps; Bt bt; Oled oled(lcdSpi); bool bigScreen = true; msg::Phone* phone = nullptr; uint32_t gpsAt = 0, clockAt = 0; bool sdOk = false;
 
 struct Machine : msg::Hal, UiHal {
   uint32_t ms() override { return millis(); }
   uint32_t rnd() override { return esp_random(); }
-  uint32_t epoch() override { return gps.epoch ? gps.epoch + (millis() - clockAt) / 1000 : 0; }
+  uint32_t epoch() override { return gps.epoch ? gps.epoch + (millis() - clockAt) / 1000 : phone ? phone->epoch() : 0; }
   void save(const void* p, size_t n) override {            // new file first, then swap, so a power cut never loses the old one
     File f = LittleFS.open("/new.bin", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/new.bin", "/state.bin");
   }
@@ -34,15 +38,20 @@ int batteryPercent() {                                     // the board halves t
 bool partsOn = true; void parts(bool on);
 void wake(bool on) { if (on && !partsOn) parts(true); awake = on; usedAt = millis(); if (on && node) node->used(); screen.light(on ? 200 : 0); if (on && node) node->changed++; }
 
+bool screenThere() { for (int i = 0; i < 6; i++) { Wire.beginTransmission(0x38); if (!Wire.endTransmission()) return true; delay(60); } return false; }   // its touch chip answers
+void startBt() { char s[24] = "Hail "; msg::numberText(node->number, s + 5); if (!bt.begin(s)) Serial.println("Bluetooth did not start"); }
+
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_PER_EN, OUTPUT); digitalWrite(PIN_PER_EN, LOW); pinMode(PIN_VIB, OUTPUT); digitalWrite(PIN_VIB, LOW); pinMode(PIN_AMP_EN, OUTPUT); digitalWrite(PIN_AMP_EN, LOW); pinMode(PIN_BAY_ON, OUTPUT); digitalWrite(PIN_BAY_ON, LOW);
   pinMode(PIN_POWER, INPUT_PULLUP); pinMode(PIN_TALK, INPUT_PULLUP); pinMode(PIN_VBUS, INPUT); pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   if (!(pixels = (uint16_t*)ps_malloc(W * H * 2))) { while (true) { Serial.println("No PSRAM: choose PSRAM: OPI PSRAM in the Tools menu (N16R8 module)."); delay(2000); } }
   lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat");
+  if (!(bigScreen = screenThere())) oled.begin();
   Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin();
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
+  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "6"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 
@@ -58,17 +67,30 @@ void gpsClock() {
 void parts(bool on) {
   partsOn = on;
   if (!on) { screen.light(0); SD.end(); sdOk = false; digitalWrite(PIN_SD_CS, LOW); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_PER_EN, HIGH); return; }
-  digitalWrite(PIN_SD_CS, HIGH); digitalWrite(PIN_LCD_CS, HIGH); digitalWrite(PIN_PER_EN, LOW); delay(30); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); ui->cardOk = sdOk; node->changed++;
+  digitalWrite(PIN_SD_CS, HIGH); digitalWrite(PIN_LCD_CS, HIGH); digitalWrite(PIN_PER_EN, LOW); delay(30); screen.begin(); if (!bigScreen) oled.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); ui->cardOk = sdOk; node->changed++;
 }
 // After three minutes without use: tell friends the channel to wake us on, then sleep until a call, a button or the next retry.
 void standby() {
-  bool idle = false; if (awake || !radio.ok || digitalRead(PIN_VBUS)) return;             // not while charging
+  bool idle = false; if (bt.connected || awake || !radio.ok || digitalRead(PIN_VBUS)) return;             // not while charging
   radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
+  bt.end(); phone->closed();                                                                                   // it cannot run while the ESP32 sleeps
   if (partsOn) { parts(false); node->fix.ok = false; gps.ok = false; }
   static Radio::Packet in; auto why = radio.standby(node->wakeCh, msg::Node::homeChannel(node->number), node->sleepFor(), in, [](const uint8_t* p, size_t n) { return node->wakesMe(p, n); });
   node->wokeUp(why != Radio::TIME_UP); if (why == Radio::TIME_UP) return;                                            // only a retry: leave the screen and GPS off
   parts(true);
   if (why == Radio::CALL) node->received(in.d, in.n, in.rssi, in.mode); else { while (!digitalRead(PIN_POWER)) delay(10); wake(true); }
+}
+
+// Bytes between the app and the Hail, one piece at a time.
+void phoneLink(uint32_t now) {
+  static bool was = false; static uint8_t b[512]; static int32_t code = -1; static uint32_t named = 0;
+  if (!bt.up) { if (partsOn) startBt(); named = node->number; return; }
+  if (named != node->number && !bt.connected) { bt.end(); startBt(); named = node->number; }                     // a new number: a new name on the air
+  bt.tick(); bool is = bt.ready(); if (is != was) { was = is; if (is) phone->opened(); else phone->closed(); ui->phone = is; node->changed++; }
+  if (code != bt.code) { code = bt.code; ui->code = code; node->changed++; if (code >= 0) { Serial.printf("Pairing code: %06ld\n", (long)code); wake(true); } }
+  phone->battery = ui->battery; phone->charging = ui->charging; phone->satellites = ui->satellites; phone->cardOk = ui->cardOk;
+  for (size_t n; (is || !bt.connected) && (n = bt.get(b, sizeof b));) phone->feed(b, n);     // left alone until the line above knows the phone is there
+  if (bt.canSend()) if (size_t n = phone->take(b, bt.room())) bt.send(b, n);
 }
 
 void loop() {
@@ -78,10 +100,13 @@ void loop() {
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
     if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else l.offer(buf, n, hop::Speed(node->mode), node->answer, node->twice); } });
   while (Serial1.available()) if (gps.feed(Serial1.read())) {
-    gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh); f.battery = ui->battery; static msg::Fix shown; node->setFix(f); ui->satellites = gps.sats;
+    if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh); f.battery = ui->battery; static msg::Fix shown; if (!f.ok && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f = node->fix; node->setFix(f); ui->satellites = gps.sats;
     if (f.ok != shown.ok || msg::metres(f, shown) > 5) { shown = f; node->changed++; }
   }
-  if (node->fix.ok && now - gpsAt > 10000) { node->fix.ok = false; node->changed++; }
+  if (node->fix.ok && now - gpsAt > 10000 && !(phone->phoneFix.ok && now - phone->phoneFixAt < 60000)) { node->fix.ok = false; node->changed++; }
+  static uint32_t placeAt = 0; bool lent = phone->phoneFix.ok && now - phone->phoneFixAt < 60000;                  // no GPS here: use the phone's position
+  if (lent && !gps.ok && placeAt != phone->phoneFixAt) { placeAt = phone->phoneFixAt; msg::Fix f = phone->phoneFix; f.battery = ui->battery; node->setFix(f); node->changed++; }
+  phoneLink(now);
   node->loop();
   static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes); }); }
   static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); ui->charging = digitalRead(PIN_VBUS); }
@@ -89,8 +114,10 @@ void loop() {
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(PIN_POWER);
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) wake(!awake); }                                    // power button: screen on and off
   if (!pw && now - pwAt > 3000) { screen.light(0); node->changed++; delay(1800); node->loop(); while (!digitalRead(PIN_POWER)) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_POWER, 0); esp_deep_sleep_start(); }   // hold 3 s: off
-  static uint32_t tAt = 0; if (partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
+  static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
   if (awake && now - usedAt > 60000) wake(false);
   standby();
-  if (awake && ui->draw()) screen.show(pixels);
+  if (bigScreen) { if (awake && ui->draw()) screen.show(pixels); return; }
+  static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
+  if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = now | 1; smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk); oled.show(pixels); }
 }

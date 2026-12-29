@@ -9,6 +9,7 @@ struct Ui {
   void touch(int kind, int x, int y);                    // 0 down, 1 move, 2 up
   bool draw();                                           // true when the picture changed
   int battery = 0; bool charging = false, radioOk = true, cardOk = true; int satellites = 0;
+  int code = -1; bool phone = false;                     // pairing code to show, and whether a phone is connected
   void goTo(double lat, double lon, int zoom);           // map start position
  private:
   enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE };
