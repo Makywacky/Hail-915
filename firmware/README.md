@@ -1,4 +1,4 @@
-# Hail 915, software v9 (proof of concept)
+# Hail 915, software v10 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -61,6 +61,30 @@ Simulated hunting groups in forest: 1 W, full whips, everyone in a random spot i
 
 More people means more traffic on the same channels, so it gets slower. This has never run on real radios.
 
+## Talking
+Open a friend's chat (or use the last one) and hold **Talk**. The Me page sets what the button does, and how loud the speaker is.
+
+- **Walkie-talkie:** it calls the friend, then sends while you speak, and they hear it while you speak. Let go, and they can answer. Only one can talk at a time.
+- **Voice message:** it records up to 38 s and sends it when you let go. Lost pieces are sent again until all is there. It stays in the chat, tap it to hear it again.
+- **Not heard live?** If the friend gets less than 60% of it, or cannot be reached live, the whole recording goes out as a voice message by itself. This only works up to 39 s, and not after it switched to the clear sound.
+- **Two kinds of sound:** Far is Codec2 at 1300 bit/s, robotic. Clear is Opus at 6000 bit/s, close to a phone call. It starts with Far. The listener's Hail measures the signal and asks for Clear when it is strong, and for Far again when pieces get lost.
+- **Lost pieces** are bridged with a short fading sound. In Clear, a sixth packet can replace any one of the five others in the same second. In Far, the good parts of a damaged packet are still used.
+- Speech goes straight to the friend, never through others. Texts wait until the talking is over.
+
+Simulated, two Hails, 8 conversations of each kind with several sets of random numbers:
+
+| | Speech heard | Delay at the start | An answer |
+| --- | --- | --- | --- |
+| Good signal, 30 s | 98 to 100% | 3 to 5 s | about 2 to 3 s |
+| Only Far gets through | 99 to 100% | 4 to 6 s | about 2 to 3 s |
+| 10% of packets lost | 84 to 92% | 4 to 8 s | about 2 to 3 s |
+| Clear stops working halfway | 77 to 87% | 3 to 5 s | about 2 to 3 s |
+| 5 of 50 channels jammed | 59 to 74% | 4 to 9 s | about 2 to 3 s |
+
+Now and then an answer is not heard live and arrives as a voice message instead. The microphone, the speaker and the speed of the compressors have never been tried on a real ESP32. The serial log counts frames that took too long.
+
+`tools/get_codecs.py` makes `src/codec2` and `src/opus` from the original projects.
+
 ## Small test screen
 If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing code, your number and the last text. All on 3.3 V:
 
@@ -73,7 +97,7 @@ If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing
 | CS | GPIO13 | | | |
 
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v8 and v9 can only talk to each other.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, v8, v9 and v10 understand each other's texts, but only v10 can talk live.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.
@@ -82,7 +106,8 @@ Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers
 | --- | --- | --- | --- |
 | Long | texts | SF12, 125 kHz, warm-up cut to 6 symbols | 2.9 s, sent twice |
 | Far | positions, hellos, friends with a strong signal | SF11, 250 kHz | 0.7 s |
-| Fast | voice clips | SF9, 250 kHz | |
+| Fast | speech, far sound | SF9, 250 kHz | |
+| Clear | speech, clear sound | SF7, 500 kHz | |
 
 Long only fits the 0.4 s limit because the warm-up is as short as the chip allows. The chip can first hop after the first header symbol, so the opening lasts 0.37 s. Everyone listens in long mode every third second. To a friend who was clearly strong in the last 2 minutes, texts go in far mode, with every sixth try in long mode.
 
@@ -111,13 +136,13 @@ The text itself arrives before the tick: in a separate run half of them were in 
 Simulated texts delivered within 60 s to a nearby friend: 100% with 5 of 50 channels jammed, about 85% with 15, about 10% with 25, none with all jammed.
 
 ## Not in this version
-Encryption, compass, sound, USB bay. Voice: the sending part works in simulation (`Node::sendClip`), but recording, compressing and playing do not exist yet.
+Encryption, compass, USB bay. Talking from the phone app, and to more than one friend at once.
 
 ## Tests
     g++ -std=c++17 test/test.cpp hail915/src/core/node.cpp -o t && ./t
     g++ -std=c++17 -O2 test/hop_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o h && ./h
 
-`./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in about 3% of clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
+`./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in a few clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
 
     g++ -std=c++17 test/phone_test.cpp hail915/src/core/node.cpp hail915/src/core/phone.cpp -o p && ./p    g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o m && ./m
 

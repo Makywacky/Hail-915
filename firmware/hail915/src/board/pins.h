@@ -27,3 +27,7 @@
 #define PIN_VIB 46
 #define PIN_LCD_DC 47
 #define PIN_LCD_MOSI 48
+#define PIN_MIC 1
+#define PIN_I2S_DOUT 16
+#define PIN_I2S_BCLK 17
+#define PIN_I2S_WS 18

@@ -13,8 +13,9 @@
 #include "src/core/small.h"
 #include "src/board/bt.h"
 #include "src/board/oled.h"
+#include "src/board/sound.h"
 
-SPIClass lcdSpi(FSPI); Screen screen(lcdSpi); Radio radio; Gps gps; Bt bt; Oled oled(lcdSpi); bool bigScreen = true; msg::Phone* phone = nullptr; uint32_t gpsAt = 0, clockAt = 0; bool sdOk = false;
+SPIClass lcdSpi(FSPI); Screen screen(lcdSpi); Radio radio; Gps gps; Bt bt; Oled oled(lcdSpi); Sound sound; bool bigScreen = true; msg::Phone* phone = nullptr; uint32_t gpsAt = 0, clockAt = 0; bool sdOk = false;
 
 struct Machine : msg::Hal, UiHal {
   uint32_t ms() override { return millis(); }
@@ -27,6 +28,8 @@ struct Machine : msg::Hal, UiHal {
   bool readTile(int z, int x, int y, uint8_t* to) override { if (!sdOk) return false; char p[48]; snprintf(p, sizeof p, "/maps/%d/%d/%d.til", z, x, y); File f = SD.open(p); if (!f) return false; bool ok = f.read(to, TILE) == TILE; f.close(); return ok; }
   void buzz() override { digitalWrite(PIN_VIB, HIGH); vibOff = millis() + 140; }
   uint32_t vibOff = 0;
+  void hear(uint32_t from) override; void sound(msg::Quality q, uint16_t at, const uint8_t* d) override { ::sound.add(q, at, d); } void hearEnd() override { ::sound.liveEnd(); }
+  void clip(uint32_t from, const uint8_t* p, size_t n) override; void play(uint32_t number, uint16_t seq) override;
 } machine;
 
 msg::Node* node; Ui* ui; uint16_t* pixels; bool awake = true; uint32_t usedAt = 0;
@@ -35,11 +38,58 @@ int batteryPercent() {                                     // the board halves t
   static float v = 0; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; static const float P[][2] = {{3.3f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}};
   if (v <= P[0][0]) return 1; for (int i = 1; i < 6; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
 }
-bool partsOn = true; void parts(bool on);
+bool partsOn = true; void parts(bool on); void wake(bool on); int talkPin();
 void wake(bool on) { if (on && !partsOn) parts(true); awake = on; usedAt = millis(); if (on && node) node->used(); screen.light(on ? 200 : 0); if (on && node) node->changed++; }
 
 int powerPin() { return node->rightHand ? PIN_TALK : PIN_POWER; }   // right hand mode swaps the two buttons
 int talkPin() { return node->rightHand ? PIN_POWER : PIN_TALK; }
+
+// Talking. The Talk button records while it is held. Frames go to the radio part as they come, or are kept for a voice message.
+static void clipName(char* s, size_t n, uint32_t number, uint16_t seq) { snprintf(s, n, "/v%07lu-%05u", (unsigned long)number, seq); }
+void Machine::hear(uint32_t from) { ::sound.live(); wake(true); ui->lastTalk = from; }
+void Machine::clip(uint32_t from, const uint8_t* p, size_t n) {
+  // keep it, and forget the ones whose message is gone
+  std::vector<String> old; File d = LittleFS.open("/"); if (d) while (File f = d.openNextFile()) { String s = f.name(); if (s.startsWith("/")) s = s.substring(1); unsigned long num; unsigned seq; if (sscanf(s.c_str(), "v%7lu-%5u", &num, &seq) != 2) continue; bool still = false; for (int i = 0; i < node->nMessages; i++) still |= node->messages[i].number == num && node->messages[i].seq == seq; if (!still) old.push_back("/" + s); }
+  for (String& s : old) LittleFS.remove(s);
+  char s[32]; clipName(s, sizeof s, from, node->lastClip); File f = LittleFS.open(s, "w"); if (f) { f.write(p, n); f.close(); }
+  wake(true); if (!node->clipMode && !::sound.recording() && !::sound.playing()) ::sound.play(p, n);        // set as walkie-talkie: let it be heard at once
+}
+void Machine::play(uint32_t number, uint16_t seq) {
+  if (::sound.recording() || node->talkFrom) return; char s[32]; clipName(s, sizeof s, number, seq); File f = LittleFS.open(s, "r"); if (!f) return; std::vector<uint8_t> b(min((size_t)f.size(), (size_t)msg::MAX_CLIP)); size_t n = f.read(b.data(), b.size()); f.close(); if (n) ::sound.play(b.data(), n);
+}
+char news[40] = {0}; uint32_t newsAt = 0;
+void tellUser(const char* s) { strlcpy(news, s, sizeof news); newsAt = millis(); machine.buzz(); }
+void talk(uint32_t now) {
+  static bool was = false; static uint32_t at = 0, startAt = 0, to = 0; static bool mine = false, asClip = false; static uint8_t* kept = (uint8_t*)ps_malloc(msg::MAX_CLIP); static size_t n = 0; static uint8_t endWas = 0; static msg::Clip clipWas = msg::NO_CLIP;
+  bool down = !digitalRead(talkPin()) && node->ready(); if (down && !awake) wake(true); Sound::Frame f;
+  if (down != was && now - at > 30) {
+    at = now; was = down;
+    if (down) {
+      to = ui->talkTo(); if (!to) for (int i = 0; i < node->nContacts; i++) if (node->contacts[i].state == msg::FRIENDS) { to = to ? 1 : node->contacts[i].number; }      // only one friend: that one
+      msg::Contact* c = to > 1 ? node->find(to) : nullptr; usedAt = now; node->used();
+      if (!sound.ready) tellUser("The sound does not work"); else if (!c) tellUser("Open a chat first"); else if (c->state != msg::FRIENDS) tellUser("Not friends yet"); else if (node->talkFrom) tellUser("Wait until they finish"); else if (node->busyTalking()) tellUser("Still sending the last one");
+      else { asClip = node->clipMode; mine = asClip || node->talkStart(to); if (mine) { ui->lastTalk = to; n = 0; startAt = now; news[0] = 0; endWas = 0; sound.quality = speech::FARQ; sound.record(); } }
+    } else if (mine) sound.stop();
+  }
+  if (mine) {
+    usedAt = now; while (sound.get(f)) { if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } }
+    sound.quality = asClip ? speech::FARQ : node->quality();
+    if (down && now - startAt > (asClip ? 38000u : 300000u)) { sound.stop(); machine.buzz(); }
+    if (!sound.recording()) { while (sound.get(f)) if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } mine = false; if (!asClip) node->talkStop(); else if (n < 6 * 13) tellUser("Hold Talk while you speak"); else if (!node->sendClip(to, kept, n)) tellUser("Could not send it"); }
+  }
+  if (node->talkEnd != endWas) { endWas = node->talkEnd; if (endWas == msg::Node::TOO_FAR) tellUser("They did not hear all of it"); }
+  if (node->clipState != clipWas) { clipWas = node->clipState; if (clipWas == msg::ARRIVED) tellUser("Voice message arrived"); else if (clipWas == msg::FAILED) tellUser("Voice message did not arrive"); }
+  // what it says over the title
+  char b[40] = {0}; uint8_t kind = 2; auto name = [](uint32_t k) { msg::Contact* c = node->find(k); return c && c->name[0] ? c->name : "them"; };
+  if (mine && asClip) { snprintf(b, sizeof b, "Recording, %lu s", (unsigned long)(now - startAt) / 1000); kind = 0; }
+  else if (mine) { snprintf(b, sizeof b, node->talking == msg::Node::LIVE ? "Talking to %s" : "Speak, reaching %s", name(to)); kind = 0; }
+  else if (node->talkFrom || (sound.playing() && sound.in.on)) { snprintf(b, sizeof b, "%s is talking", name(ui->lastTalk)); kind = 1; }
+  else if (sound.playing()) snprintf(b, sizeof b, "Playing");
+  else if (node->busyTalking()) snprintf(b, sizeof b, node->clipState >= msg::CALLING && node->clipState <= msg::SENDING_FAR ? "Sending voice message" : "Sending the last words");
+  else if (news[0] && now - newsAt < 4000) strlcpy(b, news, sizeof b); else news[0] = 0;
+  if (strcmp(b, ui->banner)) { strlcpy(ui->banner, b, sizeof ui->banner); ui->bannerKind = kind; node->changed++; }
+  sound.volume = node->volume; if (sound.playing()) usedAt = now;
+}
 
 bool screenThere() { for (int i = 0; i < 6; i++) { Wire.beginTransmission(0x38); if (!Wire.endTransmission()) return true; delay(60); } return false; }   // its touch chip answers
 void startBt() { char s[24] = "Hail "; msg::numberText(node->number, s + 5); if (!bt.begin(s)) Serial.println("Bluetooth did not start"); }
@@ -49,12 +99,12 @@ void setup() {
   pinMode(PIN_PER_EN, OUTPUT); digitalWrite(PIN_PER_EN, LOW); pinMode(PIN_VIB, OUTPUT); digitalWrite(PIN_VIB, LOW); pinMode(PIN_AMP_EN, OUTPUT); digitalWrite(PIN_AMP_EN, LOW); pinMode(PIN_BAY_ON, OUTPUT); digitalWrite(PIN_BAY_ON, LOW);
   pinMode(PIN_POWER, INPUT_PULLUP); pinMode(PIN_TALK, INPUT_PULLUP); pinMode(PIN_VBUS, INPUT); pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   if (!(pixels = (uint16_t*)ps_malloc(W * H * 2))) { while (true) { Serial.println("No PSRAM: choose PSRAM: OPI PSRAM in the Tools menu (N16R8 module)."); delay(2000); } }
-  lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat");
+  sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat");
   if (!(bigScreen = screenThere())) oled.begin();
   Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin();
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
-  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "9"; phone->radioOk = r; startBt();
+  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "10"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 
@@ -74,7 +124,7 @@ void parts(bool on) {
 }
 // After three minutes without use: tell friends the channel to wake us on, then sleep until a call, a button or the next retry.
 void standby() {
-  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || !radio.ok || digitalRead(PIN_VBUS);             // not while pairing or charging
+  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || sound.playing() || sound.recording() || !radio.ok || digitalRead(PIN_VBUS);             // not while pairing or charging
   if (!phone->mayStandby(busy) || busy) return;                                                                // a phone gets a warning 30 s before
   radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
   bt.end(); phone->closed(); ui->phone = false;                                                                                   // it cannot run while the ESP32 sleeps
@@ -101,6 +151,8 @@ void loop() {
   uint32_t now = millis(); static uint8_t buf[256];
   static Radio::Packet in; while (radio.get(in)) node->received(in.d, in.n, in.rssi, in.mode);
   radio.with([&](hop::Link& l) { l.me = node->number; static uint32_t fixed = 0; if (fixed != l.fixes) { fixed = l.fixes; node->beingRepaired(); } l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
+    l.earClear(node->earClear()); l.clearOut = node->nextClear(); if (l.wantsBurst()) { uint8_t how; while (size_t n = node->nextTalk(buf, how)) l.addBurst(buf, n, hop::Speed(how)); }
+    if (node->urgent()) l.dropReply();
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
     if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else l.offer(buf, n, hop::Speed(node->mode), node->answer, node->twice); } });
   while (Serial1.available()) if (gps.feed(Serial1.read())) {
@@ -111,8 +163,8 @@ void loop() {
   static uint32_t placeAt = 0; bool lent = phone->phoneFix.ok && now - phone->phoneFixAt < 60000;                  // no GPS here: use the phone's position
   if (lent && !gps.ok && placeAt != phone->phoneFixAt) { placeAt = phone->phoneFixAt; msg::Fix f = phone->phoneFix; f.battery = ui->battery; node->setFix(f); node->changed++; }
   phoneLink(now);
-  node->loop();
-  static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes); }); }
+  node->loop(); talk(now);
+  static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); }
   static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); ui->charging = digitalRead(PIN_VBUS); }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
@@ -123,5 +175,5 @@ void loop() {
   standby();
   if (bigScreen) { if (awake && ui->draw()) screen.show(pixels); return; }
   static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
-  if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = now | 1; smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk); oled.show(pixels); }
+  if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = now | 1; smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk, ui->banner); oled.show(pixels); }
 }

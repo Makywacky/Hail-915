@@ -14,7 +14,7 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | --- | --- |
 | Schematic (v13) | Done |
 | Circuit board (v13) | Laid out and rule-checked, never built |
-| Software (v9) | Compiles, tested on simulated radios, never run on real hardware |
+| Software (v10) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | **None.** Anyone with a similar radio can read messages and positions |
 
 Do not rely on it in an emergency.
@@ -29,10 +29,11 @@ Do not rely on it in an emergency.
 - **Android app:** texts, friends and map on your phone, over Bluetooth. First version, not yet tried with real Bluetooth
 - **Mesh:** every Hail passes on texts and positions for others who can't reach each other
 - **Two copies:** a long-range text goes out twice in a row, and the receiver combines the good parts of damaged copies
+- **Talking:** hold the Talk button. Your friend hears you a few seconds later, while you are still speaking. Out of reach, it goes as a voice message
 - **Channel hopping:** 50 channels, a new one every second, against interference and simple jammers
 - **Standby:** both radio and processor sleep, and a friend's call wakes them in about ten seconds
 
-Planned: encryption, push-to-talk voice (the radio part is ready), and maps downloaded over Wi-Fi.
+Planned: encryption, and maps downloaded over Wi-Fi.
 
 ## Hardware
 
@@ -70,4 +71,4 @@ You may build and change it for personal use. You may not sell it, sell devices 
 
 ## Credits
 
-Demo map data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Font: Inter, SIL Open Font License 1.1.
+Demo map data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Font: Inter, SIL Open Font License 1.1. Speech: [Codec2](https://github.com/drowe67/codec2) (LGPL 2.1) and [Opus](https://opus-codec.org) (BSD).

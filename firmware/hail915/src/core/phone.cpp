@@ -72,7 +72,7 @@ void Phone::next() {
       if (nHave == MAX_MESSAGES) {                    // forget the fingerprints of messages that are gone
         int k = 0; for (int a = 0; a < nHave; a++) { bool still = false; for (int b = 0; b < me.nMessages && !still; b++) still = print(me.messages[b]) == have[a]; if (still) have[k++] = have[a]; } nHave = k; if (nHave == MAX_MESSAGES) nHave--;
       }
-      have[nHave++] = p; start(F_MESSAGE); u32(m.number); u16(m.seq); u8(m.state); u32(m.epoch); u8(all); str(m.text); end(); return;
+      have[nHave++] = p; start(F_MESSAGE); u32(m.number); u16(m.seq); u8(m.state); u32(m.epoch); u8(all); str(m.shown()); end(); return;
     }
     seen = me.changed; all = false; if (!told) { told = true; start(F_SYNCED); end(); return; }
   }
