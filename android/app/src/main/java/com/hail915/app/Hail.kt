@@ -116,7 +116,7 @@ object Hail : LinkEvents {
     fun text(n: Int, s: String) = say(Say.text(n, s)).also { if (it) unanswered += n to s }
     fun stay() { if (connected) { stayedAt = SystemClock.elapsedRealtime(); link?.send(Say.stay()) } }
     fun typing() { if (standbyAt != 0L || SystemClock.elapsedRealtime() - stayedAt > 20000) stay() }      // typing counts as using the Hail
-    fun share(n: Int, seconds: Int) = say(Say.share(n, seconds)); fun stop(n: Int) = say(Say.stop(n)); fun look() = say(Say.look()); fun visible(v: Boolean) = say(Say.visible(v))
+    fun share(n: Int, seconds: Int) = say(Say.share(n, seconds)); fun stop(n: Int) = say(Say.stop(n)); fun look() = say(Say.look()); fun visible(v: Boolean) = say(Say.visible(v)); fun relay(v: Int) = say(Say.relay(v))
     fun read(n: Int) { if (connected && (find(n)?.unread ?: 0) > 0) link?.send(Say.read(n)) }
     fun lend(p: Place, kmh: Int) { if (connected) link?.send(Say.place(p, kmh)) }
     var lending: Boolean get() = prefs.getBoolean("lend", false); set(v) { prefs.edit().putBoolean("lend", v).apply() }

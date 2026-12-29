@@ -14,10 +14,12 @@ data class Place(val lat: Double, val lon: Double)
 data class Info(
     val number: Int, val name: String, val battery: Int, val charging: Boolean, val radioOk: Boolean, val cardOk: Boolean, val visible: Boolean,
     val clash: Boolean, val satellites: Int, val place: Place?, val version: String,
+    val relay: Int = 1,       // for others: 0 nothing, 1 pass on, 2 pass on and never sleep
 )
 data class Contact(
     val number: Int, val state: Friendship, val unread: Int, val live: Boolean, val sharing: Boolean, val asleep: Boolean, val calling: Boolean,
     val heardAgo: Long?, val rssi: Int, val place: Place?, val placeAgo: Long, val kmh: Int, val battery: Int, val shareMinutes: Long, val name: String,
+    val hops: Int = 0,        // how many other Hails are in between, 3 = three or more
 ) { val title get() = name.ifEmpty { pretty(number) } }
 data class Wired(val number: Int, val seq: Int, val state: Sent, val epoch: Long, val old: Boolean, val text: String)
 data class Near(val number: Int, val rssi: Int, val ago: Long, val name: String)
@@ -55,12 +57,12 @@ fun decode(f: ByteArray): FromHail? {
     return when (f.firstOrNull()?.toInt()) {
         1 -> {
             r.u8(); val number = r.i32(); val name = r.str(); val battery = r.u8(); val x = r.u8(); val sats = r.u8(); val place = r.place(); val version = r.str()
-            InfoFrame(Info(number, name, battery, x and 1 != 0, x and 4 != 0, x and 8 != 0, x and 16 != 0, x and 32 != 0, sats, place.takeIf { x and 2 != 0 }, version))
+            InfoFrame(Info(number, name, battery, x and 1 != 0, x and 4 != 0, x and 8 != 0, x and 16 != 0, x and 32 != 0, sats, place.takeIf { x and 2 != 0 }, version, x shr 6))
         }
         2 -> ContactsFrame(List(r.u8()) {
             val number = r.i32(); val state = Friendship.entries.getOrNull(r.u8()) ?: throw BadFrame(); val unread = r.u8(); val x = r.u8(); val heard = r.u32(); val rssi = -r.u8()
             val place = r.place(); val kmh = r.u8(); val battery = r.u8(); val placeAgo = r.u32(); val minutes = r.u32(); val name = r.str()
-            Contact(number, state, unread, x and 2 != 0, x and 4 != 0, x and 8 != 0, x and 16 != 0, heard.takeIf { x and 1 != 0 }, rssi, place.takeIf { x and 32 != 0 }, placeAgo, kmh, battery, minutes, name)
+            Contact(number, state, unread, x and 2 != 0, x and 4 != 0, x and 8 != 0, x and 16 != 0, heard.takeIf { x and 1 != 0 }, rssi, place.takeIf { x and 32 != 0 }, placeAgo, kmh, battery, minutes, name, x shr 6)
         })
         3 -> { val number = r.i32(); val seq = r.u16(); val state = Sent.entries.getOrNull(r.u8()) ?: throw BadFrame(); val epoch = r.u32(); val old = r.u8() != 0; MessageFrame(Wired(number, seq, state, epoch, old, r.str())) }
         4 -> NearbyFrame(List(r.u8()) { val n = r.i32(); val rssi = -r.u8(); val ago = r.u32(); Near(n, rssi, ago, r.str()) })
@@ -107,6 +109,7 @@ object Say {
     fun look() = frame(11)
     fun visible(v: Boolean) = frame(12) { write(if (v) 1 else 0) }
     fun time(epoch: Long) = frame(13) { i32(epoch.toInt()) }
+    fun relay(v: Int) = frame(16) { write(v) }
     fun stay() = frame(15)
     fun place(p: Place, kmh: Int) = frame(14) { i32(Math.round(p.lat * 1e7).toInt()); i32(Math.round(p.lon * 1e7).toInt()); write(kmh.coerceIn(0, 255)) }
 }

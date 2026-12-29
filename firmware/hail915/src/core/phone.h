@@ -8,7 +8,7 @@ namespace msg {
 constexpr uint8_t PHONE_VERSION = 1;
 constexpr int PHONE_TEXT = 200, PHONE_FRAME = 2400;
 enum FromHail : uint8_t { F_INFO = 1, F_CONTACTS = 2, F_MESSAGE = 3, F_NEARBY = 4, F_ANSWER = 5, F_SYNCED = 6, F_STANDBY = 7 };
-enum FromPhone : uint8_t { P_HELLO = 1, P_NAME, P_ADD, P_ACCEPT, P_REMOVE, P_RENAME, P_TEXT, P_SHARE, P_STOP, P_READ, P_LOOK, P_VISIBLE, P_TIME, P_PLACE, P_STAY };
+enum FromPhone : uint8_t { P_HELLO = 1, P_NAME, P_ADD, P_ACCEPT, P_REMOVE, P_RENAME, P_TEXT, P_SHARE, P_STOP, P_READ, P_LOOK, P_VISIBLE, P_TIME, P_PLACE, P_STAY, P_RELAY };
 
 class Phone {
  public:

@@ -32,6 +32,7 @@ void Phone::frame(const uint8_t* p, size_t n) {
     case P_VISIBLE: v = r.u8(); if ((ok = r.ok)) { me.visible = v; me.changed++; } break;
     case P_TIME: v = r.u32(); if ((ok = r.ok && v > 1700000000u)) { clock = v; clockAt = hal.ms(); } break;
     case P_PLACE: { Fix f; f.lat = r.u32(); f.lon = r.u32(); f.kmh = r.u8(); if ((ok = r.ok && f.lat >= -900000000 && f.lat <= 900000000)) { f.ok = true; phoneFix = f; phoneFixAt = hal.ms(); } } break;
+    case P_RELAY: v = r.u8(); if ((ok = r.ok && v < 3)) me.setRelay(v); break;
     case P_STAY: ok = true; break;                   // me.used() below does it
     default: break;
   }
@@ -54,14 +55,14 @@ void Phone::next() {
   if (answers) { start(F_ANSWER); u8(answer[0].cmd); u8(answer[0].ok); end(); answers--; memmove(answer, answer + 1, answers * sizeof(Answer)); return; }
   if (notice) { notice = false; uint32_t left = warned && now - warnedAt < warnMs ? (warnMs - (now - warnedAt) + 999) / 1000 : warned; start(F_STANDBY); u8(left); end(); return; }        // seconds until it disconnects, 0 = called off
   if (due(infoAt, 500)) {
-    infoAt = now | 1; start(F_INFO); u8(PHONE_VERSION); u32(me.number); str(me.name); u8(battery); u8(charging | me.fix.ok << 1 | radioOk << 2 | cardOk << 3 | me.visible << 4 | me.numberClash << 5); u8(satellites); u32(me.fix.lat); u32(me.fix.lon); str(version); end();
+    infoAt = now | 1; start(F_INFO); u8(PHONE_VERSION); u32(me.number); str(me.name); u8(battery); u8(charging | me.fix.ok << 1 | radioOk << 2 | cardOk << 3 | me.visible << 4 | me.numberClash << 5 | me.relay << 6); u8(satellites); u32(me.fix.lat); u32(me.fix.lon); str(version); end();
     uint32_t s = sum(out, outN); if (s != infoSum) { infoSum = s; return; } outN = 0;
   }
   if (due(listAt, 1000)) {
     listAt = now | 1; start(F_CONTACTS); u8(me.nContacts);
     // ages are rounded, so that a quiet Hail does not keep sending the same list
     auto age = [&](uint32_t at) { uint32_t s = (now - at) / 1000; return s < 60 ? s / 10 * 10 : s < 3600 ? s / 60 * 60 : s / 600 * 600; };
-    for (int i = 0; i < me.nContacts; i++) { const Contact& c = me.contacts[i]; u32(c.number); u8(c.state); u8(c.unread); u8(c.heard | c.live << 1 | c.sharing << 2 | c.asleep << 3 | c.calling << 4 | c.pos.ok << 5); u32(c.heard ? age(c.heardAt) : 0); u8(-c.rssi > 255 ? 255 : c.rssi > 0 ? 0 : -c.rssi); u32(c.pos.lat); u32(c.pos.lon); u8(c.pos.kmh); u8(c.pos.battery); u32(c.pos.ok ? age(c.posAt) : 0); u32(c.sharing && c.shareUntil ? (c.shareUntil - now) / 60000 + 1 : 0); str(c.name); }
+    for (int i = 0; i < me.nContacts; i++) { const Contact& c = me.contacts[i]; u32(c.number); u8(c.state); u8(c.unread); u8((c.lastSeen() != 0) | c.live << 1 | c.sharing << 2 | c.asleep << 3 | c.calling << 4 | c.pos.ok << 5 | (c.hops > 3 ? 3 : c.hops) << 6); u32(c.lastSeen() ? age(c.lastSeen()) : 0); u8(-c.rssi > 255 ? 255 : c.rssi > 0 ? 0 : -c.rssi); u32(c.pos.lat); u32(c.pos.lon); u8(c.pos.kmh); u8(c.pos.battery); u32(c.pos.ok ? age(c.posAt) : 0); u32(c.sharing && c.shareUntil ? (c.shareUntil - now) / 60000 + 1 : 0); str(c.name); }
     end(); uint32_t s = sum(out, outN); if (s != listSum) { listSum = s; return; }
     start(F_NEARBY); u8(me.nNearby); for (int i = 0; i < me.nNearby; i++) { const Nearby& x = me.nearby[i]; u32(x.number); u8(-x.rssi); u32(age(x.at)); str(x.name); } end(); s = sum(out, outN); if (s != nearSum) { nearSum = s; return; } outN = 0;
   }
