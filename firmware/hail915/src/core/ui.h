@@ -3,17 +3,19 @@
 #include "gfx.h"
 #include "node.h"
 constexpr int TILE = 512 + 256 * 256;                    // a 256-colour palette (16-bit colours), then one byte per pixel
-struct UiHal { virtual bool readTile(int z, int x, int y, uint8_t* to) = 0; virtual void buzz() {} virtual ~UiHal() {} };
+struct UiHal { virtual bool readTile(int z, int x, int y, uint8_t* to) = 0; virtual void buzz() {} virtual void play(uint32_t number, uint16_t seq) {} virtual ~UiHal() {} };
 struct Ui {
   Ui(msg::Node& n, msg::Hal& h, UiHal& u, uint16_t* px) : g(px), me(n), hal(h), io(u) {}
   void touch(int kind, int x, int y);                    // 0 down, 1 move, 2 up
   bool draw();                                           // true when the picture changed
   int battery = 0; bool charging = false, radioOk = true, cardOk = true; int satellites = 0;
   int code = -1; bool phone = false;                     // pairing code to show, and whether a phone is connected
+  char banner[40] = {0}; uint8_t bannerKind = 0;         // over the title: 0 you talk, 1 they talk, 2 only news
+  uint32_t talkTo() const { return page == CHAT || page == CONTACT ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
   void goTo(double lat, double lon, int zoom);           // map start position
  private:
   enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE };
-  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND };
+  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
   Page page = CHATS, tab = CHATS, backTo = CHATS; uint32_t who = 0;

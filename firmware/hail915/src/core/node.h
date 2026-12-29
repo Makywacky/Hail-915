@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include "talk.h"
 
 namespace msg {
 
@@ -17,7 +18,8 @@ constexpr int WAKE_CHANNELS = 50; constexpr uint32_t STANDBY_AFTER = 180000;   /
 constexpr int MAX_SHARE = 8;                  // friends in one position packet
 constexpr int CLIP_PART = 200, CLIP_PARTS = 32, MAX_CLIP = CLIP_PART * CLIP_PARTS;   // compressed voice, about 40 s at 1.3 kbit/s
 constexpr int MAX_HOPS = 6;                   // how many others may pass a packet on
-constexpr int MAX_PACKET = 14 + 4 + CLIP_PART;
+constexpr int TALK_FULL = 14 + 5 + FAR_FRAMES * 13 + 9;       // the largest live speech packet
+constexpr int MAX_PACKET = TALK_FULL;
 enum Clip : uint8_t { NO_CLIP, CALLING, SENDING_FAST, SENDING_FAR, ARRIVED, FAILED };
 
 struct Hal {                                  // what the protocol needs from the machine it runs on
@@ -26,11 +28,14 @@ struct Hal {                                  // what the protocol needs from th
   virtual uint32_t epoch() { return 0; }      // seconds since 1970 from GPS, 0 when unknown
   virtual void save(const void*, size_t) {}
   virtual size_t load(void*, size_t) { return 0; }
-  virtual void clip(uint32_t from, const uint8_t*, size_t) {}   // a voice clip arrived, still compressed
+  virtual void clip(uint32_t from, const uint8_t*, size_t) {}   // a voice clip arrived, still compressed. It is also a message, with number from and seq lastClip
+  virtual void hear(uint32_t from) {}         // a friend starts to talk
+  virtual void sound(Quality, uint16_t at, const uint8_t*) {}      // one frame of it, at in units of 20 ms
+  virtual void hearEnd() {}
   virtual ~Hal() {}
 };
 
-enum Type : uint8_t { HELLO = 1, WHO, REQUEST, ACCEPT, REMOVE, TEXT, ACK, POSITION, STOP, VOICE_ON, VOICE, VOICE_GOT, WAKE, SLEEPING, MESH };
+enum Type : uint8_t { TALK = 0, HELLO = 1, WHO, REQUEST, ACCEPT, REMOVE, TEXT, ACK, POSITION, STOP, VOICE_ON, VOICE, VOICE_GOT, WAKE, SLEEPING, MESH };
 enum Mode : uint8_t { M_FAR = 0, M_FAST = 1, M_LONG = 2, M_CALL = 3 };   // same order as the radio's modes; M_CALL = wake burst, then this packet
 enum Friend : uint8_t { NONE, ASKED, ASKS_ME, FRIENDS };
 enum Sent : uint8_t { INCOMING, WAITING, DELIVERED };
@@ -51,7 +56,8 @@ struct Contact {
   uint32_t lastSeen() const { return !heard ? meshAt : meshAt && (int32_t)(meshAt - heardAt) > 0 ? meshAt : heardAt; }     // 0 = never
   bool sharing = false; uint32_t shareUntil = 0;   // you share with them; 0 = until stopped
 };
-struct Message { uint32_t number; uint32_t epoch; uint16_t seq; Sent state; char text[TEXT_LEN + 1]; };
+constexpr char VOICE_MARK = 14;              // a message text that starts with this is a voice message. Text from others can never contain it
+struct Message { uint32_t number; uint32_t epoch; uint16_t seq; Sent state; char text[TEXT_LEN + 1]; bool voice() const { return text[0] == VOICE_MARK; } const char* shown() const { return text + voice(); } };
 struct Nearby { uint32_t number; uint32_t at; int16_t rssi; char name[NAME_LEN + 1]; };
 
 class Node {
@@ -70,7 +76,7 @@ class Node {
   bool answer = false; bool twice = false;                        // the packet nextPacket just made is for one person, who will answer
   uint8_t mode = M_FAR, callCh = 0;           // how to send the packet nextPacket just made, and for M_CALL on which wake channel
   bool voiceMode();                           // true: use the fast mode now
-  bool voiceShared() const { return clipState == CALLING && callTries > 1; }
+  bool voiceShared() const { return (clipState == CALLING || talking == REACHING) && callTries > 1; }
 
   // standby
   uint8_t wakeCh = 0;                         // where we can be woken. Told in every packet, new after each standby
@@ -97,6 +103,15 @@ class Node {
   bool share(uint32_t number, uint32_t seconds);   // 0 = until stopped
   void stopSharing(uint32_t number);
   bool sendClip(uint32_t number, const uint8_t* p, size_t n);   // tries the fast mode, falls back to the far one
+  // Live speech: talkStart, then a talkFrame for everything recorded with quality(), then talkStop. If the friend does not hear it live, it goes out as a clip.
+  enum Talk : uint8_t { SILENT, REACHING, LIVE, CHECKING }; Talk talking = SILENT; uint32_t talkTo = 0, talkFrom = 0;    // talkFrom: who we are listening to
+  enum TalkEnd : uint8_t { NOT_YET, HEARD, AS_CLIP, TOO_FAR } talkEnd = NOT_YET;
+  bool talkStart(uint32_t number); void talkFrame(Quality q, const uint8_t* d, bool quiet = false); void talkStop(); Quality quality();
+  bool busyTalking() const { return talking != SILENT || clipState == CALLING || clipState == SENDING_FAST || clipState == SENDING_FAR; }
+  size_t nextTalk(uint8_t* out, uint8_t& how);  // the packets of one burst, one by one until 0. how: 1 FAST, 3 CLEAR
+  bool nextClear() { return said.n && said.at(0).q; }
+  bool urgent() { bool u = hurry; hurry = false; return u; }     // forget the answer that still waits in the radio, ours is more important
+  bool earClear() const { return talkFrom && ear; }
   int sharingWith() const;
   void setFix(const Fix& f) { fix = f; }
   void lookNearby();
@@ -110,6 +125,8 @@ class Node {
   void setRelay(uint8_t v) { relay = v > 2 ? 1 : v; touch(); }
   bool rightHand = false;                     // true: Talk and Power swap places, for holding it in the right hand
   void setRightHand(bool v) { rightHand = v; touch(); }
+  uint8_t clipMode = 0, volume = 0;           // the Talk button: 0 walkie-talkie, 1 voice message. volume: 0 loud, 1 middle, 2 quiet
+  void setClipMode(uint8_t v) { clipMode = v & 1; touch(); } void setVolume(uint8_t v) { volume = v % 3; touch(); } uint16_t lastClip = 0;
   Fix fix;
   Contact contacts[MAX_CONTACTS]; int nContacts = 0;
   Message messages[MAX_MESSAGES]; int nMessages = 0;
@@ -120,6 +137,10 @@ class Node {
   uint32_t sentPackets = 0, gotPackets = 0;
 
  private:
+  Outgoing said; bool pressed = false, saidEnd = false, keepable = true, wantClear = false; uint8_t talkId = 0; uint32_t wantAt = 0, reportAt = 0, talkAt = 0, wantFrom = 0; int endsLeft = 0, liveFrames = 0, burstK = -1, burstPackets = 0, burstFrames = 0; uint8_t parity[CLEAR_FRAMES * 45];
+  uint32_t tellClearAt = 0; bool ended = false, hurry = false, ear = false, gotEnd = false; uint8_t hearId = 0, lastHearId = 0; uint32_t heardTalk = 0, flipAt = 0, toldAt = 0, lastHearFrom = 0, lastHearAt = 0, noClearUntil = 0, expectAt = 0; uint16_t endAt = 0; uint32_t gotUnits = 0, hadUnits = 0; uint16_t hadAt = 0; int16_t talkRssi = -128; int tellAgain = 0; uint32_t tellTo = 0, tellAt = 0; uint8_t tellId = 0, tellPct = 0, tellWant = 0;
+  uint8_t part[CLEAR_PACKETS + 1][CLEAR_FRAMES * 45]; uint8_t partHave = 0; uint16_t partAt = 0; uint8_t partTotal = 0;
+  void talkLoop(uint32_t now); void talkIn(const uint8_t* p, size_t n, int rssi, bool torn); void talkGot(const uint8_t* b); void hearFrames(Quality q, uint16_t at, const uint8_t* d, int k); void hearStop(uint32_t now); void toClip(); uint32_t wakeAt_ = 0, talkWait = 0, lastTalkTo = 0; bool callFirst(const Contact* c, uint32_t now);
   bool near(const Contact* c); uint8_t pick(const Contact* c, int tries);
   uint32_t clipWait = 0;
   int lastTry = -1; int lastOut = -1; uint32_t lastWait = 0;     // the try that was handed over last. Its waiting time starts when it has left

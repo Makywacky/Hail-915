@@ -64,6 +64,9 @@ void Ui::doit(Act a, int32_t v) {
     case STOPA: me.stopSharing(v); break;
     case RELAY: me.setRelay((me.relay + 1) % 3); break;
     case HAND: me.setRightHand(!me.rightHand); break;
+    case TALKMODE: me.setClipMode(!me.clipMode); break;
+    case VOLUME: me.setVolume(me.volume + 1); break;
+    case PLAY: if (v >= 0 && v < me.nMessages) io.play(me.messages[v].number, me.messages[v].seq); break;
     case STOPALL: for (int i = 0; i < me.nContacts; i++) me.stopSharing(me.contacts[i].number); break;
     case ONMAP: if (c && c->pos.ok) { pick = who; follow = false; placed = true; centre(c->pos); if (mz < 14) mz = 14; open(MAP); } break;
     case PICK: pick = v; if (Contact* k = me.find(v)) if (k->pos.ok) { centre(k->pos); follow = false; } break;
@@ -150,7 +153,7 @@ void Ui::chats() {
   for (int i = me.nMessages - 1; i >= -me.nContacts; i--) {          // newest talk first, then friends without messages
     uint32_t num = i >= 0 ? me.messages[i].number : me.contacts[-i - 1].number; bool d = false; for (int k = 0; k < n; k++) d |= done[k] == num; Contact* c = me.find(num); if (d || !c || (i < 0 && c->state != FRIENDS)) continue; done[n++] = num;
     face(38, y + 34, 21, *c); g.text(72, y + 13, c->name[0] ? c->name : "No name", B16, INK, c->live ? 150 : 170);
-    if (i >= 0) { Message& m = me.messages[i]; int x = 72; if (m.state != INCOMING) { if (m.state == DELIVERED) tick(72, y + 47, GOOD); else { g.disc(77, y + 45, 4, DIM); g.disc(77, y + 45, 2.4f, BG); } x = 90; } g.text(x, y + 36, m.text, F16, c->unread ? INK : DIM, W - x - 50);
+    if (i >= 0) { Message& m = me.messages[i]; int x = 72; if (m.state != INCOMING) { if (m.state == DELIVERED) tick(72, y + 47, GOOD); else { g.disc(77, y + 45, 4, DIM); g.disc(77, y + 45, 2.4f, BG); } x = 90; } g.text(x, y + 36, m.shown(), F16, c->unread ? INK : DIM, W - x - 50);
       if (uint32_t e = hal.epoch()) if (m.epoch && e >= m.epoch && e - m.epoch < 4000000) { char b[20]; ago((e - m.epoch) * 1000, b, 20); g.text(W - 16 - widthOf(b, F13), y + 15, b, F13, DIM); } }
     else g.text(72, y + 36, "Say hello", F16, DIM);
     if (c->unread) { char b[6]; snprintf(b, 6, "%d", c->unread); g.disc(W - 28, y + 45, 11, HOT); g.text(W - 28 - widthOf(b, F13) / 2, y + 37, b, F13, ONHOT); }
@@ -207,10 +210,10 @@ void Ui::sharePage() {
 }
 void Ui::chat() {
   Contact* c = me.find(who); if (!c) { open(CHATS); chats(); return; } if (c->unread) me.markRead(who); header(c->calling ? "Connecting..." : c->name[0] ? c->name : "Chat", true); hit(56, 0, 200, TOP, OPENCONTACT, who);
-  int kb = 300, bot = kb - 50; g.clip(0, TOP, W, bot - TOP); int total = 8; for (int i = 0; i < me.nMessages; i++) if (me.messages[i].number == who) total += wrap(0, 0, 214, me.messages[i].text, F16, INK, false) + 24;
+  int kb = 300, bot = kb - 50; g.clip(0, TOP, W, bot - TOP); int total = 8; for (int i = 0; i < me.nMessages; i++) if (me.messages[i].number == who) total += wrap(0, 0, 214, me.messages[i].shown(), F16, INK, false) + 24;
   scrollMax = total - (bot - TOP); if (scrollMax < 0) scrollMax = 0; if (stick || scroll > scrollMax) scroll = scrollMax; int y = TOP + 6 - scroll; if (total < bot - TOP) y = bot - total;
-  for (int i = 0; i < me.nMessages; i++) { Message& m = me.messages[i]; if (m.number != who) continue; int w, h = wrap(0, 0, 214, m.text, F16, INK, false, &w); bool mine = m.state != INCOMING; int bw = w + 24 + (mine ? 16 : 0), x = mine ? W - 12 - bw : 12;
-    if (y + h + 18 > TOP && y < bot) { g.round(x, y, bw, h + 16, 14, mine ? rgb(0x1D5A46) : CARD2); wrap(x + 12, y + 7, 214, m.text, F16, INK, true); if (mine) { if (m.state == DELIVERED) tick(x + bw - 20, y + h + 3, INK); else { g.disc(x + bw - 14, y + h + 2, 4.4f, INK); g.disc(x + bw - 14, y + h + 2, 2.6f, rgb(0x1D5A46)); } } } y += h + 24; }
+  for (int i = 0; i < me.nMessages; i++) { Message& m = me.messages[i]; if (m.number != who) continue; int w, h = wrap(0, 0, 214, m.shown(), F16, INK, false, &w); bool mine = m.state != INCOMING; int bw = w + 24 + (mine ? 16 : 0), x = mine ? W - 12 - bw : 12;
+    if (y + h + 18 > TOP && y < bot) { g.round(x, y, bw, h + 16, 14, mine ? rgb(0x1D5A46) : CARD2); wrap(x + 12, y + 7, 214, m.shown(), F16, m.voice() ? HOT : INK, true); if (m.voice()) hit(x, y, bw, h + 16, PLAY, i); if (mine) { if (m.state == DELIVERED) tick(x + bw - 20, y + h + 3, INK); else { g.disc(x + bw - 14, y + h + 2, 4.4f, INK); g.disc(x + bw - 14, y + h + 2, 2.6f, rgb(0x1D5A46)); } } } y += h + 24; }
   if (total == 8) g.text((W - widthOf("No messages yet", F16)) / 2, 150, "No messages yet", F16, DIM); g.unclip();
   if (c->state != FRIENDS) { g.rect(0, bot, W, H - bot, BG); wrap(24, bot + 40, 272, "You can write once you are friends.", F16, DIM, true); return; }
   field(10, bot + 2, 300, "Message"); keyboard(kb, "Send", *edit);
@@ -222,7 +225,7 @@ void Ui::mePage() {
   if (me.fix.ok) snprintf(b, 48, "%d satellites", satellites); else snprintf(b, 48, satellites ? "Searching, %d seen" : "Searching", satellites); row("GPS", b, me.fix.ok ? GOOD : INK);
   if (me.fix.ok) { snprintf(b, 48, "%.5f, %.5f", me.fix.lat / 1e7, me.fix.lon / 1e7); row("Position", b, INK); } row("Radio", radioOk ? "Working" : "Not answering", radioOk ? GOOD : BAD); row("Map card", cardOk ? "Found" : "Missing", cardOk ? GOOD : BAD); row("Phone", phone ? "Connected" : "Not connected", phone ? GOOD : INK);
   snprintf(b, 48, "%u sent, %u heard", (unsigned)me.sentPackets, (unsigned)me.gotPackets); row("Packets", b, INK); snprintf(b, 48, "%u", (unsigned)me.passedOn); row("Passed on for others", b, INK); y += 8;
-  button(16, y, 288, me.visible ? "Visible to people nearby" : "Hidden from people nearby", VISIBLE, 0, 1); y += 52; button(16, y, 288, me.relay == 2 ? "Pass on for others, never sleep" : me.relay ? "Pass on for others" : "Do not pass on for others", RELAY, 0, 1); y += 52; button(16, y, 288, me.rightHand ? "Right hand: Talk on the right" : "Left hand: Talk on the left", HAND, 0, 1); y += 52; if (int k = me.sharingWith()) { snprintf(b, 48, "Stop sharing location (%d)", k); button(16, y, 288, b, STOPALL, 0, 2); y += 52; } if (!me.nContacts) { button(16, y, 288, "Get another number", NEWNUM, 0, 1); y += 52; }
+  button(16, y, 288, me.visible ? "Visible to people nearby" : "Hidden from people nearby", VISIBLE, 0, 1); y += 52; button(16, y, 288, me.relay == 2 ? "Pass on for others, never sleep" : me.relay ? "Pass on for others" : "Do not pass on for others", RELAY, 0, 1); y += 52; button(16, y, 288, me.rightHand ? "Right hand: Talk on the right" : "Left hand: Talk on the left", HAND, 0, 1); y += 52; button(16, y, 288, me.clipMode ? "Talk sends a voice message" : "Talk is a walkie-talkie", TALKMODE, 0, 1); y += 52; button(16, y, 288, me.volume == 0 ? "Speaker: loud" : me.volume == 1 ? "Speaker: middle" : "Speaker: quiet", VOLUME, 0, 1); y += 52; if (int k = me.sharingWith()) { snprintf(b, 48, "Stop sharing location (%d)", k); button(16, y, 288, b, STOPALL, 0, 2); y += 52; } if (!me.nContacts) { button(16, y, 288, "Get another number", NEWNUM, 0, 1); y += 52; }
   scrollMax = y + scroll - TOP - LISTH; g.unclip(); tabs();
 }
 // ------------------------------------------------------------------ map
@@ -270,6 +273,7 @@ bool Ui::draw() {
   }
   if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == CONTACT || page == SHARE) scrollMax = 0;
   switch (page) { case SETUP: setup(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; }
+  if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); g.text((W - widthOf(banner, B16)) / 2, 15, banner, B16, bannerKind == 2 ? INK : ONHOT, W); }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
   if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { pressed = i; break; } }
   return true;
