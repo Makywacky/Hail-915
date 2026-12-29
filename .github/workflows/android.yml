@@ -2,15 +2,39 @@ name: Android app
 on:
   push:
     branches: [android-app, main]
-    paths: ['android/**', 'firmware/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'firmware/hail915/src/core/**', 'firmware/test/**', '.github/workflows/android.yml']
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: What is here
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build
+        working-directory: android
         run: |
-          echo "$ANDROID_HOME"; ls $ANDROID_HOME $ANDROID_HOME/platforms $ANDROID_HOME/build-tools; java -version; gradle --version; ls -la /dev/kvm; nproc; free -g
+          gradle wrapper --gradle-version 8.14.3 --quiet && ./gradlew --console=plain -q testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest
+          cp app/build/outputs/apk/release/app-release.apk ../hail-915-app.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: hail-915-app.apk }
+      - name: Use the app in an emulator, with a simulated Hail
+        working-directory: android
+        run: |
+          g++ -std=c++17 -O1 -w ../firmware/test/fake_hail.cpp ../firmware/hail915/src/core/{node,phone}.cpp -o /tmp/fake && (/tmp/fake 9150 > /tmp/fake.log &)
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools
+          yes | sdkmanager "system-images;android-35;google_apis;x86_64" emulator > /dev/null
+          echo no | avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_7
+          (emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 3072 > /tmp/emu.log 2>&1 &)
+          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'; sleep 15
+          for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
+          adb install -r app/build/outputs/apk/debug/app-debug.apk; adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w com.hail915.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/result.txt
+          mkdir -p shots; adb pull /sdcard/Android/data/com.hail915.app.debug/files/. shots || true; adb logcat -d | grep -E "AndroidRuntime|Hail" | tail -60 > shots/log.txt; cat /tmp/fake.log >> shots/log.txt; adb exec-out screencap -p > shots/last.png
+          grep -q "^OK" /tmp/result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: android/shots }

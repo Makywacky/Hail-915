@@ -218,7 +218,7 @@ void Ui::mePage() {
   if (me.numberClash) y += wrap(16, y, 288, "Another messenger in range uses this number. Agree on who changes.", F16, BAD, true) + 10;
   auto row = [&](const char* k, const char* v, uint16_t c) { g.text(16, y + 9, k, F16, DIM); g.text(W - 16 - widthOf(v, F16), y + 9, v, F16, c); g.rect(16, y + 37, W - 32, 1, CARD); y += 38; };
   if (me.fix.ok) snprintf(b, 48, "%d satellites", satellites); else snprintf(b, 48, satellites ? "Searching, %d seen" : "Searching", satellites); row("GPS", b, me.fix.ok ? GOOD : INK);
-  if (me.fix.ok) { snprintf(b, 48, "%.5f, %.5f", me.fix.lat / 1e7, me.fix.lon / 1e7); row("Position", b, INK); } row("Radio", radioOk ? "Working" : "Not answering", radioOk ? GOOD : BAD); row("Map card", cardOk ? "Found" : "Missing", cardOk ? GOOD : BAD);
+  if (me.fix.ok) { snprintf(b, 48, "%.5f, %.5f", me.fix.lat / 1e7, me.fix.lon / 1e7); row("Position", b, INK); } row("Radio", radioOk ? "Working" : "Not answering", radioOk ? GOOD : BAD); row("Map card", cardOk ? "Found" : "Missing", cardOk ? GOOD : BAD); row("Phone", phone ? "Connected" : "Not connected", phone ? GOOD : INK);
   snprintf(b, 48, "%u sent, %u heard", (unsigned)me.sentPackets, (unsigned)me.gotPackets); row("Packets", b, INK); y += 8;
   button(16, y, 288, me.visible ? "Visible to people nearby" : "Hidden from people nearby", VISIBLE, 0, 1); y += 52; if (int k = me.sharingWith()) { snprintf(b, 48, "Stop sharing location (%d)", k); button(16, y, 288, b, STOPALL, 0, 2); y += 52; } if (!me.nContacts) { button(16, y, 288, "Get another number", NEWNUM, 0, 1); y += 52; }
   scrollMax = y + scroll - TOP - LISTH; g.unclip(); tabs();
@@ -257,11 +257,15 @@ void Ui::map() {
   g.text(6, h - (pick ? 92 : 16), "\xC2\xA9 OpenStreetMap", F13, rgb(0x55524A)); g.unclip(); tabs();
 }
 bool Ui::draw() {
-  uint32_t now = hal.ms(); if (!me.ready() && page != SETUP) { page = SETUP; edit[0] = 0; shift = true; dirty = true; }
+  uint32_t now = hal.ms(); if (!me.ready() && page != SETUP) { page = SETUP; edit[0] = 0; shift = true; dirty = true; } if (me.ready() && page == SETUP) { page = tab = CHATS; dirty = true; }     // named on the phone
   int un = 0; for (int i = 0; i < me.nContacts; i++) un += me.contacts[i].unread + (me.contacts[i].state == ASKS_ME); if (un > unreadWas) io.buzz(); unreadWas = un;
   if (sure && now - sureAt > 4000) { sure = false; dirty = true; }
   if (me.changed != seen) { seen = me.changed; dirty = true; } if (now - drawnAt > 5000) dirty = true;
   if (!dirty) return false; dirty = false; drawnAt = now; int keep = pressed; Hit kept = keep >= 0 ? hits[keep] : Hit{0, 0, 0, 0, 0, 0}; nHits = 0; g.unclip(); if (page != MAP) g.rect(0, 0, W, H, BG);
+  if (code >= 0) {
+    g.rect(0, 0, W, H, BG); char b[12]; snprintf(b, sizeof b, "%03d %03d", code / 1000, code % 1000); const char* a = "Connect a phone"; g.text((W - widthOf(a, B22)) / 2, 130, a, B22, INK); g.text((W - widthOf(b, B34)) / 2, 205, b, B34, HOT);
+    wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return true;
+  }
   if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == CONTACT || page == SHARE) scrollMax = 0;
   switch (page) { case SETUP: setup(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
