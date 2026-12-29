@@ -53,6 +53,7 @@ Planned size: 65 x 111.6 x 15 mm. The board is 60.6 x 54.9 mm with four copper l
 
 ## What is in here
 
+- [`PARTS.md`](PARTS.md): everything to buy, with prices and links
 - `hardware/`: v13 schematic and board for KiCad 7, factory files in `order/`, a 3D model, and the [build guide](hardware/README.md)
 - `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md)
 - `docs/`: the project page and browser demo
