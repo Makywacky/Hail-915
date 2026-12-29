@@ -1,4 +1,4 @@
-# Hail 915, software v6 (proof of concept)
+# Hail 915, software v7 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -31,7 +31,7 @@ Download your province from https://download.geofabrik.de as .osm.pbf, then on a
 The app is in `../android`. Its texts, friends, map and settings all go through the Hail over Bluetooth Low Energy. GitHub builds it on every change: open Actions, the newest green "Android app" run, and download `app`.
 
 - **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The radio itself still is not.
-- **Standby:** the Hail stays awake while a phone is connected, so the battery lasts far less than in standby. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
+- **Standby:** a connected phone does not keep the Hail awake. After 2.5 minutes without use the app shows a warning with a "Stay connected" button, and 30 seconds later the Hail disconnects and sleeps. Typing counts as use, and unsent text is saved on the phone. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
 - **Without GPS:** the app can lend the phone's position while it is on screen.
 - **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone; downloading an area does not exist yet.
 - **Tested:** the app in an emulator against `test/fake_hail.cpp`, which runs this same code. Bluetooth itself has never been tried on real hardware.
@@ -50,7 +50,7 @@ If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing
 | CS | GPIO13 | | | |
 
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v6 can talk to v5, but not to v1 to v4.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v7 can talk to v5 and v6, but not to v1 to v4.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.

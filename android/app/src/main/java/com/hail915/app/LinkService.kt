@@ -33,7 +33,11 @@ class LinkService : Service() {
     }
     override fun onDestroy() { runCatching { unregisterReceiver(bluetooth) }; Hail.changed = {}; super.onDestroy() }
     private fun running() = NotificationCompat.Builder(this, "link").setSmallIcon(R.drawable.ic_note).setOngoing(true).setSilent(true).setShowWhen(false)
-        .setContentTitle(when (Hail.status) { Status.CONNECTED -> "Hail connected"; Status.PAIRING -> "Pairing"; else -> "Looking for your Hail" }).setContentIntent(open(this, 0)).build()
+        .setContentTitle(when { Hail.standbyAt != 0L -> "Your Hail will disconnect soon"; Hail.connected -> "Hail connected"; Hail.asleep -> "Your Hail is in standby"; Hail.status == Status.PAIRING -> "Pairing"; else -> "Looking for your Hail" })
+        .apply {
+            if (Hail.standbyAt != 0L) setContentText("It is going to standby. Unsent text is saved.").addAction(R.drawable.ic_note, "Stay connected", PendingIntent.getBroadcast(this@LinkService, 0, Intent(this@LinkService, ReplyReceiver::class.java).putExtra("stay", true), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            else if (Hail.asleep) setContentText("Press its power button to reconnect. A text from a friend wakes it too.")
+        }.setContentIntent(open(this, 0)).build()
 
     companion object {
         fun allowed(c: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -59,6 +63,7 @@ class LinkService : Service() {
 
 class ReplyReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (i.getBooleanExtra("stay", false)) { Hail.stay(); return }
         val to = i.getIntExtra("to", 0); val s = RemoteInput.getResultsFromIntent(i)?.getCharSequence("answer")?.toString()?.trim().orEmpty(); if (to == 0 || s.isEmpty()) return
         val why = when { bytesOf(s) > TEXT_MAX -> "Not sent: at most $TEXT_MAX letters"; Hail.text(to, s) -> null; else -> "Not sent: your Hail is not connected" }
         if (why == null) { Hail.read(to); LinkService.clear(c, to) }

@@ -303,10 +303,13 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
 // Standby
 // A call after a burst on the spare channel hops over fixed channels. The agreed one is never among them, so one blocked channel cannot stop both ways in.
 void Node::newWakeChannel() { uint8_t h = homeChannel(number); bool bad; do { wakeCh = hal.rnd() % WAKE_CHANNELS; bad = wakeCh == h; for (int k = 0; k < 5; k++) bad |= wakeCh == (h + 25 + 7 * k) % WAKE_CHANNELS; } while (bad); }
-bool Node::readyToSleep(uint32_t after) {
+bool Node::restful(uint32_t after) {
   uint32_t now = t(); bool busy = nAck || sharingWith() || fastOn || gotFor || clipState == CALLING || clipState == SENDING_FAST || clipState == SENDING_FAR;
   for (Out& o : out) if (o.used && (int32_t)(o.at - now) < 15000) busy = true;
-  if (now - usedAt < after || busy || !ready()) { return false; }
+  return now - usedAt >= after && !busy && ready();
+}
+bool Node::readyToSleep(uint32_t after) {
+  if (!restful(after)) return false;
   if (!saidNight) { saidNight = true; queue(SLEEPING, ANYONE); return false; }
   return true;
 }

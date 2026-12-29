@@ -15,7 +15,7 @@ void Phone::frame(const uint8_t* p, size_t n) {
     uint8_t u8() { if (!n) { ok = false; return 0; } n--; return *p++; } uint32_t u32() { uint32_t v = 0; for (int i = 0; i < 4; i++) v |= (uint32_t)u8() << 8 * i; return v; }
     void str(char* o, size_t max) { size_t l = u8(), k = 0; uint8_t cut = 0; for (size_t i = 0; i < l; i++) { char c = u8(); if (k < max) o[k++] = (uint8_t)c >= 32 ? c : ' '; else if (!cut) cut = c; }
       if ((cut & 0xC0) == 0x80) { while (k && ((uint8_t)o[k - 1] & 0xC0) == 0x80) k--; if (k) k--; } o[k] = 0; } } r{p + 1, n - 1};
-  uint8_t c = p[0]; if (c == P_HELLO) { uint8_t v = r.u8(); hello = r.ok && v >= 1; nHave = 0; told = false; infoSum = listSum = nearSum = 0; infoAt = listAt = 0; all = true; answers = 0; outN = outAt = 0; say(c, hello); return; }
+  uint8_t c = p[0]; if (c == P_HELLO) { uint8_t v = r.u8(); hello = r.ok && v >= 1; nHave = 0; told = false; infoSum = listSum = nearSum = 0; infoAt = listAt = 0; all = true; answers = 0; outN = outAt = 0; warned = notice = false; say(c, hello); return; }
   if (!hello) return;
   char t[TEXT_LEN + 1] = {0}; uint32_t v = 0; bool ok = false; Contact* k;
   switch (c) {
@@ -32,10 +32,17 @@ void Phone::frame(const uint8_t* p, size_t n) {
     case P_VISIBLE: v = r.u8(); if ((ok = r.ok)) { me.visible = v; me.changed++; } break;
     case P_TIME: v = r.u32(); if ((ok = r.ok && v > 1700000000u)) { clock = v; clockAt = hal.ms(); } break;
     case P_PLACE: { Fix f; f.lat = r.u32(); f.lon = r.u32(); f.kmh = r.u8(); if ((ok = r.ok && f.lat >= -900000000 && f.lat <= 900000000)) { f.ok = true; phoneFix = f; phoneFixAt = hal.ms(); } } break;
+    case P_STAY: ok = true; break;                   // me.used() below does it
     default: break;
   }
   if (c != P_TIME && c != P_PLACE && c != P_READ) me.used();
   say(c, ok);
+}
+bool Phone::mayStandby(bool busy) {
+  if (!open()) return true; uint32_t now = hal.ms();
+  if (warned && (busy || me.lastUse() != usedThen)) { warned = false; notice = true; }                 // called off
+  if (!warned) { if (!busy && me.restful(restAfter - warnMs)) { warned = notice = true; warnedAt = now; usedThen = me.lastUse(); } return false; }
+  return now - warnedAt >= warnMs;
 }
 size_t Phone::take(uint8_t* to, size_t max) {
   if (!open()) return 0; if (outAt == outN) next();
@@ -45,6 +52,7 @@ size_t Phone::take(uint8_t* to, size_t max) {
 void Phone::next() {
   outN = outAt = 0; uint32_t now = hal.ms(); auto due = [&](uint32_t at, uint32_t gap) { return !at || now - at >= gap; };
   if (answers) { start(F_ANSWER); u8(answer[0].cmd); u8(answer[0].ok); end(); answers--; memmove(answer, answer + 1, answers * sizeof(Answer)); return; }
+  if (notice) { notice = false; uint32_t left = warned && now - warnedAt < warnMs ? (warnMs - (now - warnedAt) + 999) / 1000 : warned; start(F_STANDBY); u8(left); end(); return; }        // seconds until it disconnects, 0 = called off
   if (due(infoAt, 500)) {
     infoAt = now | 1; start(F_INFO); u8(PHONE_VERSION); u32(me.number); str(me.name); u8(battery); u8(charging | me.fix.ok << 1 | radioOk << 2 | cardOk << 3 | me.visible << 4 | me.numberClash << 5); u8(satellites); u32(me.fix.lat); u32(me.fix.lon); str(version); end();
     uint32_t s = sum(out, outN); if (s != infoSum) { infoSum = s; return; } outN = 0;

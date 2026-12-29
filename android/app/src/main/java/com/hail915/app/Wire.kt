@@ -29,6 +29,8 @@ data class MessageFrame(val m: Wired) : FromHail
 data class NearbyFrame(val list: List<Near>) : FromHail
 data class AnswerFrame(val command: Int, val ok: Boolean) : FromHail
 data object Synced : FromHail
+/** The Hail goes to standby and disconnects in this many seconds. 0: not any more. */
+data class StandbyFrame(val seconds: Int) : FromHail
 
 fun pretty(n: Int): String = "%03d-%04d".format(n / 10000, n % 10000)
 fun parseNumber(s: String): Int? = s.filter { it.isDigit() }.takeIf { it.length == 7 }?.toInt()?.takeIf { it > 0 }
@@ -64,6 +66,7 @@ fun decode(f: ByteArray): FromHail? {
         4 -> NearbyFrame(List(r.u8()) { val n = r.i32(); val rssi = -r.u8(); val ago = r.u32(); Near(n, rssi, ago, r.str()) })
         5 -> AnswerFrame(r.u8(), r.u8() != 0)
         6 -> Synced
+        7 -> StandbyFrame(r.u8())
         else -> null
     }
 }
@@ -104,5 +107,6 @@ object Say {
     fun look() = frame(11)
     fun visible(v: Boolean) = frame(12) { write(if (v) 1 else 0) }
     fun time(epoch: Long) = frame(13) { i32(epoch.toInt()) }
+    fun stay() = frame(15)
     fun place(p: Place, kmh: Int) = frame(14) { i32(Math.round(p.lat * 1e7).toInt()); i32(Math.round(p.lon * 1e7).toInt()); write(kmh.coerceIn(0, 255)) }
 }

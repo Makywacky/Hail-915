@@ -21,6 +21,14 @@ int main() {
   for (int i = 1; i < 32; i++) { Contact* k = n->add(2000000 + i, "Sixteen letters."); if (k) { k->state = FRIENDS; k->pos.ok = true; } } f = read(p, 3000, 500); bool full = false; for (S& s : f) if (s[0] == F_CONTACTS) full = s[1] == 32 && s.size() > 1300; check(full, "32 contacts fit in one frame");
   f = read(p, 9000, 500); check(f.size() < 3, "quiet when nothing changes"); 
   put(fr(P_TEXT, u32(9999999) + str("hi"))); f = read(p, 100, 500); check(f.size() && f[0] == S({F_ANSWER, P_TEXT, 0}), "a text to nobody is refused"); put(fr(P_TEXT, u32(1234567) + S(1, 50) + "short")); f = read(p, 100, 500); check(f.size() && f[0][2] == 0, "a cut-off frame is refused");
+  {                                                // the warning before standby
+    auto wait = [&](int ms, bool busy = false) { bool go = false; std::vector<S> all; for (int i = 0; i < ms; i += 100) { go |= p.mayStandby(busy); for (S& s : read(p, 100, 500)) if (s[0] == F_STANDBY) all.push_back(s); } return std::make_pair(go, all); };
+    for (int i = 0; i < 40 && !n->restful(0); i++) { n->loop(); uint8_t b[256]; n->nextReply(b); n->nextPacket(b); now_ += 1000; } n->stopSharing(1234567); while (n->nContacts > 1) n->remove(n->contacts[1].number); n->remove(1234567); for (int i = 0; i < 300 && !n->restful(0); i++) { n->loop(); uint8_t b[256]; n->nextReply(b); n->nextPacket(b); now_ += 1000; }
+    check(n->restful(0), "nothing going on"); n->used(); auto a = wait(149000); check(!a.first && a.second.empty(), "no warning in the first 2.5 minutes"); a = wait(3000); check(!a.first && a.second.size() == 1 && a.second[0][1] == 30, "then one warning: 30 seconds");
+    put(fr(P_STAY, "")); a = wait(1000); check(!a.first && a.second.size() == 1 && a.second[0][1] == 0, "stay connected calls it off"); a = wait(153000); check(!a.first && a.second.size() == 1, "and it starts over"); a = wait(1000, true); check(a.second.size() == 1 && a.second[0][1] == 0, "charging calls it off too");
+    a = wait(1000); check(!a.first && a.second.size() == 1, "warned again"); a = wait(28000); check(!a.first && a.second.empty(), "not a second early"); a = wait(3000); check(a.first, "then it may sleep"); p.closed(); check(p.mayStandby(false), "no phone, no waiting"); p.opened(); put(fr(P_HELLO, S(1, 1))); a = wait(29000); check(!a.first && a.second.size() == 1, "a phone that comes late still gets 30 seconds");
+    n->add(1234567, "Bob");
+  }
   for (int i = 0; i < 300000; i++) { S s; int k = h.rnd() % 40; for (int j = 0; j < k; j++) s += char(h.rnd()); if (h.rnd() % 3 == 0) put(fr(P_HELLO, S(1, 1))); put(h.rnd() & 1 ? s : fr(1 + h.rnd() % 15, s)); uint8_t b[64]; now_ += 7; p.take(b, 1 + h.rnd() % 64); if (n->nContacts > 25) n->remove(n->contacts[0].number); } check(true, "nonsense does no harm");
   puts(fails ? "FAILED" : "all passed"); return fails;
 }
