@@ -1,4 +1,4 @@
-# Hail 915, software v5 (proof of concept)
+# Hail 915, software v6 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -27,8 +27,30 @@ Download your province from https://download.geofabrik.de as .osm.pbf, then on a
 
 `--box` is south,west,north,east. The SD card must be FAT32. The biggest area costs the most space: each zoom step makes about four times as many tiles, 65 kB each. A whole province needs a computer with a lot of memory; cut the file down first with `osmium extract` if it runs out. Maps are (c) OpenStreetMap contributors, ODbL.
 
+## Phone app (Android)
+The app is in `../android`. Its texts, friends, map and settings all go through the Hail over Bluetooth Low Energy. GitHub builds it on every change: open Actions, the newest green "Android app" run, and download `app`.
+
+- **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The radio itself still is not.
+- **Standby:** the Hail stays awake while a phone is connected, so the battery lasts far less than in standby. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
+- **Without GPS:** the app can lend the phone's position while it is on screen.
+- **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone; downloading an area does not exist yet.
+- **Tested:** the app in an emulator against `test/fake_hail.cpp`, which runs this same code. Bluetooth itself has never been tried on real hardware.
+
+The bytes between them are described in `hail915/src/core/phone.h`. `android/app/test-key.jks` is public on purpose, so an app signed with it proves nothing about who made it.
+
+## Small test screen
+If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing code, your number and the last text. All on 3.3 V:
+
+| OLED with 7 pins (SPI) | ESP32-S3 | | OLED with 4 pins (I2C) | ESP32-S3 |
+| --- | --- | --- | --- | --- |
+| D0 or SCK | GPIO45 | | SCL | GPIO42 |
+| D1 or MOSI | GPIO48 | | SDA | GPIO44 |
+| RES | GPIO39 | | | |
+| DC | GPIO47 | | | |
+| CS | GPIO13 | | | |
+
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v5 cannot talk to v1 to v4.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v6 can talk to v5, but not to v1 to v4.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.
@@ -74,4 +96,5 @@ Encryption, passing messages on, compass, sound, USB bay. Voice: the sending par
 
 `./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in about 3% of clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
 
+    g++ -std=c++17 test/phone_test.cpp hail915/src/core/node.cpp hail915/src/core/phone.cpp -o p && ./p
 Fonts: Inter, SIL Open Font License 1.1.
