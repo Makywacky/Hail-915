@@ -49,10 +49,10 @@ class BleLink(private val c: Context, private val device: BluetoothDevice, patie
     private var begun = false
     private fun start(g: BluetoothGatt) { if (begun) return; begun = true; if (!g.requestMtu(517)) g.discoverServices() }
     private fun end(why: Lost) { if (over) return; close(); on.lost(why) }
-    private fun run(f: () -> Unit) { main.post { if (!over) try { f() } catch (e: SecurityException) { end(Lost.NO_PERMISSION) } } }
+    private fun onMain(f: () -> Unit) { main.post { if (!over) try { f() } catch (e: SecurityException) { end(Lost.NO_PERMISSION) } } }
 
     private inner class Callback : BluetoothGattCallback() {
-        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) = run {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) = onMain {
             Log.i("Hail", "connection $state, status $status")
             if (state == BluetoothProfile.STATE_CONNECTED) when (device.bondState) {
                 BluetoothDevice.BOND_BONDED -> start(g)
@@ -60,28 +60,28 @@ class BleLink(private val c: Context, private val device: BluetoothDevice, patie
                 else -> on.pairing()
             } else if (state == BluetoothProfile.STATE_DISCONNECTED) end(if (triedPairing && !begun || status == 5 || status == 137) Lost.NOT_PAIRED else Lost.GONE)
         }
-        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) = run { if (status == 0) room = (mtu - 3).coerceIn(20, 512); g.discoverServices() }
-        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = run {
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) = onMain { if (status == 0) room = (mtu - 3).coerceIn(20, 512); g.discoverServices() }
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = onMain {
             val ch = g.getService(SERVICE)?.getCharacteristic(FROM_HAIL); val d = ch?.getDescriptor(SUBSCRIBE)
-            if (d == null) { end(Lost.GONE); return@run }
+            if (d == null) { end(Lost.GONE); return@onMain }
             g.setCharacteristicNotification(ch, true)
             if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)
             else @Suppress("DEPRECATION") { d.value = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE; g.writeDescriptor(d) }
         }
-        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = run {
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = onMain {
             if (status == 0) { up = true; on.ready(); next() } else end(if (status == 5 || status == 8 || status == 15 || status == 137) Lost.NOT_PAIRED else Lost.GONE)
         }
-        override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) = run { on.bytes(value) }
-        @Deprecated("older Android") @Suppress("DEPRECATION") override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) { if (Build.VERSION.SDK_INT < 33) { val v = ch.value.copyOf(); run { on.bytes(v) } } }
-        override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) = run { writing = false; if (status == 0) next() else end(Lost.GONE) }
+        override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) = onMain { on.bytes(value) }
+        @Deprecated("older Android") @Suppress("DEPRECATION") override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) { if (Build.VERSION.SDK_INT < 33) { val v = ch.value.copyOf(); onMain { on.bytes(v) } } }
+        override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) = onMain { writing = false; if (status == 0) next() else end(Lost.GONE) }
     }
-    override fun send(b: ByteArray) { var at = 0; while (at < b.size) { val n = minOf(room, b.size - at); waiting += b.copyOfRange(at, at + n); at += n }; run { next() } }
+    override fun send(b: ByteArray) { var at = 0; while (at < b.size) { val n = minOf(room, b.size - at); waiting += b.copyOfRange(at, at + n); at += n }; onMain { next() } }
     private fun next() {
         if (!up || writing || waiting.isEmpty()) return
         val g = gatt ?: return; val ch = g.getService(SERVICE)?.getCharacteristic(TO_HAIL) ?: return; val b = waiting.first()
         val ok = if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(ch, b, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
         else @Suppress("DEPRECATION") { ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; ch.value = b; g.writeCharacteristic(ch) }
-        if (ok) { writing = true; waiting.removeFirst() } else main.postDelayed({ if (!over) run { next() } }, 50)     // the phone is still busy with something else
+        if (ok) { writing = true; waiting.removeFirst() } else main.postDelayed({ if (!over) onMain { next() } }, 50)     // the phone is still busy with something else
     }
     override fun close() {
         if (over) return; over = true; main.removeCallbacksAndMessages(null); runCatching { c.unregisterReceiver(bonds) }
