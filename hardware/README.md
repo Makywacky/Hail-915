@@ -1,15 +1,15 @@
-# Hail 915 board v15: build guide
+# Hail 915 board v16: build guide
 
 Status: laid out, rule-checked and checked in 3D. **Never built.** Order the smallest batch first.
 
 ## Files
 | File | For |
 | --- | --- |
-| hail-915-v15-gerbers.zip | the board, upload to JLCPCB |
-| hail-915-v15-jlc-bom.csv, hail-915-v15-jlc-placement.csv | the factory soldering, upload to JLCPCB |
-| hail-915-v15-assembly.step | 3D model of everything in place, open in Onshape |
-| hail-915-v15.kicad_pro / _sch / _pcb | the design, KiCad 7 or newer |
-| hail-915-v15-schematic.pdf | the circuit |
+| hail-915-v16-gerbers.zip | the board, upload to JLCPCB |
+| hail-915-v16-jlc-bom.csv, hail-915-v16-jlc-placement.csv | the factory soldering, upload to JLCPCB |
+| hail-915-v16-assembly.step | 3D model of everything in place, open in Onshape |
+| hail-915-v16.kicad_pro / _sch / _pcb | the design, KiCad 7 or newer |
+| hail-915-v16-schematic.pdf | the circuit |
 
 ## Ordering at JLCPCB
 1. Upload the gerbers. **4 layers**, 60.6 x 54.9 mm, quantity 5.
@@ -39,19 +39,19 @@ The E32 has a small antenna socket and an antenna pad. Which of the two is live 
 ## First power-up
 1. No battery, no screen, antenna fitted. Meter between BAT and GND: no short. Same for SYS, 5V and 3V3 (the five round pads).
 2. Plug in USB. Expect SYS about 4.7 V, 3V3 3.3 V, 5V about 4.4 V (it rises to 5.0 V when the software switches the booster on), BAT about 4.2 V. The red light may flicker without a battery.
-3. Best test for the cut-off, with a bench supply instead of the battery (current limit 0.5 A, no USB): start at 3.8 V, SYS must be on. Turn it down slowly: SYS must fall to 0 V near 3.45 V. Turn it up: SYS must come back near 3.63 V.
+3. Best test for the cut-off, with a bench supply instead of the battery (current limit 0.5 A, no USB): start at 3.8 V, SYS must be on. Turn it down slowly: SYS must fall to 0 V near 3.45 V. Turn it up: SYS must come back near 3.6 V.
 4. Check the battery's polarity with a meter before you solder it. A reversed battery is shorted by D8 until its own protection trips.
 5. Never transmit without the antenna.
 
 ## Battery cut-off
 When the battery falls to about **3.45 V**, the board cuts the power to everything by itself. No software is involved, so it also works when the software hangs.
-- **The exact point** is 3.44 V by calculation. Because parts differ a little, expect 3.39 to 3.49 V.
-- **Coming back:** plug in USB and it is on at once. Without USB it stays off until the battery is above about 3.63 V, so it cannot flicker on and off. A new battery below that also needs USB once.
-- **Unplug USB too early** (battery still under 3.45 V) and it goes off again.
-- **Sending** pulls the battery down a little. The board averages over about 0.2 s, so short messages hardly count, but long talking can trip it when the battery would rest at 3.55 to 3.6 V.
-- **What is left when off:** about 7 millionths of an amp for the cut-off itself, plus the leakage of the charger chip and one diode. Calculated, not measured. Do not leave it empty for many months.
+- **The exact point** is 3.44 V by calculation. Because parts differ a little, expect 3.39 to 3.51 V.
+- **Coming back:** by itself, once the battery is above about 3.6 V. So with an empty battery, plug in USB and give it a few minutes, like a phone. A very empty battery takes longer. The red light shows that it charges.
+- **Without a battery** the board runs from USB, after about a second.
+- **Sending** pulls the battery down a little. The board averages over about half a second, so short messages hardly count, but long talking can trip it when the battery would rest at 3.6 V. In the cold, or with an old battery, it trips earlier and may come back on right after.
+- **What is left when off:** about 7 millionths of an amp, plus the leakage of the charger chip and one diode. Calculated, not measured. Do not leave it empty for many months.
 - **This is not an on/off switch.** Above 3.45 V, off is the Power button (deep sleep).
-- How it works: U9 compares the battery, through R31 and R32, with its own 1.242 V reference and holds the gates of Q11 and Q12 low. R33 makes the gap between off and on. C28 does the averaging. Q13 holds everything on while USB is in.
+- How it works: U9 is a 3.4 V detector. R30 and C27 average its input, and its own small current through R30 adds 0.04 V. While the battery is good, U9 keeps Q12 on, and Q12 holds the gate of Q11 low. Q11 feeds everything. R31 and C28 switch on softly, about 3 A at the peak in simulation. R29 keeps Q11 shut otherwise.
 
 ## Pin map
 | GPIO | Signal | GPIO | Signal |
