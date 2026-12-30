@@ -23,6 +23,13 @@ void Node::random(uint8_t* o, size_t n) {
 }
 
 // ---- keys
+uint32_t Node::realOf(uint32_t n) { if (n == number || n > NUMBER_MAX) return n; for (Gone& g : gone) if (g.number == n && !find(n)) return g.real; Contact* c = find(n); return c ? c->real : n; }
+// Several people can have the same number. Who sent an open packet? For a request and its answer the fingerprint of the key tells. 0: nobody we know, or someone new
+uint32_t Node::whichOne(uint32_t real, Type ty, const uint8_t* b, size_t l) {
+  uint8_t f[16]; if (ty == REQUEST) { if (l < 16) return 0; memcpy(f, b, 16); } else { if (l < 33) return 0; print(f, b + 1); } Contact* other = nullptr;
+  for (int i = 0; i < nContacts; i++) { Contact& c = contacts[i]; if (c.real != real) continue; if (c.k.printed && same(f, c.k.print, 16)) return c.number; if (ty == REQUEST ? c.state != FRIENDS : c.state == ASKED && !c.k.printed) other = &c; }
+  return other ? other->number : 0;
+}
 Keys* Node::keysOf(uint32_t n, bool removed) { if (n > NUMBER_MAX) return nullptr; if (removed) for (Gone& g : gone) if (g.number == n) return &g.k; Contact* c = find(n); return c ? &c->k : nullptr; }
 void Node::newKeys(Contact& c) { c.k = Keys(); random(c.k.root, 32); publicKey(c.k.pub, c.k.root); c.k.made = true; c.posKeyId = 0; c.posCtr = c.talkCtr = c.callCtr = c.wakeCtr = 0; }
 void Node::print(uint8_t* o16, const uint8_t* pub) { uint8_t h[32]; Sha().add("Hail 915 print", 14).add(pub, 32).end(h); memcpy(o16, h, 16); }
@@ -45,7 +52,7 @@ void Labels::update(const uint8_t* tag, uint32_t p) {
 }
 uint32_t Node::label() { mine.update(tag, period()); return mine.v[1]; }
 uint32_t Node::toWire(uint32_t n, bool removed) {
-  if (n == number) return label(); Keys* k = keysOf(n, removed); if (!k || !k->ready || !k->tagged) return n; Contact* c = find(n);
+  if (n == number) return label(); Keys* k = keysOf(n, removed); if (!k || !k->ready || !k->tagged) return realOf(n); Contact* c = find(n);
   if (c && k == &c->k) { c->labels.update(k->tag, period()); return c->labels.v[1]; } Labels l; l.update(k->tag, period()); return l.v[1];
 }
 uint32_t Node::fromWire(uint32_t v) {
@@ -78,7 +85,7 @@ static void posRoot(uint8_t* r, const uint8_t* key) { Sha().add("Hail 915 positi
 // Everything Node makes leaves through here: sealed when it is for a friend, and with labels instead of numbers.
 size_t Node::wire(uint8_t* o, size_t n) {
   if (!n || o[2] >> 4 != PLAIN) return n; uint8_t nib = o[2] & 15; bool mesh = nib == MESH; size_t at = mesh ? MESH_HEAD : HEAD; uint32_t to = g24(o + 3), ctr = full(o[11] | o[12] << 8); uint8_t raw = mesh ? o[HEAD] >> 4 : nib;
-  Type ty = raw == HELLO && to != ANYONE ? KEY : Type(raw); Keys* k = keysOf(to, ty == REMOVE); bool has = k && k->ready, sealed = false; uint32_t me = number;
+  Type ty = raw == HELLO && to != ANYONE ? KEY : Type(raw); Keys* k = keysOf(to, ty == REMOVE); bool has = k && k->ready, sealed = false; uint32_t me = number, real = realOf(to);
   switch (ty) {
     case TEXT: case STOP: case VOICE_ON: case VOICE: case VOICE_GOT: case KEY: if (!has) return 0; sealed = true; break;
     case REMOVE: case WAKE: sealed = has; break;
@@ -86,15 +93,16 @@ size_t Node::wire(uint8_t* o, size_t n) {
     case POSITION: sealed = true; break;
     default: break;
   }
-  answerSealed = sealed && answer && ty != ACK; if (answerSealed) ackWith(answerTag, k->root, to, number, ctr);
-  if (ty == ACK) { if (sealed) ackWith(o + 9, k->root, number, to, (uint32_t)replyDev << 16 | o[11] | o[12] << 8); }
+  answerSealed = sealed && answer && ty != ACK; if (answerSealed) ackWith(answerTag, k->root, real, number, ctr);
+  if (ty == ACK) { if (sealed) ackWith(o + 9, k->root, number, real, (uint32_t)replyDev << 16 | o[11] | o[12] << 8); }
   else if (ty == POSITION) { uint8_t r[32]; posRoot(r, posKey); sealWith(r, ty, number, ANYONE, ctr, period(), o + n - POS_LEN, POS_LEN); n += TAG; }
   else if (sealed) {
     uint32_t p = period(); if (wiring && (!wiring->wTo || !(p == wiring->per || (p == wiring->per + 1 && hal.radioTime() % LABEL_SECONDS < LABEL_SECONDS - 120)))) { wiring->per = p; wiring->wFrom = meFor(to, ty == REMOVE); wiring->wTo = ty == REMOVE ? toWire(to, true) : farLabel(to); }
-    sealWith(k->root, ty, number, to, ctr, wiring ? wiring->per : p, o + at, n - at); n += tagLen(ty);
+    sealWith(k->root, ty, number, real, ctr, wiring ? wiring->per : p, o + at, n - at); n += tagLen(ty);
   }
   if (sealed) { if (ty != ACK) { o[9] = ctr >> 16; o[10] = ctr >> 24; } me = wiring ? wiring->wFrom : meFor(to, ty == REMOVE); p24(o + 3, wiring ? wiring->wTo : toWire(to, ty == REMOVE)); }
-  else if (ty == WHO || ty == SLEEPING || ((ty == WAKE || ty == ACK) && to > NUMBER_MAX)) me = label();
+  else p24(o + 3, real);
+  if (!sealed && (ty == WHO || ty == SLEEPING || ((ty == WAKE || ty == ACK) && to > NUMBER_MAX))) me = label();
   if (ty == SLEEPING) nightLabel = label();
   if (ty == ACK) { p24(o + 3, replyTo); me = replyFrom; }        // the same names as in the packet we answer: whoever carried it knows the way back
   p24(o + 6, me); if (mesh) { p24(o + HEAD + 1, me); p24(o + HEAD + 4, toWire(g24(o + HEAD + 4))); }
@@ -102,23 +110,23 @@ size_t Node::wire(uint8_t* o, size_t n) {
 }
 bool Node::unseal(Type ty, uint32_t from, uint32_t ctr, const uint8_t* b, size_t& l, uint8_t* out) {
   size_t k = tagLen(ty); if (l < k || l > (size_t)MAX_PACKET) return false; l -= k;
-  if (ty == ACK) { for (int old = 0; old < 2; old++) if (Keys* q = keysOf(from, old)) if (q->ready) { uint8_t t[2]; ackWith(t, q->root, from, number, full(ctr)); if (t[0] == (uint8_t)(ctr >> 16) && t[1] == ctr >> 24 && !l) return true; } return false; }
+  if (ty == ACK) { for (int old = 0; old < 2; old++) if (Keys* q = keysOf(from, old)) if (q->ready) { uint8_t t[2]; ackWith(t, q->root, realOf(from), number, full(ctr)); if (t[0] == (uint8_t)(ctr >> 16) && t[1] == ctr >> 24 && !l) return true; } return false; }
   Keys* q = keysOf(from); if (!q || !q->ready) return false;
-  return openWith(q->root, ty, from, number, ctr, period(), b, l, out);
+  return openWith(q->root, ty, realOf(from), number, ctr, period(), b, l, out);
 }
-bool Node::openPosition(const uint8_t* key, uint32_t from, uint32_t ctr, const uint8_t* b, size_t l, uint8_t* out) { uint8_t r[32]; posRoot(r, key); return openWith(r, POSITION, from, ANYONE, ctr, period(), b + l - TAG - POS_LEN, POS_LEN, out); }
+bool Node::openPosition(const uint8_t* key, uint32_t from, uint32_t ctr, const uint8_t* b, size_t l, uint8_t* out) { uint8_t r[32]; posRoot(r, key); return openWith(r, POSITION, realOf(from), ANYONE, ctr, period(), b + l - TAG - POS_LEN, POS_LEN, out); }
 // The key for a position, for one friend. The same both ways. No check value of its own: the position behind it would not open.
 void Node::wrap(uint8_t* o, const uint8_t* key, uint32_t from, uint32_t to, uint32_t ctr) {
-  Keys* k = keysOf(from == number ? to : from); if (!k || !k->ready) { memset(o, 0, 16); return; } uint8_t w[32], h[16], x[16]; sub(w, k->root, 'p', from, to); top(h, POSITION, from, to, ctr, 0, 0); cmac(w, h, nullptr, 0, x); for (int i = 0; i < 16; i++) o[i] = key[i] ^ x[i];
+  Keys* k = keysOf(from == number ? to : from); if (!k || !k->ready) { memset(o, 0, 16); return; } uint8_t w[32], h[16], x[16]; from = realOf(from); to = realOf(to); sub(w, k->root, 'p', from, to); top(h, POSITION, from, to, ctr, 0, 0); cmac(w, h, nullptr, 0, x); for (int i = 0; i < 16; i++) o[i] = key[i] ^ x[i];
 }
-void Node::sealTag(uint8_t* o, Contact& c) { memcpy(o, tag, 16); sealWith(c.k.root, ACCEPT, number, c.number, 0, 1, o, 16); }
-bool Node::openTag(const uint8_t* b, Contact& c) { uint8_t x[16]; if (!openWith(c.k.root, ACCEPT, c.number, number, 0, 1, b, 16, x)) return false; memcpy(c.k.tag, x, 16); c.k.tagged = true; c.labels.ok = false; return true; }
+void Node::sealTag(uint8_t* o, Contact& c) { memcpy(o, tag, 16); sealWith(c.k.root, ACCEPT, number, c.real, 0, 1, o, 16); }
+bool Node::openTag(const uint8_t* b, Contact& c) { uint8_t x[16]; if (!openWith(c.k.root, ACCEPT, c.real, number, 0, 1, b, 16, x)) return false; memcpy(c.k.tag, x, 16); c.k.tagged = true; c.labels.ok = false; return true; }
 
 // ---- live speech. h: who, to, which talk, flags, time, quarter hour, which piece, how many
 static void speechTop(uint8_t* h, uint32_t from, uint32_t to, const uint8_t* p, uint32_t per, uint8_t piece, uint8_t count) { p24(h, from); p24(h + 3, to); h[6] = p[9]; h[7] = p[10]; memcpy(h + 8, p + HEAD, 4); h[12] = per; h[13] = per >> 8; h[14] = piece; h[15] = count; }
 static void speechIv(uint8_t* iv, const uint8_t* p, uint32_t per) { memset(iv, 0, 12); iv[0] = p[9]; iv[1] = p[10]; memcpy(iv + 2, p + HEAD, 4); w32(iv + 6, per); }
 size_t Node::sealSpeech(uint8_t* p, size_t n, uint32_t to) {        // FAR: frames, then an empty byte for each check. CLEAR: frames
-  Keys* k = keysOf(to); if (!k || !k->ready) return 0; uint8_t *b = p + HEAD, *d = b + 5; bool clear = b[1] & 1; uint32_t per = period(); size_t l = n - HEAD - 5; p24(p + 3, toWire(to)); p24(p + 6, meFor(to)); p[2] = SEALED << 4 | TALK; p[9] = talkSeq >> 8; p[10] = talkSeq >> 16;
+  Keys* k = keysOf(to); if (!k || !k->ready) return 0; uint8_t *b = p + HEAD, *d = b + 5; bool clear = b[1] & 1; uint32_t per = period(); size_t l = n - HEAD - 5; p24(p + 3, toWire(to)); p24(p + 6, meFor(to)); to = realOf(to); p[2] = SEALED << 4 | TALK; p[9] = talkSeq >> 8; p[10] = talkSeq >> 16;
   uint8_t ek[32], mk[32], iv[12], h[16], t[16]; sub(ek, k->root, 's', number, to); sub(mk, k->root, 'c', number, to); speechIv(iv, p, per); size_t f = clear ? l : l / 27 * 26 + (l % 27 ? 13 : 0); if (f) stream(ek, iv, d, f);
   if (clear) { speechTop(h, number, to, p, per, 255, b[4]); cmac(mk, h, d, l, t); p[11] = t[0]; p[12] = t[1]; memcpy(d + l, t + 2, 4); return n + 4; }
   speechTop(h, number, to, p, per, 0, 0); cmac(mk, h, nullptr, 0, t); p[11] = t[0]; p[12] = t[1]; b[4] = t[2];
@@ -126,7 +134,7 @@ size_t Node::sealSpeech(uint8_t* p, size_t n, uint32_t to) {        // FAR: fram
 }
 // Opens in place. good: which pairs of frames are whole (FAR). Returns the length without check values, or 0
 size_t Node::openSpeech(uint8_t* p, size_t n, uint32_t from, uint32_t& good) {
-  Keys* k = keysOf(from); if (!k || !k->ready || n < HEAD + 5) return 0; uint8_t *b = p + HEAD, *d = b + 5; bool clear = b[1] & 1; size_t l = n - HEAD - 5; uint8_t ek[32], mk[32], iv[12], h[16], t[16]; sub(ek, k->root, 's', from, number); sub(mk, k->root, 'c', from, number);
+  Keys* k = keysOf(from); if (!k || !k->ready || n < HEAD + 5) return 0; from = realOf(from); uint8_t *b = p + HEAD, *d = b + 5; bool clear = b[1] & 1; size_t l = n - HEAD - 5; uint8_t ek[32], mk[32], iv[12], h[16], t[16]; sub(ek, k->root, 's', from, number); sub(mk, k->root, 'c', from, number);
   if (clear) { if (l < 4) return 0; l -= 4; } static const int8_t when[3] = {0, -1, 1};
   for (int8_t w : when) {
     uint32_t per = period() + w; speechTop(h, from, number, p, per, clear ? 255 : 0, clear ? b[4] : 0); cmac(mk, h, d, clear ? l : 0, t); uint8_t is[6] = {p[11], p[12]}; if (clear) memcpy(is + 2, d + l, 4); else is[2] = b[4]; if (!same(is, t, clear ? 6 : 3)) continue;

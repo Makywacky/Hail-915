@@ -53,13 +53,13 @@ Contact* Node::find(uint32_t n) { for (int i = 0; i < nContacts; i++) if (contac
 Contact* Node::make(uint32_t n) {
   if (Contact* c = find(n)) return c;
   if (nContacts == MAX_CONTACTS) return nullptr;
-  Contact& c = contacts[nContacts++]; c = Contact(); c.number = n; return &c;
+  Contact& c = contacts[nContacts++]; c = Contact(); c.number = c.real = n; return &c;
 }
 Contact* Node::add(uint32_t n, const char* called) {
-  if (!n || n > NUMBER_MAX || n == number) return nullptr;
-  Contact* c = make(n); if (!c) return nullptr;
+  if (!goodNumber(n) || n == number) return nullptr;
+  Contact* c = findReal(n); if (!c) c = make(n); if (!c) return nullptr; const uint32_t real = n; n = c->number;
   if (called && *called) { copy(c->name, called, NAME_LEN); c->renamed = true; }
-  if (!c->name[0]) for (int i = 0; i < nNearby; i++) if (nearby[i].number == n) copy(c->name, nearby[i].name, NAME_LEN);
+  if (!c->name[0]) for (int i = 0; i < nNearby; i++) if (nearby[i].number == real) copy(c->name, nearby[i].name, NAME_LEN);
   if (c->state == ASKS_ME) accept(n);         // they already asked you
   else if (c->state != FRIENDS) { if (c->state != ASKED) newKeys(*c); c->state = ASKED; queue(REQUEST, n); }
   touch(); return c;
@@ -67,7 +67,7 @@ Contact* Node::add(uint32_t n, const char* called) {
 bool Node::accept(uint32_t n) { Contact* c = find(n); if (!c || c->state != ASKS_ME) return false; { uint8_t f[16]; bool had = c->k.printed; memcpy(f, c->k.print, 16); newKeys(*c); memcpy(c->k.print, f, 16); c->k.printed = had; } c->state = FRIENDS; queue(ACCEPT, n); touch(); return true; }
 void Node::remove(uint32_t n) {
   Contact* c = find(n); if (!c) return;
-  drop(REQUEST, n); drop(ACCEPT, n); drop(TEXT, n); drop(STOP, n); drop(KEY, n); queue(REMOVE, n); bool shared = c->sharing; if (c->k.ready) { for (int j = 0; j < 6; j++) if (gone[j].number == n) goneN = j; gone[goneN].number = n; gone[goneN].k = c->k; goneN = (goneN + 1) % 6; }
+  drop(REQUEST, n); drop(ACCEPT, n); drop(TEXT, n); drop(STOP, n); drop(KEY, n); queue(REMOVE, n); bool shared = c->sharing; if (c->k.ready) { for (int j = 0; j < 6; j++) if (gone[j].number == n) goneN = j; gone[goneN].number = n; gone[goneN].real = c->real; gone[goneN].k = c->k; goneN = (goneN + 1) % 6; }
   int i = c - contacts; for (; i < nContacts - 1; i++) contacts[i] = contacts[i + 1]; nContacts--;
   int k = 0; for (int j = 0; j < nMessages; j++) if (messages[j].number != n) { if (k != j) messages[k] = messages[j]; k++; } nMessages = k;
   if (shared && sharingWith()) newPosKey(); touch();
@@ -243,7 +243,7 @@ size_t Node::makePacket(uint8_t* o) {
     }
     // asleep, or silent for so long that they must be in standby by now: wake them first
     if (c && !x.called && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > 0))) {
-      x.called = true; x.at = now + 9000; callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 3 == 0 ? c->wakeCh : homeChannel(x.to); c->calls++; c->calling = true; touch(false);
+      x.called = true; x.at = now + 9000; callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 3 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
       lastOut = &x - out; lastWait = 6500; mode = M_CALL; sentPackets++; return head(o, WAKE, x.to, next());
     }
     x.called = false; wiring = &x; n = contents(o, head(o, x.type, x.to, x.seq), x); if (!n) { x.used = false; return 0; }
@@ -301,9 +301,16 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   if (!sealed && ty != HELLO && ty != WHO && ty != REQUEST && ty != ACCEPT && ty != REMOVE && ty != ACK && ty != WAKE && ty != SLEEPING) return;
   if (!sealed && from > NUMBER_MAX && ty != WHO && ty != SLEEPING && ty != WAKE && ty != ACK) return;
   if (ty == ACK && !viaNow) arrivedAt(to, from, s, dev, sealed);
-  if (sealed && to == number && ty != POSITION) { if (!unseal(ty, from, ctr, b, l, clean)) return; b = clean; }
+  if (sealed && to == number && ty != POSITION) {        // under a plain number it can be anyone with that number: whose keys fit?
+    if (g24(p + 6) <= NUMBER_MAX) { size_t k = l; uint32_t w = opener(from, [&](uint32_t n) { size_t j = k; if (!unseal(ty, n, ctr, b, j, clean)) return false; l = j; return true; }); if (w) { from = w; b = clean; } else { if (!unseal(ty, from, ctr, b, l, clean)) return; b = clean; } }
+    else { if (!unseal(ty, from, ctr, b, l, clean)) return; b = clean; }
+  }
+  const uint32_t real = g24(p + 6) <= NUMBER_MAX ? g24(p + 6) : 0; bool fresh = false;
+  if (!sealed && real && to == number && (ty == REQUEST || ty == ACCEPT)) { uint32_t w = whichOne(real, ty, b, l); if (w) from = w; else if (ty == ACCEPT) return; else if (find(from)) { do from = 1 + hal.rnd() % 999999; while (find(from)); fresh = true; } }     // someone new with a number that a friend already has
+  else if (!sealed && real && ty == REMOVE) { for (int i = 0; i < nContacts; i++) if (contacts[i].real == real && !contacts[i].k.ready) from = contacts[i].number; }
+  else if (!sealed && real && ty == HELLO && l >= 3) { uint32_t w = fromWire(g24(b)); if (w <= NUMBER_MAX) from = w; else if (Contact* c = find(from)) if (c->k.tagged) from = w; }       // the label tells more than the number
   if (ty == REMOVE && !sealed) if (Keys* k = keysOf(from)) if (k->ready) return;
-  if (!viaNow) { if (ty == HELLO && l < 3) return; if (ty == HELLO) heardFrom(fromWire(g24(b)), rssi, p[13], false, from); else heardFrom(from, rssi, p[13], ty == SLEEPING); }
+  if (!viaNow) { if (ty == HELLO && l < 3) return; if (ty == HELLO) { uint32_t w = fromWire(g24(b)); heardFrom(w, rssi, p[13], false, w > NUMBER_MAX && !findReal(real) ? real : 0); } else heardFrom(from, rssi, p[13], ty == SLEEPING); }
   char txt[TEXT_LEN + 1]; size_t skip = ty == HELLO ? 3 : ty == REQUEST ? 16 : ty == ACCEPT ? (l && b[0] ? 49 + TAG : 33) : ty == KEY ? 17 : 0; if (l < skip) return; size_t tl = l - skip > (size_t)TEXT_LEN ? (size_t)TEXT_LEN : l - skip; memcpy(txt, b + skip, tl); txt[tl] = 0; for (size_t i = 0; i < tl; i++) if ((uint8_t)txt[i] < 32) txt[i] = ' ';
   Contact* c = find(from);
   if (c && viaNow) {                          // it came through others: they are there, but not in our own reach
@@ -323,9 +330,9 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   if (ty == SLEEPING) return;
   if (ty == HELLO) {
     if (!tl) return;                                                          // only says that a number is taken
-    if (c && !c->k.ready) theirName(c); int i = 0; while (i < nNearby && nearby[i].number != from) i++;
+    if (!real) return; if (c && !c->k.ready) theirName(c); int i = 0; while (i < nNearby && nearby[i].number != real) i++;
     if (i == nNearby) { if (nNearby < MAX_NEARBY) nNearby++; else { i = 0; for (int j = 1; j < nNearby; j++) if ((int32_t)(nearby[i].at - nearby[j].at) > 0) i = j; } }
-    nearby[i].number = from; nearby[i].at = now; nearby[i].rssi = rssi; copy(nearby[i].name, txt, NAME_LEN); touch(false); return;
+    nearby[i].number = real; nearby[i].at = now; nearby[i].rssi = rssi; copy(nearby[i].name, txt, NAME_LEN); touch(false); return;
   }
   if (ty == WHO && l == 3) { if (g24(b) == number && ready()) { sayMine = true; helloAt = now + 100 + hal.rnd() % 800; } return; }       // somebody wants to take our number
   if (ty == WHO) { if (visible) { uint32_t w = now + 200 + hal.rnd() % 2500; if ((int32_t)(helloAt - w) > 0) helloAt = w; } return; }
@@ -360,8 +367,8 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   if (ty == ACK) {
     if (talking == REACHING && sealed && from == talkTo && s == (uint16_t)talkSeq) { talking = LIVE; fastOn = true; fastUntil = now + 60000; talkAt = reportAt = now; talkWait = 0; touch(false); return; }
     if (clipState == CALLING && sealed && from == clipTo && s == clipId) { clipState = SENDING_FAST; fastOn = true; fastUntil = now + 45000; clipAt = now + 200; rounds = 0; startRound(); touch(false); return; }
-    for (Out& o : out) if (o.used && o.to == from && o.seq == s && (sealed || o.type == REQUEST || o.type == ACCEPT || o.type == REMOVE)) {
-      if (o.type == ACCEPT && c && !c->k.ready) { o.at = now + 9000 + hal.rnd() % 3000; continue; }       // done only when their key is here
+    for (Out& o : out) if (o.used && (sealed ? o.to == from : realOf(o.to) == from) && o.seq == s && (sealed || o.type == REQUEST || o.type == ACCEPT || o.type == REMOVE)) {
+      if (!sealed) c = find(o.to); if (o.type == ACCEPT && c && !c->k.ready) { o.at = now + 9000 + hal.rnd() % 3000; continue; }       // done only when their key is here
       if (o.type == KEY && c) { c->k.knowsMe = true; touch(); }
       if (o.type == TEXT) for (int i = 0; i < nMessages; i++) if (messages[i].number == from && messages[i].seq == s && messages[i].state == WAITING) { messages[i].state = DELIVERED; touch(); }
       o.used = false;
@@ -375,15 +382,15 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   if (ty == WAKE) return;                     // the answer is all they need
   if (ty == VOICE_ON && l) expectAt = now | 1;
   if (ty == VOICE_ON) { if (!fastOn) enterFast = 1; else fastUntil = now + 45000; return; }
-  if (duplicate(from, sealed ? ctr : s | 0x80000000u)) return;             // the answer got lost: answer again, do nothing twice
+  if (duplicate(from, sealed ? ctr : ctr | 0x80000000u)) return;             // the answer got lost: answer again, do nothing twice
   switch (ty) {
     case REQUEST:
-      if (!c) { c = make(from); c->state = ASKS_ME; if (viaNow) { c->hops = hopsNow; c->meshAt = now; } else { c->heard = true; c->heardAt = now; c->rssi = rssi; } c->device = dev; }
+      if (!c) { c = make(from); c->real = real; (void)fresh; c->state = ASKS_ME; if (viaNow) { c->hops = hopsNow; c->meshAt = now; } else { c->heard = true; c->heardAt = now; c->rssi = rssi; } c->device = dev; }
       if (c->state == NONE) c->state = ASKS_ME;
       if (c->state == ASKS_ME) { c->k = Keys(); memcpy(c->k.print, b, 16); c->k.printed = true; }
       else if (c->state == ASKED) { memcpy(c->k.print, b, 16); c->k.printed = true; c->state = FRIENDS; drop(REQUEST, from); queue(ACCEPT, from); }      // you asked each other
       else if (c->k.printed && secret::same(c->k.print, b, 16)) queue(ACCEPT, from);
-      else { c->k.again = true; touch(); break; }                             // a friend with other keys: reset, or somebody pretending. Only the user can tell
+      else break;
       theirName(c); touch(); break;
     case ACCEPT: {
       if (!c || (c->state != ASKED && c->state != FRIENDS) || !c->k.made) break; uint8_t f[16]; print(f, b + 1); bool new_ = false;
@@ -411,7 +418,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
 // flags: 1 clear, 2 the next burst is clear, 4 the end, 8 this packet repairs one lost other, 16.. which of the burst.
 // FAR frames are followed by one check for every two frames, so a damaged packet still gives what is good in it. The place of seq holds a part of the check value.
 bool Node::callFirst(const Contact* c, uint32_t now) {        // asleep, or silent for long: wake them
-  if (!c || (wakeAt_ && now - wakeAt_ < 25000) || !(c->asleep || (c->heard && now - c->heardAt > 170000))) return false; wakeAt_ = now | 1; Contact* k = find(c->number); callCh = k->wakeCh < WAKE_CHANNELS && k->calls % 3 == 0 ? k->wakeCh : homeChannel(k->number); k->calls++; k->calling = true; mode = M_CALL; return true;
+  if (!c || (wakeAt_ && now - wakeAt_ < 25000) || !(c->asleep || (c->heard && now - c->heardAt > 170000))) return false; wakeAt_ = now | 1; Contact* k = find(c->number); callCh = k->wakeCh < WAKE_CHANNELS && k->calls % 3 == 0 ? k->wakeCh : homeChannel(k->real); k->calls++; k->calling = true; mode = M_CALL; return true;
 }
 bool Node::talkStart(uint32_t n) {
   Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready || busyTalking() || talkFrom) return false; uint32_t now = t(); used();
@@ -450,8 +457,8 @@ size_t Node::nextTalk(uint8_t* o, uint8_t& how) {
 }
 void Node::hearFrames(Quality q, uint16_t at, const uint8_t* d, int k) { for (int i = 0; i < k; i++) { hal.sound(q, at + i * speech::UNITS[q], d + i * speech::BYTES[q]); hadUnits += speech::UNITS[q]; } }
 void Node::talkIn(const uint8_t* p, size_t n, int rssi, bool torn) {
-  uint8_t o[MAX_PACKET]; uint32_t from = fromWire(g24(p + 6)), now = t(), good = 0; if (n < HEAD + 5 || fromWire(g24(p + 3)) != number || from == number) return; Contact* c = find(from); if (!c || c->state != FRIENDS || (talking != SILENT && talking != CHECKING)) return;
-  memcpy(o, p, n); if ((o[HEAD + 1] & 1) && torn) return; size_t all = openSpeech(o, n, from, good); if (!all) return; const uint8_t* b = o + HEAD; uint8_t fl = b[1]; bool clear = fl & 1; uint16_t at = g16(b + 2); size_t l = all - HEAD - 5; const uint8_t* d = b + 5;
+  uint8_t o[MAX_PACKET]; uint32_t from = fromWire(g24(p + 6)), now = t(), good = 0; if (n < HEAD + 5 || fromWire(g24(p + 3)) != number || from == number) return; if ((talking != SILENT && talking != CHECKING) || ((p[HEAD + 1] & 1) && torn)) return; size_t all = 0; auto open = [&](uint32_t who) { memcpy(o, p, n); return (all = openSpeech(o, n, who, good)) > 0; };
+  if (g24(p + 6) <= NUMBER_MAX) from = opener(from, open); else if (!open(from)) return; Contact* c = from ? find(from) : nullptr; if (!c || c->state != FRIENDS) return; const uint8_t* b = o + HEAD; uint8_t fl = b[1]; bool clear = fl & 1; uint16_t at = g16(b + 2); size_t l = all - HEAD - 5; const uint8_t* d = b + 5;
   uint32_t which24 = ((uint32_t)g16(o + 9) << 8 | b[0]) << 8; if (c->talkCtr && (int32_t)(which24 - c->talkCtr) < 0) return; c->talkCtr = which24;      // an old recording
   if (talkFrom != from || hearId != b[0]) {
     if (from == lastHearFrom && b[0] == lastHearId && !talkFrom && ended && now - lastHearAt < 60000) return;             // that one has ended
@@ -523,7 +530,7 @@ bool Node::company(uint32_t except, uint32_t within) { for (Near& x : nears) if 
 bool Node::mustCall(uint32_t n) { Near* x = n == ANYONE ? nullptr : nearOf(n); return x && (x->asleep || t() - x->at > 170000); }
 void Node::silent(uint32_t n) { Near* x = n == ANYONE ? nullptr : nearOf(n); if (!x || ++x->missed < 2) return; x->missed = 2; for (Path& r : paths) if (r.via == n) r = Path(); }     // twice: forget the paths through them
 size_t Node::callNear(uint8_t* o, uint32_t n) {
-  Near* x = nearOf(n); callCh = x && x->wakeCh < WAKE_CHANNELS && (n > NUMBER_MAX || x->calls % 3 == 0) ? x->wakeCh : homeChannel(n); if (x) x->calls++; mode = M_CALL; sentPackets++; return head(o, WAKE, n, next());
+  Near* x = nearOf(n); callCh = x && x->wakeCh < WAKE_CHANNELS && (n > NUMBER_MAX || x->calls % 3 == 0) ? x->wakeCh : homeChannel(realOf(n)); if (x) x->calls++; mode = M_CALL; sentPackets++; return head(o, WAKE, n, next());
 }
 uint8_t Node::modeTo(uint32_t n, int tries) { Near* x = n == ANYONE ? nullptr : nearOf(n); return x && t() - x->at < 120000 && x->rssi > -112 && tries % 3 != 2 ? M_FAR : M_LONG; }
 uint32_t Node::nextHop(uint32_t dest, uint32_t not1, uint32_t not2, int tries, bool& known) {
@@ -619,36 +626,36 @@ void Node::wokeUp(bool byPerson) {
 bool Node::wakesMe(const uint8_t* p, size_t n) {
   if (n < HEAD || p[0] != 'M' || p[1] != 'z' || (p[2] & 15) != WAKE) return false; uint32_t to = g24(p + 3), from = fromWire(g24(p + 6)); bool sealed = p[2] >> 4 == SEALED;
   if (fromWire(to) != number) return false;
-  Contact* c = find(from); if (sealed) { uint8_t x[1]; size_t l = n - HEAD; uint32_t ctr = (uint32_t)g16(p + 9) << 16 | g16(p + 11); return c && c->state != NONE && (!c->wakeCtr || (int32_t)(ctr - c->wakeCtr) > 0) && unseal(WAKE, from, ctr, p + HEAD, l, x) && !l; }
+  if (sealed) { uint8_t x[1]; size_t l = n - HEAD; uint32_t ctr = (uint32_t)g16(p + 9) << 16 | g16(p + 11); if (g24(p + 6) <= NUMBER_MAX) if (uint32_t w = opener(from, [&](uint32_t who) { size_t j = n - HEAD; return unseal(WAKE, who, ctr, p + HEAD, j, x); })) from = w; Contact* c = find(from); return c && c->state != NONE && (!c->wakeCtr || (int32_t)(ctr - c->wakeCtr) > 0) && unseal(WAKE, from, ctr, p + HEAD, l, x) && !l; }
   if (p[2] >> 4 != OPEN) return false;
   uint32_t now = t(); if (strangerAt && now - strangerAt < (relay && nearOf(from) ? 30000u : 600000u)) return false; strangerAt = now; return true;   // someone new, at most every 10 minutes
 }
 
 // Saved state: a small header, contacts, then messages. Kept field by field so later versions can still read it.
 struct SavedContact { uint32_t number; uint16_t device; uint8_t state, renamed, unread; char name[NAME_LEN + 1]; };        // up to software 12, without keys
-struct SavedFriend { SavedContact c; uint8_t flags, root[32], pub[32], print[16], tag[16]; uint32_t code; };
+struct SavedFriend { SavedContact c; uint8_t flags, root[32], pub[32], print[16], tag[16]; uint32_t code, real; };          // up to software 14 without real
 struct SavedHead { uint32_t magic, number; uint16_t nC, nM; char name[NAME_LEN + 1]; uint8_t visible, picked; };
 struct SavedKeys { uint32_t limit; uint8_t tag[16]; };
-static constexpr uint32_t MAGIC = 0x317A4D53, MAGIC2 = 0x327A4D53;
+static constexpr uint32_t MAGIC = 0x317A4D53, MAGIC2 = 0x327A4D53, MAGIC3 = 0x337A4D53;
 void Node::store() {
   dirty = false; if ((int32_t)(seqLimit - seq) < 2048) seqLimit = seq + 4096; size_t sz = sizeof(SavedHead) + sizeof(SavedKeys) + nContacts * sizeof(SavedFriend) + nMessages * sizeof(Message);
   uint8_t* buf = (uint8_t*)calloc(1, sz); if (!buf) return;
-  SavedHead h; memset(&h, 0, sizeof h); h.magic = MAGIC2; h.number = number; h.nC = nContacts; h.nM = nMessages; memcpy(h.name, name, sizeof name); h.visible = visible | relay << 1 | 8 | rightHand << 4 | clipMode << 5 | volume << 6; h.picked = picked; memcpy(buf, &h, sizeof h);
+  SavedHead h; memset(&h, 0, sizeof h); h.magic = MAGIC3; h.number = number; h.nC = nContacts; h.nM = nMessages; memcpy(h.name, name, sizeof name); h.visible = visible | relay << 1 | 8 | rightHand << 4 | clipMode << 5 | volume << 6; h.picked = picked; memcpy(buf, &h, sizeof h);
   uint8_t* q = buf + sizeof h; SavedKeys w; w.limit = seqLimit; memcpy(w.tag, tag, 16); memcpy(q, &w, sizeof w); q += sizeof w;
   for (int i = 0; i < nContacts; i++, q += sizeof(SavedFriend)) {
     SavedFriend f; memset(&f, 0, sizeof f); SavedContact& s = f.c; Contact& c = contacts[i]; Keys& k = c.k; s.number = c.number; s.device = c.device; s.state = c.state; s.renamed = c.renamed; s.unread = c.unread; memcpy(s.name, c.name, sizeof s.name);
-    f.flags = k.made | k.printed << 1 | k.ready << 2 | k.tagged << 3 | k.knowsMe << 4 | k.checked << 5 | k.again << 6; memcpy(f.root, k.root, 32); memcpy(f.pub, k.pub, 32); memcpy(f.print, k.print, 16); memcpy(f.tag, k.tag, 16); f.code = k.code; memcpy(q, &f, sizeof f);
+    f.flags = k.made | k.printed << 1 | k.ready << 2 | k.tagged << 3 | k.knowsMe << 4 | k.checked << 5 | k.again << 6; memcpy(f.root, k.root, 32); memcpy(f.pub, k.pub, 32); memcpy(f.print, k.print, 16); memcpy(f.tag, k.tag, 16); f.code = k.code; f.real = c.real; memcpy(q, &f, sizeof f);
   }
   memcpy(q, messages, nMessages * sizeof(Message)); hal.save(buf, sz); free(buf);
 }
 void Node::restore() {
   size_t max = sizeof(SavedHead) + sizeof(SavedKeys) + MAX_CONTACTS * sizeof(SavedFriend) + MAX_MESSAGES * sizeof(Message); uint8_t* buf = (uint8_t*)malloc(max); if (!buf) return;
-  size_t n = hal.load(buf, max); SavedHead h; if (n >= sizeof h) memcpy(&h, buf, sizeof h); else h.magic = 0; bool old = h.magic == MAGIC; size_t one = old ? sizeof(SavedContact) : sizeof(SavedFriend), extra = old ? 0 : sizeof(SavedKeys);
-  if ((old || h.magic == MAGIC2) && h.nC <= MAX_CONTACTS && h.nM <= MAX_MESSAGES && n == sizeof h + extra + h.nC * one + h.nM * sizeof(Message)) {
+  size_t n = hal.load(buf, max); SavedHead h; if (n >= sizeof h) memcpy(&h, buf, sizeof h); else h.magic = 0; bool old = h.magic == MAGIC; size_t one = old ? sizeof(SavedContact) : h.magic == MAGIC2 ? sizeof(SavedFriend) - 4 : sizeof(SavedFriend), extra = old ? 0 : sizeof(SavedKeys);
+  if ((old || h.magic == MAGIC2 || h.magic == MAGIC3) && h.nC <= MAX_CONTACTS && h.nM <= MAX_MESSAGES && n == sizeof h + extra + h.nC * one + h.nM * sizeof(Message)) {
     number = h.number; memcpy(name, h.name, sizeof name); name[NAME_LEN] = 0; visible = h.visible & 1; picked = h.picked == 1; relay = h.visible & 8 ? h.visible >> 1 & 3 : 1; if (relay > 2) relay = 1; rightHand = h.visible & 16; clipMode = h.visible >> 5 & 1; volume = (h.visible >> 6) % 3; nContacts = h.nC; nMessages = h.nM; uint8_t* q = buf + sizeof h;
     if (old) random(tag, 16); else { SavedKeys w; memcpy(&w, q, sizeof w); seqLimit = w.limit; memcpy(tag, w.tag, 16); q += sizeof w; }
     for (int i = 0; i < nContacts; i++, q += one) {
-      SavedFriend f; memset(&f, 0, sizeof f); memcpy(&f, q, one); SavedContact& s = f.c; Contact& c = contacts[i]; c = Contact(); c.number = s.number; c.device = s.device; c.state = Friend(s.state); c.renamed = s.renamed; c.unread = s.unread; memcpy(c.name, s.name, sizeof c.name); c.name[NAME_LEN] = 0;
+      SavedFriend f; memset(&f, 0, sizeof f); memcpy(&f, q, one); SavedContact& s = f.c; Contact& c = contacts[i]; c = Contact(); c.number = s.number; c.real = h.magic == MAGIC3 ? f.real : s.number; c.device = s.device; c.state = Friend(s.state); c.renamed = s.renamed; c.unread = s.unread; memcpy(c.name, s.name, sizeof c.name); c.name[NAME_LEN] = 0;
       if (old) { if (c.state == FRIENDS || c.state == ASKED) { newKeys(c); c.state = ASKED; } else if (c.state == ASKS_ME) c.state = NONE; continue; }          // friends from before the encryption: both sides ask again by themselves
       Keys& k = c.k; k.made = f.flags & 1; k.printed = f.flags & 2; k.ready = f.flags & 4; k.tagged = f.flags & 8; k.knowsMe = f.flags & 16; k.checked = f.flags & 32; k.again = f.flags & 64; memcpy(k.root, f.root, 32); memcpy(k.pub, f.pub, 32); memcpy(k.print, f.print, 16); memcpy(k.tag, f.tag, 16); k.code = f.code;
     }

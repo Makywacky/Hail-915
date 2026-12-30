@@ -35,7 +35,7 @@ data object Synced : FromHail
 data class StandbyFrame(val seconds: Int) : FromHail
 data class WifiFrame(val w: HailWifi) : FromHail
 
-fun pretty(n: Int): String = "%03d-%04d".format(n / 10000, n % 10000)
+fun pretty(n: Int): String = if (n < 1000000) "Same number as another friend" else "%03d-%04d".format(n / 10000, n % 10000)      // the Hail files a second friend with one number under a small one
 fun parseNumber(s: String): Int? = s.filter { it.isDigit() }.takeIf { it.length == 7 }?.toInt()?.takeIf { it > 0 }
 fun bytesOf(s: String) = s.toByteArray(Charsets.UTF_8).size
 /** Shortens to at most max bytes without cutting a letter in half. */
