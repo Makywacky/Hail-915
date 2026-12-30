@@ -1,34 +1,147 @@
-# Hail 915, software v5 (proof of concept)
+# Hail 915, software v16 (proof of concept)
 
-Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
+Radio numbers, friends, texts and live positions on a map, with no internet. Encrypted between friends, see [Encryption](#encryption). Friends from v12 or older connect again by themselves, once both have v13.
 
 It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated radios. It has never run on real hardware, so expect to fix things in the screen, radio, GPS and SD parts first.
 
 ## How it works
-- Each messenger picks a seven-digit number at first start and keeps it. Two in range with the same number notice it; one without friends takes a new number by itself.
+- Each messenger starts with a random seven-digit number. While setting it up, or in Settings until you add a friend, you can pick your own, from 100-0000 to 999-9999.
+- A number you pick is checked over the radio for 3 minutes: a Hail in range that has it says so, without giving its name. **Nobody can check the ones out of range**, because there is no central list. A duplicate elsewhere cannot read your messages: a friend is whoever has the key, the number is only bound to it. You can even have two friends with the same number, as separate contacts. The second one has to ask you.
 - Add someone by number, or from Nearby. They accept or decline. Only friends can write to you.
 - A tick means the text arrived. Without one it is still waiting, and goes out when the friend is heard again.
 - Positions go out every 9 to 14 s while moving and every minute while still, only to the friends you pick (up to 8), for the time you pick.
 - Up to 32 contacts. The last 150 messages are kept.
-- Direct range only: messengers do not pass messages on for each other yet.
+- **Left or right hand:** Settings (on the Me page) swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
+
+- **Battery:** 0% is 3.45 V, where the board (v15 and newer) cuts the power by itself.
 
 ## Put it on an ESP32-S3
-**Ready-made file** (v12 and v13 boards): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
+**Ready-made file** (boards v12 to v17): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
 
 **Arduino IDE:** install "esp32 by Espressif" 3.2.0, open `hail915/hail915.ino`, choose ESP32S3 Dev Module and set: USB CDC On Boot = Enabled, Flash Size = 16MB, Partition Scheme = 16M Flash (3MB APP/9.9MB FATFS), PSRAM = OPI PSRAM. No other libraries needed.
 
 A bare ESP32-S3 shows its number and what it found over USB serial at 115200. Pins are in `hail915/src/board/pins.h`.
 
 ## Maps
-Download your province from https://download.geofabrik.de as .osm.pbf, then on a computer:
+In the phone app, on the Map page, tap **Maps for the Hail**. Move the map to the place you want, choose what to show, and download. Then **Send to Hail**: the Hail opens its own Wi-Fi network for that, the phone asks if it may join, and the tiles go to the SD card (FAT32). If the connection drops, it goes on where it was. Update and Remove work the same way.
+
+| Layer | From |
+| --- | --- |
+| Roads, bush roads, paths, water, camps, boat launches | OpenStreetMap |
+| Snowmobile and ATV routes | OpenStreetMap. Patchy: many around Sudbury, almost none in Muskoka. The clubs' own trail map is not open data |
+| Ontario trails | Ontario Trail Network, Ontario open data |
+| Crown land, and Crown land in use (leases, permits) | Ontario open data, Ministry of Natural Resources |
+| Lots and concessions | Ontario open data. Old survey lines, not who owns the land |
+| My own tracks | GPX, KML or KMZ files, for example exported from another app |
+
+- **Not possible:** the maps inside iHunter or Garmin. They are sold for use in those apps only. Private parcels with owners are not open data in Ontario either.
+- **Size:** 66 kB for each tile on the card, at most 6000 tiles for one map.
+- **Wi-Fi:** name and password are new every time and go to the phone over the paired Bluetooth link. It switches off when the map is there, or after 90 s without use.
+- **Servers:** map data comes from `overpass.private.coffee`, with `ovp.dresel.systems` as a spare, both free for apps, and from `ws.lioservices.lrc.gov.on.ca`. The app draws the tiles itself, because openstreetmap.org does not allow its finished tiles to be downloaded for offline use.
+- **Tested** with a simulated Hail over a network cable instead of Wi-Fi, once with the connection cut on purpose, and with the real map servers. Wi-Fi and the SD card have not been tried on a real Hail.
+
+Maps are (c) OpenStreetMap contributors, ODbL, and contain information licensed under the Open Government Licence - Ontario.
+
+**On a computer instead**, for whole provinces: download a .osm.pbf from https://download.geofabrik.de, then
 
     pip install osmium cairocffi pillow
     python tools/make_map.py ontario-latest.osm.pbf --box 43.55,-79.70,43.80,-79.20 --zoom 10-15 --out E:\
 
 `--box` is south,west,north,east. The SD card must be FAT32. The biggest area costs the most space: each zoom step makes about four times as many tiles, 65 kB each. A whole province needs a computer with a lot of memory; cut the file down first with `osmium extract` if it runs out. Maps are (c) OpenStreetMap contributors, ODbL.
 
+## Phone app (Android)
+The app is in `../android`. Its texts, friends, map and settings all go through the Hail over Bluetooth Low Energy. GitHub builds it on every change: open Actions, the newest green "Android app" run, and download `app`.
+
+- **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The app does not show the code to compare with a friend yet, the Hail does.
+- **Standby:** a connected phone does not keep the Hail awake. After 2.5 minutes without use the app shows a warning with a "Stay connected" button, and 30 seconds later the Hail disconnects and sleeps. Typing counts as use, and unsent text is saved on the phone. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
+- **Without GPS:** the app can lend the phone's position while it is on screen.
+- **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone. Maps for the Hail's own screen are separate, see Maps above.
+- **Tested:** the app in an emulator against `test/fake_hail.cpp`, which runs this same code. Bluetooth itself has never been tried on real hardware.
+
+The bytes between them are described in `hail915/src/core/phone.h`. `android/app/test-key.jks` is public on purpose, so an app signed with it proves nothing about who made it.
+
+## Encryption
+Everything between friends is encrypted: texts, voice messages, live talk, live positions and the ticks. It is on by itself, for every friendship separately. Both Hails need v13.
+
+- **Compare the code once.** Open the friend on both Hails. Both show the same six digits, unless somebody sat between you while you became friends. Tap it when it matches. The chance that such a person gets the same code is one in a million.
+- **Labels instead of numbers.** On the air a Hail uses a label that changes every 15 minutes. Only friends can tell whose it is; on screen nothing changes. Hails that pass things on follow the labels without knowing who they are.
+- **Changed, forged and repeated packets are ignored.** Repeated texts also after a restart.
+- **Live positions** have a key that only the friends you share with get. When you stop sharing with one of them, the others get a new one.
+
+What it does not hide or stop:
+
+- That a Hail is sending, when, how much, what kind of packet, and roughly from where.
+- Your number and name while you add a friend, and all the time while "Show me nearby" is on. Turn that off to stay hidden behind the labels.
+- Jamming, and disturbing the shared clock. Someone can also play your last packets again to look as if you were around, for up to half an hour, but not with new or old contents.
+- Right after your Hail restarts, someone could play a recorded position or talk from the last 45 minutes to it once more.
+- A friend you remove can no longer read anything, but can still recognise your labels until you delete all friends and take another number.
+- Friends you share your position with could, with changed software, pass off a false position as yours to each other.
+- Whoever holds your Hail can read what is stored on it. There is no PIN yet.
+
+How: X25519 for a fresh key pair per friendship, with a fingerprint sent first so that six digits are enough; the private halves are erased afterwards. AES-256 in counter mode with a CMAC check value, which also gives the start value (like SIV), 48 bits. Ticks have 16 bits, to stay short. Live speech has 24 or 48 bits per packet, and 8 bits for each 0.16 s, so damaged packets stay useful. See `hail915/src/core/seal.cpp`. The mathematics is compared with a well-known library, and `test/secret_attacks.cpp` tries to break in. That is no replacement for an expert looking at it.
+
+It costs 6 bytes per text and more for positions. In the simulations a nearby text takes about 3.5 s instead of 3 s until the tick. At the very edge of the range, where a tenth of all pieces is lost, about a third longer.
+
+## Mesh
+Every Hail passes on texts, friend requests and live positions for others, up to 6 times. It needs no setup, and it also helps people who are not your friends. Turn it off, or keep a Hail always awake for it, in Settings or in the app.
+
+- **Direct first:** a friend who was heard in the last 2 minutes gets four direct tries before others are asked.
+- **Paths:** each Hail remembers whom it hears, and through whom it heard others. A known path is used first. Whoever misses twice is dropped, and then everyone who hears the text passes it on, holding back when somebody else already did.
+- **Answers** go back the same way. A Hail that knows a text has arrived answers for the receiver, so it is not carried twice.
+- **Sleeping Hails** in between are called awake one by one.
+- **Live positions** go through others about every 75 seconds or slower, only when a friend is out of direct reach. Voice clips are never passed on.
+- **Private:** those in between cannot read what they carry, and do not learn who it is from or for.
+
+Simulated hunting groups in forest: 1 W, full whips, everyone in a random spot in a square and sharing their position. The average of four runs of 48 texts, each given 4 minutes:
+
+| Group | Area | Texts arrive, direct only | With the mesh | Half arrive within | Friends live on the map, direct / mesh |
+| --- | --- | --- | --- | --- | --- |
+| 5 people | 2.5 x 2.5 km | 100% | 100% | 8 s | 93% / 99% |
+| 5 people | 4 x 4 km | 82% | 99% | 11 s | 80% / 93% |
+| 5 people | 5.5 x 5.5 km | 75% | 86% | 18 s | 57% / 74% |
+| 8 people | 2.5 x 2.5 km | 90% | 100% | 22 s | 86% / 92% |
+| 8 people | 4 x 4 km | 73% | 96% | 34 s | 58% / 77% |
+| 8 people | 5.5 x 5.5 km | 44% | 64% | 38 s | 36% / 49% |
+
+More people means more traffic on the same channels, so it gets slower. This has never run on real radios.
+
+## Talking
+Open a friend's chat (or use the last one) and hold **Talk**. Settings, on the Me page, sets what the button does, and how loud the speaker is.
+
+- **Walkie-talkie:** it calls the friend, then sends while you speak, and they hear it while you speak. Let go, and they can answer. Only one can talk at a time.
+- **Voice message:** it records up to 38 s and sends it when you let go. Lost pieces are sent again until all is there. It stays in the chat, tap it to hear it again.
+- **Not heard live?** If the friend gets less than 60% of it, or cannot be reached live, the whole recording goes out as a voice message by itself. This only works up to 39 s, and not after it switched to the clear sound.
+- **Two kinds of sound:** Far is Codec2 at 1300 bit/s, robotic. Clear is Opus at 6000 bit/s, close to a phone call. It starts with Far. The listener's Hail measures the signal and asks for Clear when it is strong, and for Far again when pieces get lost.
+- **Lost pieces** are bridged with a short fading sound. In Clear, a sixth packet can replace any one of the five others in the same second. In Far, the good parts of a damaged packet are still used.
+- Speech goes straight to the friend, never through others. Texts wait until the talking is over.
+
+Simulated, two Hails, 8 conversations of each kind with several sets of random numbers:
+
+| | Speech heard | Delay at the start | An answer |
+| --- | --- | --- | --- |
+| Good signal, 30 s | 98 to 100% | 3 to 5 s | about 2 to 3 s |
+| Only Far gets through | 99 to 100% | 4 to 6 s | about 2 to 3 s |
+| 10% of packets lost | 84 to 92% | 4 to 8 s | about 2 to 3 s |
+| Clear stops working halfway | 77 to 87% | 3 to 5 s | about 2 to 3 s |
+| 5 of 50 channels jammed | 59 to 74% | 4 to 9 s | about 2 to 3 s |
+
+Now and then an answer is not heard live and arrives as a voice message instead. The microphone, the speaker and the speed of the compressors have never been tried on a real ESP32. The serial log counts frames that took too long.
+
+`tools/get_codecs.py` makes `src/codec2` and `src/opus` from the original projects.
+
+## Small test screen
+If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing code, your number and the last text. All on 3.3 V:
+
+| OLED with 7 pins (SPI) | ESP32-S3 | | OLED with 4 pins (I2C) | ESP32-S3 |
+| --- | --- | --- | --- | --- |
+| D0 or SCK | GPIO45 | | SCL | GPIO42 |
+| D1 or MOSI | GPIO48 | | SDA | GPIO44 |
+| RES | GPIO39 | | | |
+| DC | GPIO47 | | | |
+| CS | GPIO13 | | | |
+
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, so v5 cannot talk to v1 to v4.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, all versions from v8 understand each other's texts, but only v10 and newer can talk live.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.
@@ -37,7 +150,8 @@ Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers
 | --- | --- | --- | --- |
 | Long | texts | SF12, 125 kHz, warm-up cut to 6 symbols | 2.9 s, sent twice |
 | Far | positions, hellos, friends with a strong signal | SF11, 250 kHz | 0.7 s |
-| Fast | voice clips | SF9, 250 kHz | |
+| Fast | speech, far sound | SF9, 250 kHz | |
+| Clear | speech, clear sound | SF7, 500 kHz | |
 
 Long only fits the 0.4 s limit because the warm-up is as short as the chip allows. The chip can first hop after the first header symbol, so the opening lasts 0.37 s. Everyone listens in long mode every third second. To a friend who was clearly strong in the last 2 minutes, texts go in far mode, with every sixth try in long mode.
 
@@ -66,12 +180,18 @@ The text itself arrives before the tick: in a separate run half of them were in 
 Simulated texts delivered within 60 s to a nearby friend: 100% with 5 of 50 channels jammed, about 85% with 15, about 10% with 25, none with all jammed.
 
 ## Not in this version
-Encryption, passing messages on, compass, sound, USB bay. Voice: the sending part works in simulation (`Node::sendClip`), but recording, compressing and playing do not exist yet.
+Compass, a PIN. Talking from the phone app, and to more than one friend at once.
 
 ## Tests
-    g++ -std=c++17 test/test.cpp hail915/src/core/node.cpp -o t && ./t
-    g++ -std=c++17 -O2 test/hop_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o h && ./h
+    g++ -std=c++17 test/test.cpp hail915/src/core/{node,seal,secret}.cpp -o t && ./t
+    g++ -std=c++17 -O2 test/hop_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o h && ./h
 
-`./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in about 3% of clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
+`./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in a few clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
+
+    g++ -std=c++17 test/phone_test.cpp hail915/src/core/{node,seal,secret,phone}.cpp -o p && ./p
+    g++ -std=c++17 test/secret_attacks.cpp hail915/src/core/{node,seal,secret}.cpp -o a && ./a
+    python test/secret_test.py
+    g++ -std=c++17 test/maps_test.cpp -o maps && ./maps
+    g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o m && ./m
 
 Fonts: Inter, SIL Open Font License 1.1.
