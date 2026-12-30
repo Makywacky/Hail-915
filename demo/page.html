@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hail 915 demo</title>
+<meta name="claude:search" content="Interactive demo of Hail 915, a handheld LoRa radio messenger. Three simulated devices run the real firmware in the browser: encrypted texts, live talk, voice messages, positions on an offline map, passing messages on, and a jammer to try.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#d9dfd4;--ink:#17201b;--soft:#4b5750;--case:#2a2f2d;--edge:#6d7672;--hot:#c9480b;--line:#b4beb2;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#26302a;--ink:#eef2ec;--soft:#b6c1b8;--case:#111412;--edge:#59635d;--hot:#ff9a66;--line:#435046;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#26302a;--ink:#eef2ec;--soft:#b6c1b8;--case:#111412;--edge:#59635d;--hot:#ff9a66;--line:#435046;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1200px;margin:auto;padding:20px 0 48px}h1{font-size:30px;line-height:1.1;margin:0 16px 14px;font-weight:650}
+button{font:inherit;color:inherit;min-height:44px;border-radius:12px;border:1px solid var(--line);background:none;padding:0 14px;cursor:pointer}button:focus-visible,canvas:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+nav{display:flex;gap:8px;margin:0 16px 8px}nav button{flex:1}nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+#row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}
+.unit{flex:0 0 100%;scroll-snap-align:center;padding:34px 16px 6px;display:grid;justify-items:center;gap:12px}
+.case{position:relative;background:linear-gradient(100deg,var(--edge),var(--case) 9% 91%,var(--edge));border-radius:22px;padding:14px 9px 16px;width:min(100%,326px);box-shadow:0 18px 30px -14px #0009}
+.case::before{content:"";position:absolute;left:34px;top:-30px;width:11px;height:31px;border-radius:6px 6px 0 0;background:var(--case)}.case.tx::before{background:var(--hot)}
+.case::after{content:"";position:absolute;left:-4px;top:210px;width:4px;height:54px;border-radius:4px 0 0 4px;background:var(--edge)}
+canvas{display:block;width:100%;border-radius:7px;background:#121514;touch-action:none;cursor:pointer}
+.case.off canvas{visibility:hidden}.case.off .dark{display:grid}.dark{display:none;position:absolute;inset:14px 9px 16px;border-radius:7px;background:#050706;color:#8b978f;place-items:center;text-align:center;font-size:14px;padding:24px}
+.sw{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100%,326px)}.sw .talk{grid-column:1/-1;min-height:56px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.sw .talk.on{background:var(--hot);border-color:var(--hot);color:#fff}
+.set{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;border:0}.set legend{padding:0;color:var(--soft);margin-bottom:8px}button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
+#air{margin:10px 0 0;padding:0;list-style:none;font-size:14px}#air li{margin:0;padding:8px 0;border-top:1px solid var(--line)}#air code{display:block;font:12px/1.45 ui-monospace,monospace;color:var(--soft);overflow-wrap:anywhere}
+section{margin:26px 16px 0;max-width:62ch}.two{display:grid}h2{font-size:19px;margin:0 0 6px}ol{margin:0;padding-inline-start:22px}li{margin:4px 0}p{margin:10px 0 0;color:var(--soft)}#err{margin:0 16px;color:var(--hot)}
+@media(min-width:1000px){.two{grid-template-columns:1fr 1fr}nav{display:none}.unit{flex:1}#row{scroll-snap-type:none}.case::after{top:200px}}
+</style></head><body><main>
+<h1>Hail 915: three units on 50 radio channels</h1>
+<nav aria-label="Messenger"></nav><div id="err" role="alert"></div><div id="row"></div>
+<div class="two"><div>
+<section><h2>Try this</h2><ol>
+<li><b>Talk:</b> on Max, open the chat with Alex and hold the Talk button for a few seconds. Alex hears it a few seconds later. Letting go lets him answer.</li>
+<li><b>Voice message:</b> on Max, open Me, then Settings, and change what the Talk button does.</li>
+<li><b>Mesh:</b> turn off "Max and Alex" under Radio, then text Alex from Max. Sam passes it on without being able to read it. The first time takes up to a minute.</li>
+<li><b>Code:</b> open Alex under Friends on Max, and Max on Alex. Both show the same six digits.</li>
+<li><b>Jammer:</b> block 15 of the 50 channels and send a text.</li>
+<li><b>Standby:</b> press Power on Sam and wait for his screen to go dark, then text him from Alex. The text wakes him in about 15 seconds.</li>
+<li><b>Map:</b> turn on Walk for Alex and watch him move on Max's map.</li></ol></section>
+<section><h2>Radio</h2>
+<fieldset class="set" id="links"><legend>Who can hear each other</legend></fieldset>
+<fieldset class="set" id="jam"><legend>Jammer</legend></fieldset>
+<fieldset class="set"><legend>What Talk sends</legend><button id="mic" aria-pressed="false">Use my microphone</button></fieldset><p id="micsays">Without the microphone, Talk plays a recorded sentence.</p></section>
+</div><section><h2>What a stranger's radio picks up</h2><ul id="air"></ul></section></div>
+<section><p>This is the same program as on the ESP32, on a simulated radio with 50 channels. It takes as long as the simulation says it would in real life. None of it has run on real hardware yet. The map is Utrecht, a sample area, © OpenStreetMap contributors.</p></section>
+</main>
+<script>
+const WASM="@@WASM@@";
+const VOICE="@@VOICE@@";
+{const $=s=>document.querySelector(s),row=$('#row'),nav=$('nav'),names=['Max','Alex','Sam'],W=320,H=480,cv=[],cx=[],im=[],walk=[0,0,0],bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const maps={12:[2105,1350,3,3],13:[4211,2701,3,3],14:[8423,5403,4,4],15:[16847,10808,6,5]},ctx={},home=[[52.0907,5.1214],[52.0951,5.1105],[52.0842,5.1290]];let ex,cur=0;
+// sound
+const voice=Float32Array.from(bytes(VOICE),v=>{v=~v&255;const t=(((v&15)<<3)+132<<(v>>4&7))-132;return(v&128?-t:t)/32768});
+let ac,buf,held=-1,spoken=0,mic=null,left=0,next=[0,0,0];
+const wake=()=>{ac??=new(window.AudioContext||window.webkitAudioContext)();if(ac.state!='running')ac.resume()};
+const feed=(d,f)=>{const o=new Int16Array(ex.memory.buffer,buf,f.length);for(let i=0;i<f.length;i++)o[i]=Math.max(-1,Math.min(1,f[i]))*32000;ex.mic(d,buf,f.length)};
+function sound(dt){if(held>=0&&!mic){spoken+=dt*8;const n=Math.min(1600,spoken|0);spoken-=n;const f=new Float32Array(n);for(let i=0;i<n;i++)f[i]=voice[(left+i)%voice.length];left+=n;feed(held,f)}
+ for(let d=0;d<3;d++)for(let n;(n=ex.sound(d,buf,4000));){if(!ac||ac.state!='running')continue;const b=ac.createBuffer(1,n,8000),c=b.getChannelData(0),p=new Int16Array(ex.memory.buffer,buf,n);for(let i=0;i<n;i++)c[i]=p[i]/32768;const s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);const t=Math.max(next[d],ac.currentTime+.06);s.start(t);next[d]=t+n/8000}}
+$('#mic').onclick=async e=>{const b=e.currentTarget,say=t=>$('#micsays').textContent=t;wake();if(mic){mic.stream.getTracks().forEach(t=>t.stop());mic.node.disconnect();mic=null;b.setAttribute('aria-pressed',false);say('Without the microphone, Talk plays a recorded sentence.');return}
+ try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}),src=ac.createMediaStreamSource(stream),node=ac.createScriptProcessor(2048,1,1);let pos=0,sum=0,cnt=0;
+  node.onaudioprocess=e=>{if(held<0)return;const i=e.inputBuffer.getChannelData(0),step=ac.sampleRate/8000,o=[];for(const v of i){sum+=v;cnt++;if(++pos>=step){pos-=step;o.push(sum/cnt);sum=cnt=0}}feed(held,o)};src.connect(node);node.connect(ac.destination);mic={stream,node};b.setAttribute('aria-pressed',true);say('Your voice stays in this page.')}
+ catch(x){say('This browser does not let the page use the microphone, so Talk plays a recorded sentence.')}};
+// the three Hails
+names.forEach((n,i)=>{const b=document.createElement('button');b.id='go'+i;b.textContent=n;b.setAttribute('aria-pressed',i==0);b.onclick=()=>row.scrollTo({left:i*row.clientWidth});nav.append(b);
+ const u=document.createElement('div');u.className='unit';u.innerHTML=`<div class="case"><canvas id="screen${i}" width="320" height="480" aria-label="${n}'s messenger screen" role="img"></canvas><div class="dark">Standby. It listens three times a second for a call from a friend. Press Power to wake it.</div></div><div class="sw"><button class="talk" id="talk${i}">Hold to talk</button><button id="power${i}">Power</button><button id="walk${i}" aria-pressed="false">Walk: off</button></div>`;row.append(u);
+ const c=cv[i]=u.querySelector('canvas');cx[i]=c.getContext('2d');im[i]=cx[i].createImageData(W,H);
+ const at=e=>{const r=c.getBoundingClientRect(),q=(v,m)=>Math.max(0,Math.min(m-1,Math.round(v)));return[q((e.clientX-r.left)*W/r.width,W),q((e.clientY-r.top)*H/r.height,H)]};let d=0;
+ c.onpointerdown=e=>{if(!ex)return;wake();d=1;c.setPointerCapture(e.pointerId);ex.touch(i,0,...at(e))};c.onpointermove=e=>{if(d)ex.touch(i,1,...at(e))};c.onpointerup=c.onpointercancel=e=>{if(d){d=0;ex.touch(i,2,...at(e))}};
+ const t=u.querySelector('.talk'),on=()=>{if(!ex||held>=0)return;wake();held=i;spoken=left=0;t.classList.add('on');ex.talk(i,1)},off=()=>{if(held!=i)return;held=-1;t.classList.remove('on');ex.talk(i,0)};
+ t.onpointerdown=e=>{t.setPointerCapture(e.pointerId);on()};t.onpointerup=t.onpointercancel=t.onblur=off;t.oncontextmenu=e=>e.preventDefault();t.onkeydown=e=>{if((e.key==' '||e.key=='Enter')&&!e.repeat){e.preventDefault();on()}};t.onkeyup=e=>{if(e.key==' '||e.key=='Enter')off()};
+ u.querySelector('#power'+i).onclick=()=>ex?.power(i);
+ u.querySelector('#walk'+i).onclick=e=>{walk[i]=walk[i]?0:1;e.target.textContent='Walk: '+(walk[i]?'on':'off');e.target.setAttribute('aria-pressed',!!walk[i])}});
+row.onscroll=()=>{const k=Math.round(row.scrollLeft/row.clientWidth);if(k!=cur){cur=k;nav.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i==k))}};
+[[0,1],[0,2],[1,2]].forEach(([a,b])=>{const q=document.createElement('button');let on=1;q.id=`link${a}${b}`;q.textContent=`${names[a]} and ${names[b]}`;q.setAttribute('aria-pressed',true);q.onclick=()=>{on^=1;ex?.hears(a,b,on);q.setAttribute('aria-pressed',!!on)};$('#links').append(q)});
+[[0,'Off'],[5,'5 of 50 channels'],[15,'15 of 50']].forEach(([k,t])=>{const q=document.createElement('button');q.id='jam'+k;q.textContent=t;q.setAttribute('aria-pressed',!k);q.onclick=()=>{ex?.jam(k);$('#jam').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b==q))};$('#jam').append(q)});
+// what goes over the air
+const kinds=['Speech','Hello','Who is near?','Friend request','Friend request accepted','Goodbye','Text','Tick','Position','Position ended','Call','Voice message, a piece','What was received','Wake-up call','Good night','Passed on'],esc=s=>s.replace(/[&<]/g,c=>c=='&'?'&amp;':'&lt;');let seen=0;const list=[];
+function air(){const p=ex.packet(),v=new DataView(ex.memory.buffer,p,16),nr=v.getUint32(0,true);if(nr==seen)return;seen=nr;const n=v.getInt32(12,true),b=new Uint8Array(ex.memory.buffer,p+16,n);if(n<20)return;
+ const sealed=b[8]>>4==6,mesh=(b[8]&15)==15,open=b[8]>>4==5,g=i=>b[i]|b[i+1]<<8|b[i+2]<<16,who=x=>x==0xffffff?'everyone':x>9999999?'label '+x:'number '+String(x).padStart(7,'0').replace(/(...)/,'$1-');let what,line;
+ if(b[6]!=77&&b[6]!=0x31&&b[6]!=0x32){what='A repair';line='Missing pieces of the last packet'}else{let k=mesh?b[20]>>4:b[8]&15;what=sealed&&k==1?'Keys for new labels':kinds[k];if(mesh)what+=', passed on';line=`from ${who(g(12))} to ${who(g(9))}. ${sealed?'Contents encrypted':'Readable for everyone'}`}
+ const hex=[...b.subarray(0,40)].map(x=>x.toString(16).padStart(2,'0')).join(' ')+(n>40?' …':'');list.unshift(`<li><b>${what}</b> ${esc(line)}<code>${hex}</code></li>`);list.length=Math.min(list.length,6);$('#air').innerHTML=list.join('')}
+function tile(z,x,y,to){const m=maps[z];if(!m||!ctx[z])return 0;x-=m[0];y-=m[1];if(x<0||y<0||x>=m[2]||y>=m[3])return 0;const p=ctx[z].getImageData(x*256,y*256,256,256).data,pal=new Uint16Array(ex.memory.buffer,to,256),o=new Uint8Array(ex.memory.buffer,to+512,65536),seen=new Map;
+ for(let i=0,j=0;i<65536;i++,j+=4){const c=p[j]>>3<<11|p[j+1]>>2<<5|p[j+2]>>3;let k=seen.get(c);if(k===undefined){k=seen.size&255;seen.set(c,k);pal[k]=c}o[i]=k}return 1}
+const load=z=>new Promise((ok,no)=>{const g=new Image;g.onload=()=>{const c=document.createElement('canvas');c.width=g.width;c.height=g.height;(ctx[z]=c.getContext('2d',{willReadFrequently:true})).drawImage(g,0,0);ok()};g.onerror=()=>no(Error('map '+z));g.src=`map${z}.png`});
+let ang=[0,0,0],last=0,rest=0;
+function frame(t){let dt=Math.min(250,t-last);last=t;rest+=dt;dt=rest-rest%5;rest-=dt;if(dt>0){sound(dt);ex.step(dt);air()}
+ for(let i=0;i<3;i++){if(walk[i]){ang[i]+=dt/60000*2*Math.PI/1.6;ex.place(i,home[i][0]+.0042*Math.sin(ang[i]),home[i][1]+.007*(Math.cos(ang[i])-1))}
+  const s=ex.state(i),k=cv[i].parentNode.classList;k.toggle('tx',!!(s&1));k.toggle('off',!!(s&2));const p=$('#power'+i),q=s&2?'Wake up':s&4?'Going to sleep':'Power';if(p.textContent!=q)p.textContent=q;
+  if(!(s&2)&&ex.draw(i)){const s=new Uint16Array(ex.memory.buffer,ex.pixels(i),W*H),d=im[i].data;for(let k=0,j=0;k<s.length;k++,j+=4){const c=s[k];d[j]=(c>>11)*255/31;d[j+1]=(c>>5&63)*255/63;d[j+2]=(c&31)*255/31;d[j+3]=255}cx[i].putImageData(im[i],0,0)}}
+ requestAnimationFrame(frame)}
+(async()=>{try{await Promise.all(Object.keys(maps).map(load));const mod=await WebAssembly.compile(bytes(WASM)),imp={env:{tile}};for(const q of WebAssembly.Module.imports(mod))if(q.module!='env')(imp[q.module]??={})[q.name]=()=>0;
+ ex=(await WebAssembly.instantiate(mod,imp)).exports;ex._initialize?.();buf=ex.room(8192);ex.start(crypto.getRandomValues(new Uint32Array(1))[0],Date.now()/1000|0);last=performance.now();requestAnimationFrame(frame)}catch(e){$('#err').textContent='The demo could not start here: '+e.message}})()}
+</script></body></html>
