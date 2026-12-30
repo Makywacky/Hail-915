@@ -1,5 +1,5 @@
 // A Hail and three friends inside a computer, with the phone link on a network port instead of Bluetooth. The app's own tests talk to this,
-// so they run against the same code as the real thing. g++ -std=c++17 test/fake_hail.cpp hail915/src/core/{node,phone}.cpp -o fake && ./fake 9150
+// so they run against the same code as the real thing. g++ -std=c++17 test/fake_hail.cpp hail915/src/core/{node,seal,secret,phone}.cpp -o fake && ./fake 9150
 #include "../hail915/src/core/phone.h"
 #include "../hail915/src/core/maps.h"
 #include <string>

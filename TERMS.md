@@ -14,7 +14,7 @@ Do not use the project where someone's safety depends on it. Messages can fail t
 
 ## 3. Your messages are not private
 
-This version has no encryption. Anyone in range with a similar radio may be able to read messages, names, numbers and positions, or pretend to be another number. Do not send passwords, payment details or anything secret.
+This version encrypts texts, voice and positions between friends, but no expert has checked it and it has never run on real hardware. Compare the six-digit code with each friend, or someone in between could read along. Others can still tell that a radio is sending, and roughly from where. A lost or stolen Hail gives away what is stored on it. Do not send passwords, payment details or anything secret.
 
 ## 4. What is stored
 

@@ -1,6 +1,6 @@
-# Hail 915, software v12 (proof of concept)
+# Hail 915, software v13 (proof of concept)
 
-Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
+Radio numbers, friends, texts and live positions on a map, with no internet. Encrypted between friends, see [Encryption](#encryption). Friends from v12 or older connect again by themselves, once both have v13.
 
 It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated radios. It has never run on real hardware, so expect to fix things in the screen, radio, GPS and SD parts first.
 
@@ -49,13 +49,35 @@ Maps are (c) OpenStreetMap contributors, ODbL, and contain information licensed 
 ## Phone app (Android)
 The app is in `../android`. Its texts, friends, map and settings all go through the Hail over Bluetooth Low Energy. GitHub builds it on every change: open Actions, the newest green "Android app" run, and download `app`.
 
-- **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The radio itself still is not.
+- **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The app does not show the code to compare with a friend yet, the Hail does.
 - **Standby:** a connected phone does not keep the Hail awake. After 2.5 minutes without use the app shows a warning with a "Stay connected" button, and 30 seconds later the Hail disconnects and sleeps. Typing counts as use, and unsent text is saved on the phone. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
 - **Without GPS:** the app can lend the phone's position while it is on screen.
 - **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone. Maps for the Hail's own screen are separate, see Maps above.
 - **Tested:** the app in an emulator against `test/fake_hail.cpp`, which runs this same code. Bluetooth itself has never been tried on real hardware.
 
 The bytes between them are described in `hail915/src/core/phone.h`. `android/app/test-key.jks` is public on purpose, so an app signed with it proves nothing about who made it.
+
+## Encryption
+Everything between friends is encrypted: texts, voice messages, live talk, live positions and the ticks. It is on by itself, for every friendship separately. Both Hails need v13.
+
+- **Compare the code once.** Open the friend on both Hails. Both show the same six digits, unless somebody sat between you while you became friends. Tap it when it matches. The chance that such a person gets the same code is one in a million.
+- **Labels instead of numbers.** On the air a Hail uses a label that changes every 15 minutes. Only friends can tell whose it is; on screen nothing changes. Hails that pass things on follow the labels without knowing who they are.
+- **Changed, forged and repeated packets are ignored.** Repeated texts also after a restart.
+- **Live positions** have a key that only the friends you share with get. When you stop sharing with one of them, the others get a new one.
+
+What it does not hide or stop:
+
+- That a Hail is sending, when, how much, what kind of packet, and roughly from where.
+- Your number and name while you add a friend, and all the time while "Show me nearby" is on. Turn that off to stay hidden behind the labels.
+- Jamming, and disturbing the shared clock. Someone can also play your last packets again to look as if you were around, for up to half an hour, but not with new or old contents.
+- Right after your Hail restarts, someone could play a recorded position or talk from the last 45 minutes to it once more.
+- A friend you remove can no longer read anything, but can still recognise your labels until you delete all friends and take another number.
+- Friends you share your position with could, with changed software, pass off a false position as yours to each other.
+- Whoever holds your Hail can read what is stored on it. There is no PIN yet.
+
+How: X25519 for a fresh key pair per friendship, with a fingerprint sent first so that six digits are enough; the private halves are erased afterwards. AES-256 in counter mode with a CMAC check value, which also gives the start value (like SIV), 48 bits. Ticks have 16 bits, to stay short. Live speech has 24 or 48 bits per packet, and 8 bits for each 0.16 s, so damaged packets stay useful. See `hail915/src/core/seal.cpp`. The mathematics is compared with a well-known library, and `test/secret_attacks.cpp` tries to break in. That is no replacement for an expert looking at it.
+
+It costs 6 bytes per text and more for positions. In the simulations a nearby text takes about 3.5 s instead of 3 s until the tick. At the very edge of the range, where a tenth of all pieces is lost, about a third longer.
 
 ## Mesh
 Every Hail passes on texts, friend requests and live positions for others, up to 6 times. It needs no setup, and it also helps people who are not your friends. Turn it off, or keep a Hail always awake for it, in Settings or in the app.
@@ -65,18 +87,18 @@ Every Hail passes on texts, friend requests and live positions for others, up to
 - **Answers** go back the same way. A Hail that knows a text has arrived answers for the receiver, so it is not carried twice.
 - **Sleeping Hails** in between are called awake one by one.
 - **Live positions** go through others about every 75 seconds or slower, only when a friend is out of direct reach. Voice clips are never passed on.
-- **Not private:** nothing is encrypted yet, and those in between can read what they carry.
+- **Private:** those in between cannot read what they carry, and do not learn who it is from or for.
 
 Simulated hunting groups in forest: 1 W, full whips, everyone in a random spot in a square and sharing their position. The average of four runs of 48 texts, each given 4 minutes:
 
 | Group | Area | Texts arrive, direct only | With the mesh | Half arrive within | Friends live on the map, direct / mesh |
 | --- | --- | --- | --- | --- | --- |
-| 5 people | 2.5 x 2.5 km | 99% | 100% | 7 s | 95% / 99% |
-| 5 people | 4 x 4 km | 85% | 100% | 10 s | 83% / 97% |
-| 5 people | 5.5 x 5.5 km | 77% | 89% | 13 s | 65% / 85% |
-| 8 people | 2.5 x 2.5 km | 90% | 99% | 17 s | 89% / 98% |
-| 8 people | 4 x 4 km | 76% | 98% | 25 s | 63% / 93% |
-| 8 people | 5.5 x 5.5 km | 48% | 74% | 38 s | 41% / 70% |
+| 5 people | 2.5 x 2.5 km | 100% | 100% | 8 s | 93% / 99% |
+| 5 people | 4 x 4 km | 82% | 99% | 11 s | 80% / 93% |
+| 5 people | 5.5 x 5.5 km | 75% | 86% | 18 s | 57% / 74% |
+| 8 people | 2.5 x 2.5 km | 90% | 100% | 22 s | 86% / 92% |
+| 8 people | 4 x 4 km | 73% | 96% | 34 s | 58% / 77% |
+| 8 people | 5.5 x 5.5 km | 44% | 64% | 38 s | 36% / 49% |
 
 More people means more traffic on the same channels, so it gets slower. This has never run on real radios.
 
@@ -155,16 +177,18 @@ The text itself arrives before the tick: in a separate run half of them were in 
 Simulated texts delivered within 60 s to a nearby friend: 100% with 5 of 50 channels jammed, about 85% with 15, about 10% with 25, none with all jammed.
 
 ## Not in this version
-Encryption, compass, USB bay. Talking from the phone app, and to more than one friend at once.
+Compass, USB bay, a PIN. Talking from the phone app, and to more than one friend at once.
 
 ## Tests
-    g++ -std=c++17 test/test.cpp hail915/src/core/node.cpp -o t && ./t
-    g++ -std=c++17 -O2 test/hop_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o h && ./h
+    g++ -std=c++17 test/test.cpp hail915/src/core/{node,seal,secret}.cpp -o t && ./t
+    g++ -std=c++17 -O2 test/hop_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o h && ./h
 
 `./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in a few clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
 
-    g++ -std=c++17 test/phone_test.cpp hail915/src/core/node.cpp hail915/src/core/phone.cpp -o p && ./p
+    g++ -std=c++17 test/phone_test.cpp hail915/src/core/{node,seal,secret,phone}.cpp -o p && ./p
+    g++ -std=c++17 test/secret_attacks.cpp hail915/src/core/{node,seal,secret}.cpp -o a && ./a
+    python test/secret_test.py
     g++ -std=c++17 test/maps_test.cpp -o maps && ./maps
-    g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o m && ./m
+    g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o m && ./m
 
 Fonts: Inter, SIL Open Font License 1.1.

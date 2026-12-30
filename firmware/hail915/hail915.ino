@@ -1,6 +1,7 @@
 // Hail 915, proof of concept. Arduino core for ESP32 3.x, no other libraries.
 // Board: ESP32S3 Dev Module. USB CDC On Boot: Enabled. Flash Size: 16MB. Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS). PSRAM: OPI PSRAM.
 // NOT ENCRYPTED: anyone with a similar radio can read the messages and positions.
+#include <bootloader_random.h>
 #include <Preferences.h>
 #include <LittleFS.h>
 #include <SD.h>
@@ -22,6 +23,7 @@ struct Machine : msg::Hal, UiHal {
   uint32_t ms() override { return millis(); }
   uint32_t rnd() override { return esp_random(); }
   uint32_t epoch() override { return gps.epoch ? gps.epoch + (millis() - clockAt) / 1000 : phone ? phone->epoch() : 0; }
+  uint32_t radioTime() override { return netSeconds + (millis() - netAt) / 1000; } uint32_t netSeconds = 0, netAt = 0;      // the clock all Hails in range share
   void save(const void* p, size_t n) override {            // new file first, then swap, so a power cut never loses the old one
     File f = LittleFS.open("/new.bin", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/new.bin", "/state.bin");
   }
@@ -105,8 +107,9 @@ void setup() {
   if (!(bigScreen = screenThere())) oled.begin();
   Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin();
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
-  node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
-  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "12"; phone->radioOk = r; startBt();
+  { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
+  machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
+  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "13"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 
@@ -152,11 +155,11 @@ void phoneLink(uint32_t now) {
 void loop() {
   uint32_t now = millis(); static uint8_t buf[256];
   static Radio::Packet in; while (radio.get(in)) node->received(in.d, in.n, in.rssi, in.mode);
-  radio.with([&](hop::Link& l) { l.me = node->number; static uint32_t fixed = 0; if (fixed != l.fixes) { fixed = l.fixes; node->beingRepaired(); } l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
+  radio.with([&](hop::Link& l) { machine.netAt = millis(); machine.netSeconds = l.net() / 1000; node->names(l.me); static uint32_t fixed = 0; if (fixed != l.fixes) { fixed = l.fixes; node->beingRepaired(); } l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
     l.earClear(node->earClear()); l.clearOut = node->nextClear(); if (l.wantsBurst()) { uint8_t how; while (size_t n = node->nextTalk(buf, how)) l.addBurst(buf, n, hop::Speed(how)); }
     if (node->urgent()) l.dropReply();
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
-    if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else l.offer(buf, n, hop::Speed(node->mode), node->answer, node->twice); } });
+    if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else { memcpy(l.ackTag, node->answerTag, 2); l.ackSealed = node->answerSealed; l.offer(buf, n, hop::Speed(node->mode), node->answer, node->twice); } } });
   while (Serial1.available()) if (gps.feed(Serial1.read())) {
     if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh); f.battery = ui->battery; static msg::Fix shown; if (!f.ok && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f = node->fix; node->setFix(f); ui->satellites = gps.sats;
     if (f.ok != shown.ok || msg::metres(f, shown) > 5) { shown = f; node->changed++; }

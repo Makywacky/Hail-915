@@ -64,8 +64,9 @@ class Link {
   void sent(uint32_t ms);
   size_t received(uint32_t ms, uint8_t* p, size_t n);      // at the end of a packet. Moves the contents to the front, returns their length
   void listenNowPublic() { listenNow(); }
-  size_t damaged(uint32_t ms, uint8_t* p, size_t n);       // a packet that arrived with errors. Returns a length if it could be used after all
-  uint32_t me = 0;                             // our radio number, to know which damaged packets are for us
+  bool mine(uint32_t n) const; size_t damaged(uint32_t ms, uint8_t* p, size_t n);       // a packet that arrived with errors. Returns a length if it could be used after all
+  uint32_t me[4] = {0};                        // our number and labels, to know which damaged packets are for us
+  uint8_t ackTag[2]; bool ackSealed = false;   // how the answer to the packet that is offered next will end
   uint32_t reports = 0, fixes = 0, rebuilt = 0, guessedAnswers = 0, joined = 0;      // fixes goes up when a friend is repairing our last packet: no need to send it again yet
   void broken(uint32_t ms) { clock(ms); listenNow(); }     // a damaged packet: back to the current channel
   void voice(bool on, bool shared) { fast = on; sharedOnly = on || shared; }   // shared: the other one may already be FAST, so send FAR packets only in the shared seconds
@@ -91,7 +92,7 @@ class Link {
   uint64_t clearBlock = ~0ull; uint8_t clearPerm[CHANNELS]; int walkChannel(uint64_t slot, int k, int step); bool sendBurst(uint64_t slot, int phase);
   int replies = 0; int64_t replyOff = 0;
   bool leaving = false; int64_t newOffset = 0; uint8_t newRank = 0; uint64_t leaveBy = 0;
-  uint8_t rep[32]; size_t repN = 0; Speed repSp = FAR; uint64_t longUntil = 0, answerUntil = 0; bool outAnswer = true, wantAnswer = false;   // after a LONG packet we keep listening LONG a moment (longUntil), and the answer may start at once (answerUntil)
+  uint8_t outAck[3] = {0}, lastAck[3] = {0}, rep[48]; size_t repN = 0; Speed repSp = FAR; uint64_t longUntil = 0, answerUntil = 0; bool outAnswer = true, wantAnswer = false;   // after a LONG packet we keep listening LONG a moment (longUntil), and the answer may start at once (answerUntil)
   bool mayStart(Speed sp, uint64_t slot, int phase);
   uint8_t out[256]; size_t outN = 0; Speed outSp = FAR, baseSp = FAR; bool fast = false, sharedOnly = false;
   int startAt = 150; uint64_t startSlot = ~0ull;   // a fresh random starting moment every second, so two units rarely begin together

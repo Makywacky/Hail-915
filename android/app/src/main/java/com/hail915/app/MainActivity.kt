@@ -246,7 +246,7 @@ fun where(c: Contact): String? { val p = c.place ?: return null; if (!c.live) re
             Toggle("Use this phone's location", "For a Hail without GPS, while this app is open", lending, true) { v -> if (v && ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) permit.launch(Manifest.permission.ACCESS_FINE_LOCATION) else { lending = v; Hail.lending = v; lend() } }
         }
         TextButton({ if (sure) Hail.forget() else sure = true }, Modifier.padding(horizontal = 8.dp)) { Text(if (sure) "Tap again to disconnect" else "Use another Hail", color = if (sure) Bad else Hot) }
-        Text("Texts and positions are not encrypted over the radio. Anyone with a similar radio can read them.", Modifier.padding(20.dp, 8.dp), color = Dim, fontSize = 13.sp)
+        Text("From software 13 on, texts and positions are encrypted between friends. Compare the six-digit code on both Hails: open the friend there.", Modifier.padding(20.dp, 8.dp), color = Dim, fontSize = 13.sp)
     }
     if (naming && i != null) NameDialog("What should others call you?", i.name, { naming = false }) { Hail.name(it); naming = false }
 }
