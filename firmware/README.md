@@ -16,7 +16,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - **Battery:** 0% is 3.45 V, where the board (v15 and newer) cuts the power by itself.
 
 ## Put it on an ESP32-S3
-**Ready-made file** (boards v12 to v16): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
+**Ready-made file** (boards v12 to v17): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
 
 **Arduino IDE:** install "esp32 by Espressif" 3.2.0, open `hail915/hail915.ino`, choose ESP32S3 Dev Module and set: USB CDC On Boot = Enabled, Flash Size = 16MB, Partition Scheme = 16M Flash (3MB APP/9.9MB FATFS), PSRAM = OPI PSRAM. No other libraries needed.
 
@@ -180,7 +180,7 @@ The text itself arrives before the tick: in a separate run half of them were in 
 Simulated texts delivered within 60 s to a nearby friend: 100% with 5 of 50 channels jammed, about 85% with 15, about 10% with 25, none with all jammed.
 
 ## Not in this version
-Compass, USB bay, a PIN. Talking from the phone app, and to more than one friend at once.
+Compass, a PIN. Talking from the phone app, and to more than one friend at once.
 
 ## Tests
     g++ -std=c++17 test/test.cpp hail915/src/core/{node,seal,secret}.cpp -o t && ./t

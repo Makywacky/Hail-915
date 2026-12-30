@@ -1,21 +1,21 @@
-# Hail 915 board v16: build guide
+# Hail 915 board v17: build guide
 
 Status: laid out, rule-checked and checked in 3D. **Never built.** Order the smallest batch first.
 
 ## Files
 | File | For |
 | --- | --- |
-| hail-915-v16-gerbers.zip | the board, upload to JLCPCB |
-| hail-915-v16-jlc-bom.csv, hail-915-v16-jlc-placement.csv | the factory soldering, upload to JLCPCB |
-| hail-915-v16-assembly.step | 3D model of everything in place, open in Onshape |
-| hail-915-v16.kicad_pro / _sch / _pcb | the design, KiCad 7 or newer |
-| hail-915-v16-schematic.pdf | the circuit |
+| hail-915-v17-gerbers.zip | the board, upload to JLCPCB |
+| hail-915-v17-jlc-bom.csv, hail-915-v17-jlc-placement.csv | the factory soldering, upload to JLCPCB |
+| hail-915-v17-assembly.step | 3D model of everything in place, open in Onshape |
+| hail-915-v17.kicad_pro / _sch / _pcb | the design, KiCad 7 or newer |
+| hail-915-v17-schematic.pdf | the circuit |
 
 ## Ordering at JLCPCB
 1. Upload the gerbers. **4 layers**, 60.6 x 54.9 mm, quantity 5.
 2. Thickness **1.0 mm**.
 3. Colour **green**. JLCPCB's cheap assembly line (Economic) only takes 4-layer boards in green. Black needs the Standard line, which costs roughly US$36 more per order, plus edge rails because the board is under 70 mm.
-4. Surface finish **HASL (with lead)**. The page can start on OSP, so change it: OSP is poor for hand soldering and for the bay contacts.
+4. Surface finish **HASL (with lead)**. The page can start on OSP, so change it: OSP is poor for hand soldering.
 5. Min hole 0.3 mm. Leave the rest.
 6. PCB Assembly on: Economic, top side, quantity 2, "Confirm parts placement" yes. Upload the two CSV files.
 7. On the placement picture check, before paying:
@@ -71,7 +71,7 @@ When the battery falls to about **3.45 V**, the board cuts the power to everythi
 | 12 | Radio SCK | 47 | Screen DC |
 | 13 | Screen CS | 48 | Screen / SD MOSI |
 | 14 | Radio MOSI | 35 to 37 | used by the module's memory |
-| 15 | Module bay on | | |
+| 15 | free | | |
 | 16 | Speaker data | | |
 | 17 | I2S bit clock | | |
 
@@ -80,8 +80,6 @@ When the battery falls to about **3.45 V**, the board cuts the power to everythi
 - **Listen:** RXEN high, TXEN low, booster off. The radio then runs straight from the battery. Below 3.6 V keep the booster on.
 - **Off with the Power button** is deep sleep: radio in sleep mode, RXEN and TXEN low, peripherals off. About 0.1 mA. At about 3.45 V the board cuts the power itself, without warning the software, so save as you go.
 - Before switching the peripherals off, set every pin that goes to them low or floating.
-- **Bay on** needs the booster on first. The USB-C data lines are cut while the bay is on. Charging goes on.
-- To talk to a computer over USB-C, take the module out of the bay first.
 - Hold the button on the left side (Talk) and tap Reset for update mode, also when the two buttons are swapped for right-hand use.
 - The radio has no reset line (it resets itself at power-up). Use DIO1 for the hop signal. The touch panel has no interrupt line, so poll it.
 - Full 1 W in Canada is for hopping over 50 or more channels in 902 to 928 MHz (RSS-247). The anti-jam hopping needs that anyway.
@@ -105,8 +103,7 @@ Outside 65 x 111.6 x 15 mm, inside 62 x 108.6 mm. From the back: 1.0 back cover,
 | Charge light | left side, y 87.9 |
 | Microphone | x 9.3, y 104.7, hole in the board opens to the back |
 | USB-C | bottom, x 54.5 |
-| Module bay contacts | centre of the back (31, 56): four pads 1.8 x 4 mm, 2.54 apart |
 
 - The antenna socket's nut needs a pocket 0.55 mm deep in the back cover or the metal above it.
-- Leave the back over the GPS antenna, the ESP32 antenna (right side, y 76 to 95) and the bay in plastic or glass, not metal.
+- Leave the back over the GPS antenna and the ESP32 antenna (right side, y 76 to 95) in plastic or glass, not metal.
 - The screen's back has a small unused connector (P2) that must come off.

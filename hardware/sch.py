@@ -55,7 +55,7 @@ for ref,p in P.items(): groups.setdefault(p[6],[]).append(ref)
 def snap(v): return round(round(v/2.54)*2.54,2)
 PW,PH=594,420
 # columns of groups
-boxes={'USB-C PORT':(20,20,260),'BATTERY + CHARGER':(20,160,260),'3.3 V':(20,335,260),'BATTERY CUT-OFF':(300,340,260),'5 V (TRANSMIT + BAY)':(20,420,260),'RADIO':(300,20,260),'ESP32-S3':(300,100,260),'SOUND':(300,240,260),'SCREEN':(300,440,260),'MODULE BAY (BACK)':(580,20,240),'BUTTONS':(580,160,240),'GPS + COMPASS':(580,240,240),'TEST PADS':(580,330,240)}
+boxes={'USB-C PORT':(20,20,260),'BATTERY + CHARGER':(20,160,260),'3.3 V':(20,335,260),'BATTERY CUT-OFF':(300,340,260),'5 V (TRANSMIT)':(20,420,260),'RADIO':(300,20,260),'ESP32-S3':(300,100,260),'SOUND':(300,240,260),'SCREEN':(300,440,260),'BUTTONS':(580,20,240),'GPS + COMPASS':(580,100,240),'TEST PADS':(580,190,240)}
 flat={}
 for grp,refs in groups.items():
     bx,by,bw=boxes[grp]
@@ -80,7 +80,7 @@ for grp,refs in groups.items():
         else: j=''
         s=f'(symbol (lib_id "{lid}") (at {ox} {oy} 0) (unit 1) (in_bom yes) (on_board yes) (dnp no) (uuid {U()}) (property "Reference" "{ref}" (at {rx:.2f} {ry:.2f} 0) {ef%j}) (property "Value" "{val}" (at {vx:.2f} {vy:.2f} 0) {ef%j}) (property "Footprint" "{fp}" (at {ox} {oy} 0) (effects (font (size 1.27 1.27)) hide)) (property "Datasheet" "" (at {ox} {oy} 0) (effects (font (size 1.27 1.27)) hide))'
         s+=''.join(f'(pin "{n}" (uuid {U()}))' for n in dict.fromkeys(q[0] for q in ps))
-        s+=f'(instances (project "hail-915-v16" (path "/{ROOT}" (reference "{ref}") (unit 1)))))'
+        s+=f'(instances (project "hail-915-v17" (path "/{ROOT}" (reference "{ref}") (unit 1)))))'
         body.append(s); done={}
         for num,px,py,a in ps:
             assert num in nets,(ref,num,'not assigned')
@@ -93,4 +93,4 @@ for grp,refs in groups.items():
         extra=set(nets)-{q[0] for q in ps}
         assert not extra,(ref,'extra pins',extra,[q[0] for q in ps])
     print(grp,'ends y',y+rowh)
-open('hail-915-v16.kicad_sch','w').write(f'(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A1") (title_block (title "Hail 915 mainboard") (rev "v16") (date "2026-12-28")) (lib_symbols {" ".join(libs.values())}) {" ".join(body)} (sheet_instances (path "/" (page "1"))))')
+open('hail-915-v17.kicad_sch','w').write(f'(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A1") (title_block (title "Hail 915 mainboard") (rev "v17") (date "2026-12-28")) (lib_symbols {" ".join(libs.values())}) {" ".join(body)} (sheet_instances (path "/" (page "1"))))')
