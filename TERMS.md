@@ -1,6 +1,6 @@
 # Terms of Service
 
-Last updated: 28 December 2026
+Last updated: 29 December 2026
 
 These terms cover the Hail 915 project: the files in this repository, its web page and demo, and any device made from them ("the project"). "We" means the owner of this repository. By using the project, you agree to these terms. If you do not agree, do not use it.
 
@@ -12,7 +12,7 @@ The project is an unfinished proof of concept. Parts of it have never been built
 
 Do not use the project where someone's safety depends on it. Messages can fail to arrive, and positions can be late or wrong. Carry a phone, satellite messenger or other approved device for emergencies.
 
-## 3. Your messages are not private
+## 3. Encrypted, but do not count on it
 
 Software v13 and newer encrypts texts, voice and positions between friends. Older versions encrypt nothing. No expert has checked the encryption and it has never run on real hardware. Compare the six-digit code with each friend, or someone in between could read along. Others can still tell that a radio is sending, and roughly from where. A lost or stolen Hail gives away what is stored on it. Do not send passwords, payment details or anything secret.
 
