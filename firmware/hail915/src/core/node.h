@@ -105,7 +105,9 @@ class Node {
   // user side
   bool ready() const { return name[0] != 0; }
   void setName(const char* s);
-  void newNumber();
+  void newNumber();                           // a random one
+  bool pickNumber(uint32_t n);                // your own choice, only before there are friends. For 3 minutes it asks around whether somebody has it already: numberClash
+  bool checking() const { return askLeft > 0; } bool picked = false; static bool goodNumber(uint32_t n) { return n >= 1000000 && n <= NUMBER_MAX; }
   static void befriend_(Node& a, Node& b); uint32_t t_() { return t(); }       // for the tests
   void checked(uint32_t n) { Contact* c = find(n); if (c && c->k.ready) { c->k.checked = !c->k.checked; touch(); } }     // the user compared the codes, or takes it back
   void stir(const void* p, size_t n);         // adds chance from outside to the random numbers
@@ -153,6 +155,7 @@ class Node {
   uint32_t sentPackets = 0, gotPackets = 0;
 
  private:
+  uint8_t askLeft = 0; uint32_t askNext = 0; bool sayMine = false;      // asking who has our number; somebody asked for ours
   Outgoing said; bool pressed = false, saidEnd = false, keepable = true, wantClear = false; uint8_t talkId = 0; uint32_t talkSeq = 0; uint32_t wantAt = 0, reportAt = 0, talkAt = 0, wantFrom = 0; int endsLeft = 0, liveFrames = 0, burstK = -1, burstPackets = 0, burstFrames = 0; uint8_t parity[CLEAR_FRAMES * 45];
   uint32_t tellClearAt = 0; bool ended = false, hurry = false, ear = false, gotEnd = false; uint8_t hearId = 0, lastHearId = 0; uint32_t heardTalk = 0, flipAt = 0, toldAt = 0, lastHearFrom = 0, lastHearAt = 0, noClearUntil = 0, expectAt = 0; uint16_t endAt = 0; uint32_t gotUnits = 0, hadUnits = 0; uint16_t hadAt = 0; int16_t talkRssi = -128; int tellAgain = 0; uint32_t tellTo = 0, tellAt = 0; uint8_t tellId = 0, tellPct = 0, tellWant = 0;
   uint8_t part[CLEAR_PACKETS + 1][CLEAR_FRAMES * 45]; uint8_t partHave = 0; uint16_t partAt = 0; uint8_t partTotal = 0;

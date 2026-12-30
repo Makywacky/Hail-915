@@ -18,7 +18,7 @@ nav{display:flex;gap:8px;margin:0 16px 8px}nav button{flex:1}nav button[aria-pre
 .case::after{content:"";position:absolute;left:-4px;top:210px;width:4px;height:54px;border-radius:4px 0 0 4px;background:var(--edge)}
 canvas{display:block;width:100%;border-radius:7px;background:#121514;touch-action:none;cursor:pointer}
 .case.off canvas{visibility:hidden}.case.off .dark{display:grid}.dark{display:none;position:absolute;inset:14px 9px 16px;border-radius:7px;background:#050706;color:#8b978f;place-items:center;text-align:center;font-size:14px;padding:24px}
-.sw{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100%,326px)}.sw .talk{grid-column:1/-1;min-height:56px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.sw .talk.on{background:var(--hot);border-color:var(--hot);color:#fff}
+.sw{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100%,326px)}.sw .wide{grid-column:1/-1}.sw .talk{grid-column:1/-1;min-height:56px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.sw .talk.on{background:var(--hot);border-color:var(--hot);color:#fff}
 .set{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;border:0}.set legend{padding:0;color:var(--soft);margin-bottom:8px}button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
 #air{margin:10px 0 0;padding:0;list-style:none;font-size:14px}#air li{margin:0;padding:8px 0;border-top:1px solid var(--line)}#air code{display:block;font:12px/1.45 ui-monospace,monospace;color:var(--soft);overflow-wrap:anywhere}
 section{margin:26px 16px 0;max-width:62ch}.two{display:grid}h2{font-size:19px;margin:0 0 6px}ol{margin:0;padding-inline-start:22px}li{margin:4px 0}p{margin:10px 0 0;color:var(--soft)}#err{margin:0 16px;color:var(--hot)}
@@ -32,6 +32,7 @@ section{margin:26px 16px 0;max-width:62ch}.two{display:grid}h2{font-size:19px;ma
 <li><b>Voice message:</b> on Max, open Me, then Settings, and change what the Talk button does.</li>
 <li><b>Mesh:</b> turn off "Max and Alex" under Radio, then text Alex from Max. Sam passes it on without being able to read it. The first time takes up to a minute.</li>
 <li><b>Code:</b> open Alex under Friends on Max, and Max on Alex. Both show the same six digits.</li>
+<li><b>Pick a number:</b> press "Set up as new" on Sam, then Change. Try the number that Max or Alex has: the Hail finds out that it is taken.</li>
 <li><b>Jammer:</b> block 15 of the 50 channels and send a text.</li>
 <li><b>Standby:</b> press Power on Sam and wait for his screen to go dark, then text him from Alex. The text wakes him in about 15 seconds.</li>
 <li><b>Map:</b> turn on Walk for Alex and watch him move on Max's map.</li></ol></section>
@@ -60,13 +61,14 @@ $('#mic').onclick=async e=>{const b=e.currentTarget,say=t=>$('#micsays').textCon
  catch(x){say('This browser does not let the page use the microphone, so Talk plays a recorded sentence.')}};
 // the three Hails
 names.forEach((n,i)=>{const b=document.createElement('button');b.id='go'+i;b.textContent=n;b.setAttribute('aria-pressed',i==0);b.onclick=()=>row.scrollTo({left:i*row.clientWidth});nav.append(b);
- const u=document.createElement('div');u.className='unit';u.innerHTML=`<div class="case"><canvas id="screen${i}" width="320" height="480" aria-label="${n}'s messenger screen" role="img"></canvas><div class="dark">Standby. It listens three times a second for a call from a friend. Press Power to wake it.</div></div><div class="sw"><button class="talk" id="talk${i}">Hold to talk</button><button id="power${i}">Power</button><button id="walk${i}" aria-pressed="false">Walk: off</button></div>`;row.append(u);
+ const u=document.createElement('div');u.className='unit';u.innerHTML=`<div class="case"><canvas id="screen${i}" width="320" height="480" aria-label="${n}'s messenger screen" role="img"></canvas><div class="dark">Standby. It listens three times a second for a call from a friend. Press Power to wake it.</div></div><div class="sw"><button class="talk" id="talk${i}">Hold to talk</button><button id="power${i}">Power</button><button id="walk${i}" aria-pressed="false">Walk: off</button><button class="wide" id="renew${i}">Set up as new</button></div>`;row.append(u);
  const c=cv[i]=u.querySelector('canvas');cx[i]=c.getContext('2d');im[i]=cx[i].createImageData(W,H);
  const at=e=>{const r=c.getBoundingClientRect(),q=(v,m)=>Math.max(0,Math.min(m-1,Math.round(v)));return[q((e.clientX-r.left)*W/r.width,W),q((e.clientY-r.top)*H/r.height,H)]};let d=0;
  c.onpointerdown=e=>{if(!ex)return;wake();d=1;c.setPointerCapture(e.pointerId);ex.touch(i,0,...at(e))};c.onpointermove=e=>{if(d)ex.touch(i,1,...at(e))};c.onpointerup=c.onpointercancel=e=>{if(d){d=0;ex.touch(i,2,...at(e))}};
  const t=u.querySelector('.talk'),on=()=>{if(!ex||held>=0)return;wake();held=i;spoken=left=0;t.classList.add('on');ex.talk(i,1)},off=()=>{if(held!=i)return;held=-1;t.classList.remove('on');ex.talk(i,0)};
  t.onpointerdown=e=>{t.setPointerCapture(e.pointerId);on()};t.onpointerup=t.onpointercancel=t.onblur=off;t.oncontextmenu=e=>e.preventDefault();t.onkeydown=e=>{if((e.key==' '||e.key=='Enter')&&!e.repeat){e.preventDefault();on()}};t.onkeyup=e=>{if(e.key==' '||e.key=='Enter')off()};
  u.querySelector('#power'+i).onclick=()=>ex?.power(i);
+ u.querySelector('#renew'+i).onclick=()=>ex?.renew(i);
  u.querySelector('#walk'+i).onclick=e=>{walk[i]=walk[i]?0:1;e.target.textContent='Walk: '+(walk[i]?'on':'off');e.target.setAttribute('aria-pressed',!!walk[i])}});
 row.onscroll=()=>{const k=Math.round(row.scrollLeft/row.clientWidth);if(k!=cur){cur=k;nav.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i==k))}};
 [[0,1],[0,2],[1,2]].forEach(([a,b])=>{const q=document.createElement('button');let on=1;q.id=`link${a}${b}`;q.textContent=`${names[a]} and ${names[b]}`;q.setAttribute('aria-pressed',true);q.onclick=()=>{on^=1;ex?.hears(a,b,on);q.setAttribute('aria-pressed',!!on)};$('#links').append(q)});

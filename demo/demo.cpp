@@ -83,6 +83,7 @@ EX(jam) void jam(int k) { jam_ = k; }
 EX(place) void place(int d, double la, double lo) { lat[d] = la; lon[d] = lo; gps(d); if (T - u[d]->shownAt > 500) { u[d]->shownAt = T; u[d]->n->changed++; } }
 EX(state) int state(int d) { Hail& x = *u[d]; return (x.tx || x.bw ? 1 : 0) | (x.asleep ? 2 : 0) | (x.wantSleep ? 4 : 0) | (x.doing == Hail::RECORD ? 8 : 0); }
 EX(power) void power(int d) { Hail& x = *u[d]; if (x.asleep) { w->wake(x, true); x.n->changed++; } else if (x.n->sharingWith()) x.tell("Awake while you share"); else x.wantSleep = !x.wantSleep; }
+EX(renew) void renew(int d) { Hail& x = *u[d]; if (x.asleep) w->wake(x, true); x.wantSleep = x.down = x.mine = x.was = false; x.doing = Hail::NOTHING; x.disk.clear(); x.kept.clear(); int bat = x.ui->battery; x.n = new Node(x); uint32_t r[8]; for (uint32_t& v : r) v = rnd_(); x.n->stir(r, sizeof r); x.n->begin(200 + rnd_() % 1000); x.ui = new Ui(*x.n, x, x, x.px); x.ui->battery = bat; x.ui->satellites = 9; x.news[0] = 0; gps(d); }
 EX(talk) void talk(int d, int on) { if (u[d]->asleep) { if (on) power(d); return; } u[d]->down = on; }
 EX(room) void* room(int bytes) { return malloc(bytes); }
 EX(mic) void mic(int d, const int16_t* p, int k) { Hail& x = *u[d]; if (x.doing == Hail::RECORD) x.mic.insert(x.mic.end(), p, p + k); }
