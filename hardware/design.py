@@ -1,4 +1,4 @@
-# Hail 915 v16 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
+# Hail 915 v17 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
 # Single source of truth: ref -> (symbol lib, symbol, value, footprint, {pin:net}, position, group).
 R='Resistor_SMD:R_0603_1608Metric'; C='Capacitor_SMD:C_0603_1608Metric'; S23='Package_TO_SOT_SMD:SOT-23'; SMA='Diode_SMD:D_SMA'
 P={}
@@ -39,8 +39,8 @@ c('C4',u22,'SYS',(57.6,16.9,180),G); c('C5',u22,'+3V3',(59.4,24.2,90),G)
 pfet('Q2','PER_G','+3V3','3V3P',(50.2,20.6,180),G)
 r('R6','10k','PER_G','PER_EN',(52.2,24.2,270),G); r('R5','100k','+3V3','PER_G',(50.4,24.2,90),G); c('C6',n100,'+3V3',(48.6,24.2,90),G,'PER_G')
 c('C7',u22,'3V3P',(46.8,24.2,270),G)
-# ---------------------------------------------------------------- 5 V, only on to transmit or to feed the bay
-G='5 V (TRANSMIT + BAY)'
+# ---------------------------------------------------------------- 5 V, only on to transmit
+G='5 V (TRANSMIT)'
 add('U4','Local','TPS61023','TPS61023DRLR','Package_TO_SOT_SMD:SOT-563',{1:'FB5',2:'5V_EN',3:'SYS',4:'GND',5:'SW5',6:'+5V'},(57.1,10.6,180),G)
 add('L1','Device','L','1uH 4x4mm','Inductor_SMD:L_Sunlord_SWPA4020S',{1:'SYS',2:'SW5'},(51.9,10.6,0),G)
 c('C8',u22,'SYS',(57.1,8.2,180),G)
@@ -57,7 +57,7 @@ c('C12',u10,'+5V',(42.6,75.4,0),G); c('C13',u10,'+5V',(42.6,77.2,0),G); c('C14',
 r('R10','10k','LORA_TXEN','GND',(29.6,32.4,180),G); r('R11','10k','LORA_RXEN','GND',(29.6,30.4,180),G)
 # ---------------------------------------------------------------- MCU
 G='ESP32-S3'
-e={1:'GND',2:'+3V3',3:'ESP_EN',4:'PWR_BTN',5:'5V_EN',6:'PER_EN',7:'BAT_SENSE',8:'BAY_ON',9:'I2S_DOUT',10:'I2S_BCLK',11:'I2S_WS',12:'AMP_EN',13:'USB_DN',14:'USB_DP',15:'GPS_TX',16:'VIB',17:'LORA_RXEN',18:'LORA_TXEN',19:'LORA_NSS',20:'LORA_SCK',21:'LCD_CS',22:'LORA_MOSI',23:'LORA_MISO',24:'LCD_DC',25:'LCD_MOSI',26:'LCD_SCK',27:'TALK',28:None,29:None,30:None,31:'LORA_DIO0',32:'LCD_BL',33:'LORA_DIO1',34:'LCD_MISO',35:'I2C_SCL',36:'I2C_SDA',37:'SD_CS',38:'VBUS_SENSE',39:'I2S_DIN',40:'GND',41:'GND'}
+e={1:'GND',2:'+3V3',3:'ESP_EN',4:'PWR_BTN',5:'5V_EN',6:'PER_EN',7:'BAT_SENSE',8:None,9:'I2S_DOUT',10:'I2S_BCLK',11:'I2S_WS',12:'AMP_EN',13:'USB_DN',14:'USB_DP',15:'GPS_TX',16:'VIB',17:'LORA_RXEN',18:'LORA_TXEN',19:'LORA_NSS',20:'LORA_SCK',21:'LCD_CS',22:'LORA_MOSI',23:'LORA_MISO',24:'LCD_DC',25:'LCD_MOSI',26:'LCD_SCK',27:'TALK',28:None,29:None,30:None,31:'LORA_DIO0',32:'LCD_BL',33:'LORA_DIO1',34:'LCD_MISO',35:'I2C_SCL',36:'I2C_SDA',37:'SD_CS',38:'VBUS_SENSE',39:'I2S_DIN',40:'GND',41:'GND'}
 add('U1','RF_Module','ESP32-S3-WROOM-1','ESP32-S3-WROOM-1-N16R8','RF_Module:ESP32-S3-WROOM-1',e,(53.1,38.5,270),G)
 c('C15',n100,'+3V3',(57.6,24.2,90),G)
 r('R12','10k','+3V3','ESP_EN',(55.8,24.2,270),G); c('C16',n100,'ESP_EN',(54.0,24.2,90),G)
@@ -90,23 +90,14 @@ ss34('D3','3V3P','VIB_K',(18.6,40.9,270),G); nfet('Q10','VIB','GND','VIB_K',(22.
 # ---------------------------------------------------------------- USB-C port
 G='USB-C PORT'
 add('J1','Connector','USB_C_Receptacle_USB2.0_16P','USB-C 16P','Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12',
- {**{k:'VBUS' for k in('A4','B4','A9','B9')},**{k:'GND' for k in('A1','B1','A12','B12','S1')},'A5':'CC1','B5':'CC2','A6':'USBC_DP','B6':'USBC_DP','A7':'USBC_DN','B7':'USBC_DN','A8':None,'B8':None},(53.3,77.4,0),G)
+ {**{k:'VBUS' for k in('A4','B4','A9','B9')},**{k:'GND' for k in('A1','B1','A12','B12','S1')},'A5':'CC1','B5':'CC2','A6':'USB_DP','B6':'USB_DP','A7':'USB_DN','B7':'USB_DN','A8':None,'B8':None},(53.3,77.4,0),G)
 r('R20','5.1k','CC1','GND',(50.2,69.8,90),G); r('R21','5.1k','CC2','GND',(56.4,69.8,90),G)
 add('D4','Device','D_TVS','SMF5.0A','Diode_SMD:D_SOD-123F',{1:'VBUS',2:'GND'},(59.4,69.6,90),G)
-add('D5','Local','ESD2','H5VUT2U',S23,{1:'USBC_DN',2:'USBC_DP',3:'GND'},(53.3,69.6,90),G)
+add('D5','Local','ESD2','H5VUT2U',S23,{1:'USB_DN',2:'USB_DP',3:'GND'},(53.3,69.6,90),G)
 r('R23','100k','VBUS','VBUS_SENSE',(60.4,59.6,180),G); r('R24','100k','VBUS_SENSE','GND',(60.4,61.2,0),G)
-# USB-C data switches: on whenever USB power is present and the bay is off, so a charger can never disturb a module in the bay
-nfet('Q7','USBC_G','USBC_DN','USB_DN',(50.8,65.3,90),G); nfet('Q8','USBC_G','USBC_DP','USB_DP',(54.6,65.3,90),G)
-nfet('Q9','BAY_ON','GND','USBC_G',(47.0,65.3,90),G); r('R22','10k','VBUS','USBC_G',(48.4,69.8,90),G)
-# ---------------------------------------------------------------- module bay on the back
-G='MODULE BAY (BACK)'
-add('J10','Connector_Generic','Conn_01x04','USB MODULE BAY','Local:USB_BAY_1x04',{1:'BAY_5V',2:'USB_DN',3:'USB_DP',4:'GND'},(33,13.9,180),G)
-pfet('Q3','BAY_G','+5V','BAY_5V',(37.0,20.4,180),G); r('R26','100k','+5V','BAY_G',(39.7,20.4,270),G); c('C21',n100,'+5V',(41.3,20.4,270),G,'BAY_G')
-r('R27','10k','BAY_G','BAY_GD',(42.9,20.4,90),G); nfet('Q4','BAY_ON','GND','BAY_GD',(45.8,20.4,180),G); r('R28','100k','BAY_ON','GND',(45.0,24.2,90),G)
-add('D6','Local','ESD2','H5VUT2U',S23,{1:'USB_DN',2:'USB_DP',3:'GND'},(33.0,18.4,270),G); c('C22',u10,'BAY_5V',(33.3,21.1,180),G)
 # ---------------------------------------------------------------- test pads
 G='TEST PADS'
-BACK={'J10'}
+BACK=set()
 for i,(n,x,y) in enumerate((('GND',54.2,19.0),('VBAT',35.2,7.45),('SYS',54.0,3.2),('+5V',48.25,16.3),('+3V3',61.6,26.2)),1):
     add(f'TP{i}','Connector','TestPoint',n,'TestPoint:TestPoint_Pad_D1.5mm',{1:n},(x,y,0),G)
-NAME='hail-915-v16'
+NAME='hail-915-v17'
