@@ -1,6 +1,6 @@
 // Hail 915, proof of concept. Arduino core for ESP32 3.x, no other libraries.
 // Board: ESP32S3 Dev Module. USB CDC On Boot: Enabled. Flash Size: 16MB. Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS). PSRAM: OPI PSRAM.
-// NOT ENCRYPTED: anyone with a similar radio can read the messages and positions.
+// Encrypted between friends, see src/core/seal.cpp. No expert has checked it yet.
 #include <bootloader_random.h>
 #include <Preferences.h>
 #include <LittleFS.h>
