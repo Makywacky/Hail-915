@@ -1,4 +1,4 @@
-# Hail 915 v13 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
+# Hail 915 v14 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
 # Single source of truth: ref -> (symbol lib, symbol, value, footprint, {pin:net}, position, group).
 R='Resistor_SMD:R_0603_1608Metric'; C='Capacitor_SMD:C_0603_1608Metric'; S23='Package_TO_SOT_SMD:SOT-23'; SMA='Diode_SMD:D_SMA'
 P={}
@@ -16,14 +16,22 @@ add('J2','Connector_Generic','Conn_01x02','BATTERY 1S LiPo, wires soldered in','
 add('U2','Local','TP4056','TP4056','Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm_ThermalVias',{1:'GND',2:'ISET',3:'GND',4:'VBUS',5:'VBAT',6:None,7:'CHG',8:'VBUS',9:'GND'},(40.2,14.4,180),G)
 c('C1',u10,'VBUS',(45.4,12.5,0),G); c('C2',u22,'VBAT',(34.6,12.5,180),G)
 r('R1','2k','ISET','GND',(45.4,15.0,0),G); r('R2','2k','VBUS','GND',(45.4,10.4,0),G)
-pfet('Q1','VBUS','SYS','VBAT',(36.6,4.2,180),G)
-ss34('D1','SYS','VBUS',(43.9,5.8,270),G)
-ss34('D9','SYS','VBAT',(40.3,5.8,270),G)      # keeps SYS up while Q1 is still switching over after USB is unplugged
+pfet('Q1','VBUS','SYS_RAW','VBAT',(36.6,4.2,180),G)
+ss34('D1','SYS_RAW','VBUS',(43.9,5.8,270),G)
+ss34('D9','SYS_RAW','VBAT',(40.3,5.8,270),G)      # keeps SYS up while Q1 is still switching over after USB is unplugged
 ss34('D8','VBAT','GND',(30.4,9.6,180),G)      # battery plugged in backwards: this conducts and the battery's own protection trips
 r('R25','2k','VBAT','LED_A',(3.2,9.4,270),G); add('D7','Device','LED','RED charging','LED_SMD:LED_0603_1608Metric',{1:'CHG',2:'LED_A'},(1.4,9.4,90),G)
-c('C3',u22,'SYS',(38.9,1.3,0),G)
-r('R3','100k','VBAT','BAT_SENSE',(31.95,13.0,270),G); r('R4','100k','BAT_SENSE','GND',(30.15,13.0,90),G); c('C23',n100,'BAT_SENSE',(28.35,13.0,90),G)
-# ---------------------------------------------------------------- 3.3 V, always on
+c('C3',u22,'SYS_RAW',(38.9,1.3,0),G)
+r('R3','100k','VBATS','BAT_SENSE',(31.95,13.0,270),G); r('R4','100k','BAT_SENSE','GND',(30.15,13.0,90),G); c('C23',n100,'BAT_SENSE',(28.35,13.0,90),G)
+# ---------------------------------------------------------------- main switch
+# SW4 pulls the gates low: on. Open: R29 keeps both transistors shut and nothing behind them has power, with or without USB. Only the charger stays connected,
+# so the battery can charge while it is off. The switch itself carries microamps. C27 with R30 switches on softly (1 ms), against a current spike into empty capacitors.
+G='MAIN SWITCH'
+add('SW4','Switch','SW_SPDT','PCM12SMTR ON / OFF','Button_Switch_SMD:SW_SPDT_PCM12',{1:'GND',2:'PWR_SW',3:None},(2,42,270),G)
+r('R30','10k','PWR_G','PWR_SW',(0,0,0),G); r('R29','1M','SYS_RAW','PWR_G',(0,0,0),G); c('C27',n100,'SYS_RAW',(0,0,0),G,'PWR_G')
+pfet('Q11','PWR_G','SYS_RAW','SYS',(0,0,0),G)      # everything except:
+pfet('Q12','PWR_G','VBAT','VBATS',(0,0,0),G)       # amplifier and battery voltage reading
+# ---------------------------------------------------------------- 3.3 V, on whenever the main switch is on
 G='3.3 V'
 add('U3','Regulator_Linear','TLV75733PDBV','TLV75733PDBV','Package_TO_SOT_SMD:SOT-23-5',{1:'SYS',2:'GND',3:'SYS',4:None,5:'+3V3'},(57.6,20.2,270),G)
 c('C4',u22,'SYS',(57.6,16.9,180),G); c('C5',u22,'+3V3',(59.4,24.2,90),G)
@@ -70,8 +78,8 @@ c('C24',u10,'MAG_C1',(0,0,0),G); c('C25',n100,'3V3P',(0,0,0),G)
 r('R16','5.1k','3V3P','I2C_SCL',(55.32,60.5,90),G); r('R17','5.1k','3V3P','I2C_SDA',(57.86,60.5,90),G)
 # ---------------------------------------------------------------- sound
 G='SOUND'
-add('U5','Local','NS4168','NS4168','Package_SO:HSOP-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.1mm_ThermalVias',{1:'AMP_EN',2:'I2S_WS',3:'I2S_BCLK',4:'I2S_DOUT',5:'SPK_N',6:'VBAT',7:'GND',8:'SPK_P',9:'GND'},(17.5,4.4,180),G)
-c('C19',u22,'VBAT',(12.2,4.4,270),G); c('C20',n100,'VBAT',(10.4,4.4,270),G); r('R18','100k','AMP_EN','GND',(18.6,8.4,180),G)
+add('U5','Local','NS4168','NS4168','Package_SO:HSOP-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.1mm_ThermalVias',{1:'AMP_EN',2:'I2S_WS',3:'I2S_BCLK',4:'I2S_DOUT',5:'SPK_N',6:'VBATS',7:'GND',8:'SPK_P',9:'GND'},(17.5,4.4,180),G)
+c('C19',u22,'VBATS',(12.2,4.4,270),G); c('C20',n100,'VBATS',(10.4,4.4,270),G); r('R18','100k','AMP_EN','GND',(18.6,8.4,180),G)
 add('J6','Connector_Generic','Conn_01x02','SPEAKER 8R 2W','Local:PADS_1x02',{1:'SPK_N',2:'SPK_P'},(8.0,3.1,0),G)
 # bottom-port microphone. It shares the amplifier's bit clock: talking and playing never happen at once
 add('U8','Local','T3902','T3902','Sensor_Audio:Knowles_LGA-5_3.5x2.65mm',{1:'I2S_DIN',2:'GND',3:'GND',4:'I2S_BCLK',5:'3V3P'},(0,0,0),G)
@@ -100,4 +108,4 @@ G='TEST PADS'
 BACK={'J10'}
 for i,(n,x,y) in enumerate((('GND',54.2,19.0),('VBAT',35.2,7.45),('SYS',54.0,3.2),('+5V',48.25,16.3),('+3V3',61.6,26.2)),1):
     add(f'TP{i}','Connector','TestPoint',n,'TestPoint:TestPoint_Pad_D1.5mm',{1:n},(x,y,0),G)
-NAME='hail-915-v13'
+NAME='hail-915-v14'

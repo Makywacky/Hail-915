@@ -22,7 +22,7 @@
   }
  },
  "meta": {
-  "filename": "hail-915-v13.kicad_pro",
+  "filename": "hail-915-v14.kicad_pro",
   "version": 1
  },
  "net_settings": {
@@ -112,6 +112,14 @@
    {
     "netclass": "Power",
     "pattern": "SYS"
+   },
+   {
+    "netclass": "Power",
+    "pattern": "SYS_RAW"
+   },
+   {
+    "netclass": "Power",
+    "pattern": "VBATS"
    },
    {
     "netclass": "Power",
