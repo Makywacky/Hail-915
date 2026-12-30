@@ -25,7 +25,7 @@ In the phone app, on the Map page, tap **Maps for the Hail**. Move the map to th
 | Layer | From |
 | --- | --- |
 | Roads, bush roads, paths, water, camps, boat launches | OpenStreetMap |
-| Snowmobile and ATV routes | OpenStreetMap |
+| Snowmobile and ATV routes | OpenStreetMap. Patchy: many around Sudbury, almost none in Muskoka. The clubs' own trail map is not open data |
 | Ontario trails | Ontario Trail Network, Ontario open data |
 | Crown land, and Crown land in use (leases, permits) | Ontario open data, Ministry of Natural Resources |
 | Lots and concessions | Ontario open data. Old survey lines, not who owns the land |
