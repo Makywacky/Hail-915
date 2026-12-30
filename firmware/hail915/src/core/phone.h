@@ -7,8 +7,8 @@
 namespace msg {
 constexpr uint8_t PHONE_VERSION = 1;
 constexpr int PHONE_TEXT = 200, PHONE_FRAME = 2400;
-enum FromHail : uint8_t { F_INFO = 1, F_CONTACTS = 2, F_MESSAGE = 3, F_NEARBY = 4, F_ANSWER = 5, F_SYNCED = 6, F_STANDBY = 7 };
-enum FromPhone : uint8_t { P_HELLO = 1, P_NAME, P_ADD, P_ACCEPT, P_REMOVE, P_RENAME, P_TEXT, P_SHARE, P_STOP, P_READ, P_LOOK, P_VISIBLE, P_TIME, P_PLACE, P_STAY, P_RELAY };
+enum FromHail : uint8_t { F_INFO = 1, F_CONTACTS = 2, F_MESSAGE = 3, F_NEARBY = 4, F_ANSWER = 5, F_SYNCED = 6, F_STANDBY = 7, F_WIFI = 8 };
+enum FromPhone : uint8_t { P_HELLO = 1, P_NAME, P_ADD, P_ACCEPT, P_REMOVE, P_RENAME, P_TEXT, P_SHARE, P_STOP, P_READ, P_LOOK, P_VISIBLE, P_TIME, P_PLACE, P_STAY, P_RELAY, P_WIFI };
 
 class Phone {
  public:
@@ -22,12 +22,14 @@ class Phone {
   bool mayStandby(bool busy); uint32_t restAfter = STANDBY_AFTER, warnMs = 30000;
   // about the machine, shown in the app
   int battery = 0, satellites = 0; bool charging = false, radioOk = true, cardOk = true; const char* version = "";
+  // Wi-Fi for maps: the phone asks, the machine switches it on and fills in the rest. wifi: 0 off, 1 on, 2 did not start
+  bool wifiAsked = false; uint8_t wifi = 0; uint16_t wifiPort = 0; const char *wifiName = "", *wifiPass = "", *wifiKey = ""; uint32_t cardFree = 0;
   uint32_t epoch() const { return clock ? clock + (hal.ms() - clockAt) / 1000 : 0; }      // the phone's time, for a Hail without GPS
   Fix phoneFix; uint32_t phoneFixAt = 0;      // the phone's position, for a Hail without GPS
  private:
   Node& me; Hal& hal; bool on = false, hello = false;
   uint8_t in[PHONE_TEXT + 64]; size_t inN = 0; uint8_t out[PHONE_FRAME]; size_t outN = 0, outAt = 0;
-  uint32_t clock = 0, clockAt = 0, infoAt = 0, listAt = 0, infoSum = 0, listSum = 0, nearSum = 0, seen = 0; bool all = false, told = false;
+  uint32_t clock = 0, clockAt = 0, infoAt = 0, listAt = 0, infoSum = 0, listSum = 0, nearSum = 0, wifiSum = 0, seen = 0; bool all = false, told = false;
   uint32_t have[MAX_MESSAGES]; int nHave = 0;  // fingerprints of the messages the phone has
   bool warned = false, notice = false; uint32_t warnedAt = 0, usedThen = 0;
   struct Answer { uint8_t cmd, ok; } answer[8]; int answers = 0;

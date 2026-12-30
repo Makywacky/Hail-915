@@ -49,6 +49,14 @@ class WholeTest {
         // the connection comes back by itself, and nothing is stored twice
         val before = Hail.store.chat(Hail.me, Hail.contacts.first { it.name == "Alex" }.number).size; inst.runOnMainSync { Hail.choose("tcp:10.0.2.2:9150") }; Thread.sleep(500); ui.waitUntil(20000) { Hail.connected }; Thread.sleep(3000)
         assertEquals(before, Hail.store.chat(Hail.me, Hail.contacts.first { it.name == "Alex" }.number).size)
+        // a map: the page, then one drawn here and sent to the simulated Hail, which cuts the connection once after 20 tiles
+        ActivityScenario.launch<MainActivity>(Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)).use {
+            see("Alex"); ui.onNodeWithTag("MAP").performClick(); ui.onNodeWithTag("maps").performClick(); ui.onNodeWithText("Get a map of what's on screen").performClick(); see("Roads, trails and water"); shot("map-new"); ui.onNodeWithContentDescription("Back").performClick()
+            val a = Area(43.60, -79.55, 43.66, -79.45); val road = Shape("primary", "Lake Shore", listOf(intArrayOf(worldX(-79.55), worldY(43.60), worldX(-79.45), worldY(43.66)))); val lake = Shape("water", "Lake Ontario", listOf(intArrayOf(worldX(-79.55), worldY(43.60), worldX(-79.45), worldY(43.60), worldX(-79.45), worldY(43.62))), true)
+            val m = Maps.render("test", "Lakeshore", a, 15, setOf(Layer.BASE), listOf(road, lake)); assertTrue(m.tiles > 100); assertEquals(a.tiles(FIRST_ZOOM..15).toInt(), m.tiles)
+            inst.runOnMainSync { Maps.send(m) }; ui.waitUntil(60000) { Maps.work == null }; ui.waitUntil(5000) { Maps.list.any { it.id == "test" && it.done } }; see("On your Hail"); shot("map-sent")
+            inst.runOnMainSync { Maps.send(Maps.list.first { it.id == "test" }, true) }; ui.waitUntil(60000) { Maps.work == null && Maps.list.none { it.id == "test" } }
+        }
         // standby: a warning, a way to call it off, and a half-typed text that survives
         val alex = Hail.contacts.first { it.name == "Alex" }.number; inst.runOnMainSync { Hail.stop(alex) }
         ActivityScenario.launch<MainActivity>(Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)).use {

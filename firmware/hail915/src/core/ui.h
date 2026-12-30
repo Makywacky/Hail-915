@@ -12,6 +12,7 @@ struct Ui {
   int code = -1; bool phone = false;                     // pairing code to show, and whether a phone is connected
   char banner[40] = {0}; uint8_t bannerKind = 0;         // over the title: 0 you talk, 1 they talk, 2 only news
   uint32_t talkTo() const { return page == CHAT || page == CONTACT ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
+  void mapsChanged() { for (Slot& s : slot) { s.ok = false; s.z = -1; s.used = 0; } for (Miss& m : miss) m.z = -1; dirty = true; }      // new tiles on the card
   void goTo(double lat, double lon, int zoom);           // map start position
  private:
   enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS };

@@ -16,6 +16,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +43,7 @@ private fun pin(c: Context, letter: String, color: Int, old: Boolean): BitmapDra
     }
     fun points() = (friends.mapNotNull { it.place } + listOfNotNull(me)).map { GeoPoint(it.lat, it.lon) }
     fun fitAll() { val p = points(); if (p.size == 1) { map.controller.setCenter(p[0]); map.controller.setZoom(15.0) } else if (p.size > 1) map.post { if (map.width > 0) map.zoomToBoundingBox(BoundingBox.fromGeoPoints(p).increaseByScale(1.5f), false, 100, 17.0, null) } }
+    var maps by remember { mutableStateOf(false) }; var area by remember { mutableStateOf(Area(43.6, -79.5, 43.7, -79.3)) }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
     LaunchedEffect(me != null, friends.size) { if (!placed && points().isNotEmpty()) { placed = true; fitAll() } }
     Box(Modifier.fillMaxSize()) {
@@ -54,8 +56,10 @@ private fun pin(c: Context, letter: String, color: Int, old: Boolean): BitmapDra
             SmallFloatingActionButton({ if (me != null) { map.controller.animateTo(GeoPoint(me.lat, me.lon), 16.0, 500L) } else Hail.problem = "Your Hail has no position yet." }, containerColor = Card, contentColor = Paper) { Icon(Icons.Filled.Home, "Show me") }
             SmallFloatingActionButton({ if (friends.isEmpty()) Hail.problem = "No friend shares their location with you now." else fitAll() }, containerColor = Card, contentColor = Paper) { Icon(Icons.Filled.LocationOn, "Show everyone") }
         }
+        ExtendedFloatingActionButton({ map.boundingBox.let { area = Area(it.latSouth, it.lonWest, it.latNorth, it.lonEast) }; maps = true }, Modifier.align(Alignment.TopStart).padding(14.dp).height(44.dp).testTag("maps"), containerColor = Card, contentColor = Paper) { Text(Maps.work?.title ?: "Maps for the Hail") }
         friends.firstOrNull { it.number == picked }?.let { f -> Row(Modifier.align(Alignment.BottomCenter).padding(14.dp, 14.dp, 14.dp, 34.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).clickable { open(f.number) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Face(f); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text(f.title, fontSize = 17.sp, fontWeight = FontWeight.Medium); Text(listOfNotNull(where(f) ?: "Last seen here", ago(f.placeAgo), if (f.kmh > 2) "${f.kmh} km/h" else null, if (f.battery > 0) "battery ${f.battery}%" else null).joinToString(", "), color = Dim, fontSize = 13.sp) }; Text("Chat", color = Hot, fontWeight = FontWeight.Medium)
         } }
+        if (maps) MapsPage(area) { maps = false }
     }
 }

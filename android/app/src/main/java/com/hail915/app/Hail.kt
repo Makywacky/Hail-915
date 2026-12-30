@@ -15,7 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 
-class App : Application() { override fun onCreate() { super.onCreate(); Hail.begin(this) } }
+class App : Application() { override fun onCreate() { super.onCreate(); Hail.begin(this); Maps.begin(this) } }
 
 enum class Status { NONE, WAITING, CONNECTING, PAIRING, CONNECTED }
 
@@ -104,6 +104,7 @@ object Hail : LinkEvents {
                 val new = store.put(me, d.m, System.currentTimeMillis()); texts++; val c = find(d.m.number)
                 if (new && d.m.state == Sent.INCOMING && d.m.number != openChat && (!d.m.old || (c?.unread ?: 0) > 0)) arrived(c, d.m)
             }
+            is WifiFrame -> Maps.hailSays(d.w)
             is StandbyFrame -> { standbyAt = if (d.seconds == 0) 0 else SystemClock.elapsedRealtime() + d.seconds * 1000L; changed() }
             is AnswerFrame -> { if (d.command == Say.TEXT) unanswered.removeFirstOrNull()?.let { (n, s) -> if (!d.ok) putBack(n, s) }; if (!d.ok) problem = when (d.command) { Say.TEXT -> "The Hail could not send that. You can only text friends who accepted."; Say.ADD -> "That number can't be added."; Say.SHARE -> "You can share your location with 8 friends at most."; else -> null } }
             Synced, null -> {}
@@ -114,6 +115,7 @@ object Hail : LinkEvents {
     fun name(s: String) = say(Say.name(s)); fun add(n: Int, name: String) = say(Say.add(n, name)); fun accept(n: Int) = say(Say.accept(n)); fun rename(n: Int, s: String) = say(Say.rename(n, s))
     fun remove(n: Int): Boolean = say(Say.remove(n)).also { if (it) { store.forget(me, n); draft(n, ""); texts++ } }
     fun text(n: Int, s: String) = say(Say.text(n, s)).also { if (it) unanswered += n to s }
+    fun mapWifi(on: Boolean) { if (connected) link?.send(Say.mapWifi(on)) }
     fun stay() { if (connected) { stayedAt = SystemClock.elapsedRealtime(); link?.send(Say.stay()) } }
     fun typing() { if (standbyAt != 0L || SystemClock.elapsedRealtime() - stayedAt > 20000) stay() }      // typing counts as using the Hail
     fun share(n: Int, seconds: Int) = say(Say.share(n, seconds)); fun stop(n: Int) = say(Say.stop(n)); fun look() = say(Say.look()); fun visible(v: Boolean) = say(Say.visible(v)); fun relay(v: Int) = say(Say.relay(v))
