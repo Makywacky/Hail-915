@@ -47,7 +47,7 @@ You may view, change and build the project for your own personal, non-commercial
 
 If you share a changed version, share it free of charge, under these same terms, and say that it comes from Hail 915.
 
-Third-party parts keep their own licences, including OpenStreetMap data (ODbL) the Inter font (SIL Open Font License 1.1), Codec2 (LGPL 2.1, in `firmware/hail915/src/codec2`) and Opus (BSD, in `firmware/hail915/src/opus`). These limits do not apply to those parts.
+Third-party parts keep their own licences, including OpenStreetMap data (ODbL), Ontario open data (Open Government Licence - Ontario), the Inter font (SIL Open Font License 1.1), Codec2 (LGPL 2.1, in `firmware/hail915/src/codec2`) and Opus (BSD, in `firmware/hail915/src/opus`). These limits do not apply to those parts.
 
 We plan to keep the software source code public. Schematics, circuit board files and other hardware designs may be removed or kept private in later versions.
 
