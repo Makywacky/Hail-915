@@ -1,4 +1,4 @@
-# Hail 915, software v11 (proof of concept)
+# Hail 915, software v12 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. **Nothing is encrypted**: anyone with a similar radio can read messages and positions, or pretend to be a number.
 
@@ -20,7 +20,26 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 A bare ESP32-S3 shows its number and what it found over USB serial at 115200. Pins are in `hail915/src/board/pins.h`.
 
 ## Maps
-Download your province from https://download.geofabrik.de as .osm.pbf, then on a computer:
+In the phone app, on the Map page, tap **Maps for the Hail**. Move the map to the place you want, choose what to show, and download. Then **Send to Hail**: the Hail opens its own Wi-Fi network for that, the phone asks if it may join, and the tiles go to the SD card (FAT32). If the connection drops, it goes on where it was. Update and Remove work the same way.
+
+| Layer | From |
+| --- | --- |
+| Roads, bush roads, paths, water, camps, boat launches | OpenStreetMap |
+| Snowmobile and ATV routes | OpenStreetMap |
+| Ontario trails | Ontario Trail Network, Ontario open data |
+| Crown land, and Crown land in use (leases, permits) | Ontario open data, Ministry of Natural Resources |
+| Lots and concessions | Ontario open data. Old survey lines, not who owns the land |
+| My own tracks | GPX, KML or KMZ files, for example exported from another app |
+
+- **Not possible:** the maps inside iHunter or Garmin. They are sold for use in those apps only. Private parcels with owners are not open data in Ontario either.
+- **Size:** 66 kB for each tile on the card, at most 6000 tiles for one map.
+- **Wi-Fi:** name and password are new every time and go to the phone over the paired Bluetooth link. It switches off when the map is there, or after 90 s without use.
+- **Servers:** map data comes from `overpass.private.coffee`, with `ovp.dresel.systems` as a spare, both free for apps, and from `ws.lioservices.lrc.gov.on.ca`. The app draws the tiles itself, because openstreetmap.org does not allow its finished tiles to be downloaded for offline use.
+- **Tested** with a simulated Hail over a network cable instead of Wi-Fi, once with the connection cut on purpose, and with the real map servers. Wi-Fi and the SD card have not been tried on a real Hail.
+
+Maps are (c) OpenStreetMap contributors, ODbL, and contain information licensed under the Open Government Licence - Ontario.
+
+**On a computer instead**, for whole provinces: download a .osm.pbf from https://download.geofabrik.de, then
 
     pip install osmium cairocffi pillow
     python tools/make_map.py ontario-latest.osm.pbf --box 43.55,-79.70,43.80,-79.20 --zoom 10-15 --out E:\
@@ -33,7 +52,7 @@ The app is in `../android`. Its texts, friends, map and settings all go through 
 - **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The radio itself still is not.
 - **Standby:** a connected phone does not keep the Hail awake. After 2.5 minutes without use the app shows a warning with a "Stay connected" button, and 30 seconds later the Hail disconnects and sleeps. Typing counts as use, and unsent text is saved on the phone. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
 - **Without GPS:** the app can lend the phone's position while it is on screen.
-- **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone; downloading an area does not exist yet.
+- **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone. Maps for the Hail's own screen are separate, see Maps above.
 - **Tested:** the app in an emulator against `test/fake_hail.cpp`, which runs this same code. Bluetooth itself has never been tried on real hardware.
 
 The bytes between them are described in `hail915/src/core/phone.h`. `android/app/test-key.jks` is public on purpose, so an app signed with it proves nothing about who made it.
@@ -144,6 +163,8 @@ Encryption, compass, USB bay. Talking from the phone app, and to more than one f
 
 `./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in a few clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
 
-    g++ -std=c++17 test/phone_test.cpp hail915/src/core/node.cpp hail915/src/core/phone.cpp -o p && ./p    g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o m && ./m
+    g++ -std=c++17 test/phone_test.cpp hail915/src/core/node.cpp hail915/src/core/phone.cpp -o p && ./p
+    g++ -std=c++17 test/maps_test.cpp -o maps && ./maps
+    g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/node.cpp hail915/src/core/link.cpp -o m && ./m
 
 Fonts: Inter, SIL Open Font License 1.1.

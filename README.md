@@ -14,7 +14,7 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | --- | --- |
 | Schematic (v13) | Done |
 | Circuit board (v13) | Laid out and rule-checked, never built |
-| Software (v11) | Compiles, tested on simulated radios, never run on real hardware |
+| Software (v12) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | **None.** Anyone with a similar radio can read messages and positions |
 
 Do not rely on it in an emergency.
@@ -25,7 +25,7 @@ Do not rely on it in an emergency.
 - **Friends:** ask by number or from a list of people nearby. They accept or decline. Up to 32 contacts
 - **Texts:** a tick shows a text arrived. If a friend is out of range, it waits and sends when they are heard again
 - **Live location:** share with up to 8 friends for 15 minutes, 1 hour, 8 hours or until you stop
-- **Offline maps:** made from OpenStreetMap and kept on an SD card
+- **Offline maps:** pick an area in the phone app, with trails, snowmobile routes, Crown land and lot lines, and send it to the Hail over Wi-Fi. Kept on an SD card
 - **Android app:** texts, friends and map on your phone, over Bluetooth. First version, not yet tried with real Bluetooth
 - **Mesh:** every Hail passes on texts and positions for others who can't reach each other
 - **Two copies:** a long-range text goes out twice in a row, and the receiver combines the good parts of damaged copies
@@ -33,7 +33,7 @@ Do not rely on it in an emergency.
 - **Channel hopping:** 50 channels, a new one every second, against interference and simple jammers
 - **Standby:** both radio and processor sleep, and a friend's call wakes them in about ten seconds
 
-Planned: encryption, and maps downloaded over Wi-Fi.
+Planned: encryption.
 
 ## Hardware
 

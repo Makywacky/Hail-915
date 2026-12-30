@@ -38,7 +38,9 @@ jobs:
           timeout 900 adb shell am instrument -w com.hail915.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/result.txt
           mkdir -p shots; adb pull /sdcard/Android/data/com.hail915.app.debug/files/. shots || true; adb logcat -d | grep -E "AndroidRuntime|Hail" | tail -60 > shots/log.txt; cat /tmp/fake.log >> shots/log.txt; adb exec-out screencap -p > shots/last.png
           grep -E "map|cut" /tmp/fake.log; adb logcat -d -s Hail | grep -E "LIVE|map" | tail -40
-          for p in shots/map-*.png shots/*map-*.png; do [ -f $p ] && convert $p -resize 460x -quality 55 /tmp/p.jpg && echo "PIC $(basename $p) $(base64 -w0 /tmp/p.jpg)"; done || true
+          pip install -q --break-system-packages pillow && python3 -c "import glob,io,base64;from PIL import Image
+          for p in sorted(glob.glob('shots/*map-*.png')):
+           i=Image.open(p).convert('RGB');i.thumbnail((640,1100));b=io.BytesIO();i.save(b,'JPEG',quality=60);print('PIC',p[6:],base64.b64encode(b.getvalue()).decode())" || true
           grep -q "^OK" /tmp/result.txt
       - uses: actions/upload-artifact@v4
         if: always()
