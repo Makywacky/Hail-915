@@ -34,8 +34,10 @@ jobs:
           for i in $(seq 100); do [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done; adb devices; tail -25 /tmp/emu.log; sleep 15
           for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
           adb install -r app/build/outputs/apk/debug/app-debug.apk; adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          timeout 700 adb shell am instrument -w com.hail915.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/result.txt
+          timeout 900 adb shell am instrument -w com.hail915.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/result.txt
           mkdir -p shots; adb pull /sdcard/Android/data/com.hail915.app.debug/files/. shots || true; adb logcat -d | grep -E "AndroidRuntime|Hail" | tail -60 > shots/log.txt; cat /tmp/fake.log >> shots/log.txt; adb exec-out screencap -p > shots/last.png
+          grep -E "map|cut" /tmp/fake.log; adb logcat -d -s Hail | grep -E "LIVE|map" | tail -40
+          for p in shots/map-*.png shots/*map-*.png; do [ -f $p ] && convert $p -resize 460x -quality 55 /tmp/p.jpg && echo "PIC $(basename $p) $(base64 -w0 /tmp/p.jpg)"; done || true
           grep -q "^OK" /tmp/result.txt
       - uses: actions/upload-artifact@v4
         if: always()

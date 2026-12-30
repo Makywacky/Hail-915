@@ -10,8 +10,8 @@ android {
         applicationId = "com.hail915.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "3"
+        versionCode = 4
+        versionName = "4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

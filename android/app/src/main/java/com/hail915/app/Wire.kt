@@ -33,6 +33,7 @@ data class AnswerFrame(val command: Int, val ok: Boolean) : FromHail
 data object Synced : FromHail
 /** The Hail goes to standby and disconnects in this many seconds. 0: not any more. */
 data class StandbyFrame(val seconds: Int) : FromHail
+data class WifiFrame(val w: HailWifi) : FromHail
 
 fun pretty(n: Int): String = "%03d-%04d".format(n / 10000, n % 10000)
 fun parseNumber(s: String): Int? = s.filter { it.isDigit() }.takeIf { it.length == 7 }?.toInt()?.takeIf { it > 0 }
@@ -69,6 +70,7 @@ fun decode(f: ByteArray): FromHail? {
         5 -> AnswerFrame(r.u8(), r.u8() != 0)
         6 -> Synced
         7 -> StandbyFrame(r.u8())
+        8 -> { val s = r.u8(); val port = r.u16(); val key = r.str(); val name = r.str(); val pass = r.str(); WifiFrame(HailWifi(s, port, key, r.u32(), name, pass)) }
         else -> null
     }
 }
@@ -110,6 +112,7 @@ object Say {
     fun visible(v: Boolean) = frame(12) { write(if (v) 1 else 0) }
     fun time(epoch: Long) = frame(13) { i32(epoch.toInt()) }
     fun relay(v: Int) = frame(16) { write(v) }
+    fun mapWifi(on: Boolean) = frame(17) { write(if (on) 1 else 0) }
     fun stay() = frame(15)
     fun place(p: Place, kmh: Int) = frame(14) { i32(Math.round(p.lat * 1e7).toInt()); i32(Math.round(p.lon * 1e7).toInt()); write(kmh.coerceIn(0, 255)) }
 }

@@ -14,8 +14,9 @@
 #include "src/board/bt.h"
 #include "src/board/oled.h"
 #include "src/board/sound.h"
+#include "src/board/wifi.h"
 
-SPIClass lcdSpi(FSPI); Screen screen(lcdSpi); Radio radio; Gps gps; Bt bt; Oled oled(lcdSpi); Sound sound; bool bigScreen = true; msg::Phone* phone = nullptr; uint32_t gpsAt = 0, clockAt = 0; bool sdOk = false;
+SPIClass lcdSpi(FSPI); Screen screen(lcdSpi); Radio radio; Gps gps; Bt bt; Oled oled(lcdSpi); Sound sound; MapWifi wifi; bool bigScreen = true; msg::Phone* phone = nullptr; uint32_t gpsAt = 0, clockAt = 0; bool sdOk = false;
 
 struct Machine : msg::Hal, UiHal {
   uint32_t ms() override { return millis(); }
@@ -85,6 +86,7 @@ void talk(uint32_t now) {
   else if (mine) { snprintf(b, sizeof b, node->talking == msg::Node::LIVE ? "Talking to %s" : "Speak, reaching %s", name(to)); kind = 0; }
   else if (node->talkFrom || (sound.playing() && sound.in.on)) { snprintf(b, sizeof b, "%s is talking", name(ui->lastTalk)); kind = 1; }
   else if (sound.playing()) snprintf(b, sizeof b, "Playing");
+  else if (wifi.on) { if (wifi.got) snprintf(b, sizeof b, "New map, %lu tiles", (unsigned long)wifi.got / 10 * 10); else strcpy(b, "Waiting for a map"); }
   else if (node->busyTalking()) snprintf(b, sizeof b, node->clipState >= msg::CALLING && node->clipState <= msg::SENDING_FAR ? "Sending voice message" : "Sending the last words");
   else if (news[0] && now - newsAt < 4000) strlcpy(b, news, sizeof b); else news[0] = 0;
   if (strcmp(b, ui->banner)) { strlcpy(ui->banner, b, sizeof ui->banner); ui->bannerKind = kind; node->changed++; }
@@ -104,7 +106,7 @@ void setup() {
   Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin();
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
-  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "11"; phone->radioOk = r; startBt();
+  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "12"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 
@@ -124,7 +126,7 @@ void parts(bool on) {
 }
 // After three minutes without use: tell friends the channel to wake us on, then sleep until a call, a button or the next retry.
 void standby() {
-  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || sound.playing() || sound.recording() || !radio.ok || digitalRead(PIN_VBUS);             // not while pairing or charging
+  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || sound.playing() || sound.recording() || wifi.on || !radio.ok || digitalRead(PIN_VBUS);             // not while pairing or charging
   if (!phone->mayStandby(busy) || busy) return;                                                                // a phone gets a warning 30 s before
   radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
   bt.end(); phone->closed(); ui->phone = false;                                                                                   // it cannot run while the ESP32 sleeps
@@ -163,13 +165,17 @@ void loop() {
   static uint32_t placeAt = 0; bool lent = phone->phoneFix.ok && now - phone->phoneFixAt < 60000;                  // no GPS here: use the phone's position
   if (lent && !gps.ok && placeAt != phone->phoneFixAt) { placeAt = phone->phoneFixAt; msg::Fix f = phone->phoneFix; f.battery = ui->battery; node->setFix(f); node->changed++; }
   phoneLink(now);
+  // maps from the phone
+  static bool asked = false; if (asked != phone->wifiAsked) { asked = phone->wifiAsked; if (asked) { char n[12]; msg::numberText(node->number, n); wifi.card = sdOk; phone->wifi = wifi.begin(n) ? 1 : 2; phone->cardFree = wifi.freeMB(); phone->wifiPort = maps::PORT; phone->wifiName = wifi.name; phone->wifiPass = wifi.pass; phone->wifiKey = wifi.key; } else wifi.end(); }
+  if (wifi.on) { wifi.loop(); static uint32_t shownAt = 0; if (wifi.changed && (now - shownAt > 3000 || !wifi.on)) { shownAt = now; wifi.changed = false; ui->mapsChanged(); } }
+  if (phone->wifi == 1 && !wifi.on) { phone->wifi = 0; phone->wifiAsked = asked = false; ui->mapsChanged(); }
   node->loop(); talk(now);
   static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); }
   static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); ui->charging = digitalRead(PIN_VBUS); }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) wake(!awake); }                                    // power button: screen on and off
-  if (!pw && now - pwAt > 3000) { screen.light(0); node->changed++; bt.end(); delay(1000); node->loop(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
+  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->loop(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
   if (awake && now - usedAt > 60000) wake(false);
   standby();
