@@ -1,6 +1,6 @@
 # Terms of Service
 
-Last updated: 28 December 2026
+Last updated: 29 December 2026
 
 These terms cover the Hail 915 project: the files in this repository, its web page and demo, and any device made from them ("the project"). "We" means the owner of this repository. By using the project, you agree to these terms. If you do not agree, do not use it.
 
@@ -12,9 +12,9 @@ The project is an unfinished proof of concept. Parts of it have never been built
 
 Do not use the project where someone's safety depends on it. Messages can fail to arrive, and positions can be late or wrong. Carry a phone, satellite messenger or other approved device for emergencies.
 
-## 3. Your messages are not private
+## 3. Encrypted, but do not count on it
 
-This version has no encryption. Anyone in range with a similar radio may be able to read messages, names, numbers and positions, or pretend to be another number. Do not send passwords, payment details or anything secret.
+Software v13 and newer encrypts texts, voice and positions between friends. Older versions encrypt nothing. No expert has checked the encryption and it has never run on real hardware. Compare the six-digit code with each friend, or someone in between could read along. Others can still tell that a radio is sending, and roughly from where. A lost or stolen Hail gives away what is stored on it. Do not send passwords, payment details or anything secret.
 
 ## 4. What is stored
 
@@ -47,7 +47,7 @@ You may view, change and build the project for your own personal, non-commercial
 
 If you share a changed version, share it free of charge, under these same terms, and say that it comes from Hail 915.
 
-Third-party parts keep their own licences, including OpenStreetMap data (ODbL) and the Inter font (SIL Open Font License 1.1). These limits do not apply to those parts.
+Third-party parts keep their own licences, including OpenStreetMap data (ODbL), Ontario open data (Open Government Licence - Ontario), the Inter font (SIL Open Font License 1.1), Codec2 (LGPL 2.1, in `firmware/hail915/src/codec2`) and Opus (BSD, in `firmware/hail915/src/opus`). These limits do not apply to those parts.
 
 We plan to keep the software source code public. Schematics, circuit board files and other hardware designs may be removed or kept private in later versions.
 
