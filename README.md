@@ -12,8 +12,8 @@ The name: to hail someone is to call out to them, and the radio works around 915
 
 | Part | State |
 | --- | --- |
-| Schematic (v16) | Done |
-| Circuit board (v16) | Laid out and rule-checked, never built |
+| Schematic (v17) | Done |
+| Circuit board (v17) | Laid out and rule-checked, never built |
 | Software (v16) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | Between friends: texts, voice, live positions. Our own design, **not checked by an expert**. See [what it hides](firmware/README.md#encryption) |
 
@@ -48,14 +48,14 @@ Encrypted between friends since v13, with labels on the air that change every 15
 
 Planned size: 65 x 111.6 x 15 mm. The board is 60.6 x 54.9 mm with four copper layers.
 
-![The v16 board, front and back](docs/board.png)
+![The v17 board, front and back](docs/board.png)
 
-![Planned layout](docs/hail-915-v16-layout.png)
+![Planned layout](docs/hail-915-v17-layout.png)
 
 ## What is in here
 
 - [`PARTS.md`](PARTS.md): everything to buy, with prices and links
-- `hardware/`: v16 schematic and board for KiCad 7, factory files in `order/`, a 3D model, and the [build guide](hardware/README.md)
+- `hardware/`: v17 schematic and board for KiCad 7, factory files in `order/`, a 3D model, and the [build guide](hardware/README.md)
 - `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md)
 - `docs/`: the project page and browser demo
 - `demo/`: the source of the browser demo. `demo/build.sh` builds it from the firmware
