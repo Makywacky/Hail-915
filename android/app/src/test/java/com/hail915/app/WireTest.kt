@@ -12,5 +12,5 @@ class WireTest {
     @Test fun standby() { assertEquals(StandbyFrame(30), decode(byteArrayOf(7, 30))); assertArrayEquals(byteArrayOf(1, 0, 15), Say.stay()) }
     @Test fun unknownIsIgnored() = assertNull(decode(byteArrayOf(99, 1, 2)))
     @Test fun fitting() { assertEquals("a".repeat(15), fit("a".repeat(15) + "ë", 16)); assertEquals("👍", fit("👍👍", 7)) }
-    @Test fun numbers() { assertEquals("595-0122", pretty(5950122)); assertEquals(5950122, parseNumber("595-0122")); assertNull(parseNumber("595012")); assertEquals("001-2345", pretty(12345)) }
+    @Test fun numbers() { assertEquals("595-0122", pretty(5950122)); assertEquals(5950122, parseNumber("595-0122")); assertNull(parseNumber("595012")); assertNull(parseNumber("001-2345")); assertEquals("Same number as another friend", pretty(12345)) }
 }
