@@ -1,4 +1,4 @@
-# Hail 915 v15 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
+# Hail 915 v16 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
 # Single source of truth: ref -> (symbol lib, symbol, value, footprint, {pin:net}, position, group).
 R='Resistor_SMD:R_0603_1608Metric'; C='Capacitor_SMD:C_0603_1608Metric'; S23='Package_TO_SOT_SMD:SOT-23'; SMA='Diode_SMD:D_SMA'
 P={}
@@ -22,18 +22,16 @@ ss34('D9','SYS_RAW','VBAT',(40.3,5.8,270),G)      # keeps SYS up while Q1 is sti
 ss34('D8','VBAT','GND',(30.4,9.6,180),G)      # battery plugged in backwards: this conducts and the battery's own protection trips
 r('R25','2k','VBAT','LED_A',(3.2,9.4,270),G); add('D7','Device','LED','RED charging','LED_SMD:LED_0603_1608Metric',{1:'CHG',2:'LED_A'},(1.4,9.4,90),G)
 c('C3',u22,'SYS_RAW',(38.9,1.3,0),G)
-r('R3','100k','VBATS','BAT_SENSE',(31.95,13.0,270),G); r('R4','100k','BAT_SENSE','GND',(30.15,13.0,90),G); c('C23',n100,'BAT_SENSE',(28.35,13.0,90),G)
+r('R3','300k','VBAT','BAT_SENSE',(31.95,13.0,270),G); r('R4','300k','BAT_SENSE','GND',(30.15,13.0,90),G); c('C23',n100,'BAT_SENSE',(28.35,13.0,90),G)
 # ---------------------------------------------------------------- battery cut-off
-# U9 compares the battery (through R31 / R32) with its own 1.242 V reference. Battery good: its open-drain output pulls the gates low, Q11 and Q12 conduct.
-# Below 3.44 V it lets go, R29 shuts both transistors and nothing behind them has power. R33 gives the gap: the battery must reach 3.63 V to switch on again by itself.
-# C28 averages over about 0.2 s, so the short dip of a transmission does not count. With USB plugged in Q13 switches everything on, whatever the battery does.
+# U9 is a 3.4 V detector on the battery. Above it: output high, Q12 holds the gate of Q11 low and everything has power.
+# Below: Q12 opens, R29 shuts Q11 and nothing behind it has power, with or without USB. The battery still charges, and it comes back above 3.6 V.
+# R30 with C27 averages over half a second, so the dips of a transmission do not count. The 0.9 uA of U9 through R30 moves the point up to about 3.44 V. R31 with C28 switches on softly.
 G='BATTERY CUT-OFF'
-add('U9','Local','TLV3011','TLV3011','Package_TO_SOT_SMD:SOT-23-6',{1:'PWR_SW',2:'GND',3:'CUT_REF',4:'CUT_IN',5:'CUT_REF',6:'SYS_RAW'},(0,0,0),G)
-r('R31','560k','VBAT','CUT_IN',(0,0,0),G); r('R32','300k','CUT_IN','GND',(0,0,0),G); r('R33','10M','SYS','CUT_IN',(0,0,0),G); c('C28','1u','CUT_IN',(0,0,0),G)
-nfet('Q13','CUT_USB','GND','PWR_SW',(0,0,0),G); r('R34','10k','VBUS','CUT_USB',(0,0,0),G)
-r('R30','10k','PWR_G','PWR_SW',(0,0,0),G); r('R29','1M','SYS_RAW','PWR_G',(0,0,0),G); c('C27',n100,'SYS_RAW',(0,0,0),G,'PWR_G')
-pfet('Q11','PWR_G','SYS_RAW','SYS',(0,0,0),G)      # everything except:
-pfet('Q12','PWR_G','VBAT','VBATS',(0,0,0),G)       # amplifier and battery voltage reading
+add('U9','Local','BD4934G','BD4934G','Package_TO_SOT_SMD:SOT-23-5',{1:'CUT_OK',2:'CUT_IN',3:'GND',4:None,5:None},(0,0,0),G)
+r('R30','47k','VBAT','CUT_IN',(0,0,0),G); c('C27',u10,'CUT_IN',(0,0,0),G)
+nfet('Q12','CUT_OK','GND','PWR_SW',(0,0,0),G); r('R31','10k','PWR_G','PWR_SW',(0,0,0),G); c('C28',n100,'SYS_RAW',(0,0,0),G,'PWR_G'); r('R29','1M','SYS_RAW','PWR_G',(0,0,0),G)
+pfet('Q11','PWR_G','SYS_RAW','SYS',(0,0,0),G)
 # ---------------------------------------------------------------- 3.3 V, on unless the battery cut-off has tripped
 G='3.3 V'
 add('U3','Regulator_Linear','TLV75733PDBV','TLV75733PDBV','Package_TO_SOT_SMD:SOT-23-5',{1:'SYS',2:'GND',3:'SYS',4:None,5:'+3V3'},(57.6,20.2,270),G)
@@ -81,8 +79,8 @@ c('C24',u10,'MAG_C1',(0,0,0),G); c('C25',n100,'3V3P',(0,0,0),G)
 r('R16','5.1k','3V3P','I2C_SCL',(55.32,60.5,90),G); r('R17','5.1k','3V3P','I2C_SDA',(57.86,60.5,90),G)
 # ---------------------------------------------------------------- sound
 G='SOUND'
-add('U5','Local','NS4168','NS4168','Package_SO:HSOP-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.1mm_ThermalVias',{1:'AMP_EN',2:'I2S_WS',3:'I2S_BCLK',4:'I2S_DOUT',5:'SPK_N',6:'VBATS',7:'GND',8:'SPK_P',9:'GND'},(17.5,4.4,180),G)
-c('C19',u22,'VBATS',(12.2,4.4,270),G); c('C20',n100,'VBATS',(10.4,4.4,270),G); r('R18','100k','AMP_EN','GND',(18.6,8.4,180),G)
+add('U5','Local','NS4168','NS4168','Package_SO:HSOP-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.1mm_ThermalVias',{1:'AMP_EN',2:'I2S_WS',3:'I2S_BCLK',4:'I2S_DOUT',5:'SPK_N',6:'SYS',7:'GND',8:'SPK_P',9:'GND'},(17.5,4.4,180),G)
+c('C19',u22,'SYS',(12.2,4.4,270),G); c('C20',n100,'SYS',(10.4,4.4,270),G); r('R18','100k','AMP_EN','GND',(18.6,8.4,180),G)
 add('J6','Connector_Generic','Conn_01x02','SPEAKER 8R 2W','Local:PADS_1x02',{1:'SPK_N',2:'SPK_P'},(8.0,3.1,0),G)
 # bottom-port microphone. It shares the amplifier's bit clock: talking and playing never happen at once
 add('U8','Local','T3902','T3902','Sensor_Audio:Knowles_LGA-5_3.5x2.65mm',{1:'I2S_DIN',2:'GND',3:'GND',4:'I2S_BCLK',5:'3V3P'},(0,0,0),G)
@@ -111,4 +109,4 @@ G='TEST PADS'
 BACK={'J10'}
 for i,(n,x,y) in enumerate((('GND',54.2,19.0),('VBAT',35.2,7.45),('SYS',54.0,3.2),('+5V',48.25,16.3),('+3V3',61.6,26.2)),1):
     add(f'TP{i}','Connector','TestPoint',n,'TestPoint:TestPoint_Pad_D1.5mm',{1:n},(x,y,0),G)
-NAME='hail-915-v15'
+NAME='hail-915-v16'
