@@ -1,4 +1,4 @@
-# Hail 915, software v15 (proof of concept)
+# Hail 915, software v16 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. Encrypted between friends, see [Encryption](#encryption). Friends from v12 or older connect again by themselves, once both have v13.
 
@@ -13,8 +13,10 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - Up to 32 contacts. The last 150 messages are kept.
 - **Left or right hand:** Settings (on the Me page) swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
 
+- **Battery:** 0% is 3.45 V, where board v15 cuts the power by itself.
+
 ## Put it on an ESP32-S3
-**Ready-made file** (boards v12 to v14): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
+**Ready-made file** (boards v12 to v15): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
 
 **Arduino IDE:** install "esp32 by Espressif" 3.2.0, open `hail915/hail915.ino`, choose ESP32S3 Dev Module and set: USB CDC On Boot = Enabled, Flash Size = 16MB, Partition Scheme = 16M Flash (3MB APP/9.9MB FATFS), PSRAM = OPI PSRAM. No other libraries needed.
 

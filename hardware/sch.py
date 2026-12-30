@@ -28,6 +28,7 @@ def local(name):
        'TP4056':([(4,'VCC','power_in'),(8,'CE','input'),(2,'PROG','passive'),(1,'TEMP','input'),(3,'GND','power_in')],[(5,'BAT','passive'),(7,'~{CHRG}','open_collector'),(6,'~{STDBY}','open_collector'),(9,'EP','passive')]),
        'QMC5883P':([(1,'SCL','input'),(16,'SDA','bidirectional'),(10,'C1','passive')]+[(i,'NC','no_connect') for i in(3,4,5,6,7)],[(2,'VDD','power_in'),(9,'GND','power_in'),(11,'GND','passive')]+[(i,'NC','no_connect') for i in(8,12,13,14,15)]),
        'T3902':([(4,'CLK','input'),(1,'DATA','output'),(2,'SELECT','input')],[(5,'VDD','power_in'),(3,'GND','power_in')]),
+       'TLV3011':([(3,'IN+','input'),(4,'IN-','input'),(5,'REF','output'),(2,'V-','power_in')],[(6,'V+','power_in'),(1,'OUT','open_collector')]),
        'ESD2':([(1,'IO1','passive'),(2,'IO2','passive')],[(3,'GND','passive')]),
        'TPS61023':([(3,'VIN','power_in'),(2,'EN','input'),(4,'GND','power_in')],[(5,'SW','passive'),(6,'VOUT','power_out'),(1,'FB','input')])}[name]
     n=max(map(len,L)); h=n*2.54/2+1.27
@@ -54,7 +55,7 @@ for ref,p in P.items(): groups.setdefault(p[6],[]).append(ref)
 def snap(v): return round(round(v/2.54)*2.54,2)
 PW,PH=594,420
 # columns of groups
-boxes={'USB-C PORT':(20,20,260),'BATTERY + CHARGER':(20,160,260),'3.3 V':(20,335,260),'MAIN SWITCH':(300,340,260),'5 V (TRANSMIT + BAY)':(20,420,260),'RADIO':(300,20,260),'ESP32-S3':(300,100,260),'SOUND':(300,240,260),'SCREEN':(300,385,260),'MODULE BAY (BACK)':(580,20,240),'BUTTONS':(580,160,240),'GPS + COMPASS':(580,240,240),'TEST PADS':(580,330,240)}
+boxes={'USB-C PORT':(20,20,260),'BATTERY + CHARGER':(20,160,260),'3.3 V':(20,335,260),'BATTERY CUT-OFF':(300,340,260),'5 V (TRANSMIT + BAY)':(20,420,260),'RADIO':(300,20,260),'ESP32-S3':(300,100,260),'SOUND':(300,240,260),'SCREEN':(300,440,260),'MODULE BAY (BACK)':(580,20,240),'BUTTONS':(580,160,240),'GPS + COMPASS':(580,240,240),'TEST PADS':(580,330,240)}
 flat={}
 for grp,refs in groups.items():
     bx,by,bw=boxes[grp]
@@ -79,7 +80,7 @@ for grp,refs in groups.items():
         else: j=''
         s=f'(symbol (lib_id "{lid}") (at {ox} {oy} 0) (unit 1) (in_bom yes) (on_board yes) (dnp no) (uuid {U()}) (property "Reference" "{ref}" (at {rx:.2f} {ry:.2f} 0) {ef%j}) (property "Value" "{val}" (at {vx:.2f} {vy:.2f} 0) {ef%j}) (property "Footprint" "{fp}" (at {ox} {oy} 0) (effects (font (size 1.27 1.27)) hide)) (property "Datasheet" "" (at {ox} {oy} 0) (effects (font (size 1.27 1.27)) hide))'
         s+=''.join(f'(pin "{n}" (uuid {U()}))' for n in dict.fromkeys(q[0] for q in ps))
-        s+=f'(instances (project "hail-915-v14" (path "/{ROOT}" (reference "{ref}") (unit 1)))))'
+        s+=f'(instances (project "hail-915-v15" (path "/{ROOT}" (reference "{ref}") (unit 1)))))'
         body.append(s); done={}
         for num,px,py,a in ps:
             assert num in nets,(ref,num,'not assigned')
@@ -92,4 +93,4 @@ for grp,refs in groups.items():
         extra=set(nets)-{q[0] for q in ps}
         assert not extra,(ref,'extra pins',extra,[q[0] for q in ps])
     print(grp,'ends y',y+rowh)
-open('hail-915-v14.kicad_sch','w').write(f'(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A1") (title_block (title "Hail 915 mainboard") (rev "v14") (date "2026-12-28")) (lib_symbols {" ".join(libs.values())}) {" ".join(body)} (sheet_instances (path "/" (page "1"))))')
+open('hail-915-v15.kicad_sch','w').write(f'(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A1") (title_block (title "Hail 915 mainboard") (rev "v15") (date "2026-12-28")) (lib_symbols {" ".join(libs.values())}) {" ".join(body)} (sheet_instances (path "/" (page "1"))))')

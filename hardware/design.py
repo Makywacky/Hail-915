@@ -1,4 +1,4 @@
-# Hail 915 v14 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
+# Hail 915 v15 schematic, for the board that fits behind the 4 inch MSP4031 screen (about 60.6 x 54.9 mm).
 # Single source of truth: ref -> (symbol lib, symbol, value, footprint, {pin:net}, position, group).
 R='Resistor_SMD:R_0603_1608Metric'; C='Capacitor_SMD:C_0603_1608Metric'; S23='Package_TO_SOT_SMD:SOT-23'; SMA='Diode_SMD:D_SMA'
 P={}
@@ -23,15 +23,18 @@ ss34('D8','VBAT','GND',(30.4,9.6,180),G)      # battery plugged in backwards: th
 r('R25','2k','VBAT','LED_A',(3.2,9.4,270),G); add('D7','Device','LED','RED charging','LED_SMD:LED_0603_1608Metric',{1:'CHG',2:'LED_A'},(1.4,9.4,90),G)
 c('C3',u22,'SYS_RAW',(38.9,1.3,0),G)
 r('R3','100k','VBATS','BAT_SENSE',(31.95,13.0,270),G); r('R4','100k','BAT_SENSE','GND',(30.15,13.0,90),G); c('C23',n100,'BAT_SENSE',(28.35,13.0,90),G)
-# ---------------------------------------------------------------- main switch
-# SW4 pulls the gates low: on. Open: R29 keeps both transistors shut and nothing behind them has power, with or without USB. Only the charger stays connected,
-# so the battery can charge while it is off. The switch itself carries microamps. C27 with R30 switches on softly (1 ms), against a current spike into empty capacitors.
-G='MAIN SWITCH'
-add('SW4','Switch','SW_SPDT','PCM12SMTR ON / OFF','Button_Switch_SMD:SW_SPDT_PCM12',{1:'GND',2:'PWR_SW',3:None},(2,42,270),G)
+# ---------------------------------------------------------------- battery cut-off
+# U9 compares the battery (through R31 / R32) with its own 1.242 V reference. Battery good: its open-drain output pulls the gates low, Q11 and Q12 conduct.
+# Below 3.44 V it lets go, R29 shuts both transistors and nothing behind them has power. R33 gives the gap: the battery must reach 3.63 V to switch on again by itself.
+# C28 averages over about 0.2 s, so the short dip of a transmission does not count. With USB plugged in Q13 switches everything on, whatever the battery does.
+G='BATTERY CUT-OFF'
+add('U9','Local','TLV3011','TLV3011','Package_TO_SOT_SMD:SOT-23-6',{1:'PWR_SW',2:'GND',3:'CUT_REF',4:'CUT_IN',5:'CUT_REF',6:'SYS_RAW'},(0,0,0),G)
+r('R31','560k','VBAT','CUT_IN',(0,0,0),G); r('R32','300k','CUT_IN','GND',(0,0,0),G); r('R33','10M','SYS','CUT_IN',(0,0,0),G); c('C28','1u','CUT_IN',(0,0,0),G)
+nfet('Q13','CUT_USB','GND','PWR_SW',(0,0,0),G); r('R34','10k','VBUS','CUT_USB',(0,0,0),G)
 r('R30','10k','PWR_G','PWR_SW',(0,0,0),G); r('R29','1M','SYS_RAW','PWR_G',(0,0,0),G); c('C27',n100,'SYS_RAW',(0,0,0),G,'PWR_G')
 pfet('Q11','PWR_G','SYS_RAW','SYS',(0,0,0),G)      # everything except:
 pfet('Q12','PWR_G','VBAT','VBATS',(0,0,0),G)       # amplifier and battery voltage reading
-# ---------------------------------------------------------------- 3.3 V, on whenever the main switch is on
+# ---------------------------------------------------------------- 3.3 V, on unless the battery cut-off has tripped
 G='3.3 V'
 add('U3','Regulator_Linear','TLV75733PDBV','TLV75733PDBV','Package_TO_SOT_SMD:SOT-23-5',{1:'SYS',2:'GND',3:'SYS',4:None,5:'+3V3'},(57.6,20.2,270),G)
 c('C4',u22,'SYS',(57.6,16.9,180),G); c('C5',u22,'+3V3',(59.4,24.2,90),G)
@@ -108,4 +111,4 @@ G='TEST PADS'
 BACK={'J10'}
 for i,(n,x,y) in enumerate((('GND',54.2,19.0),('VBAT',35.2,7.45),('SYS',54.0,3.2),('+5V',48.25,16.3),('+3V3',61.6,26.2)),1):
     add(f'TP{i}','Connector','TestPoint',n,'TestPoint:TestPoint_Pad_D1.5mm',{1:n},(x,y,0),G)
-NAME='hail-915-v14'
+NAME='hail-915-v15'
