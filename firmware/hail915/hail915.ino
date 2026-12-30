@@ -109,7 +109,7 @@ void setup() {
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
   machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
-  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "13"; phone->radioOk = r; startBt();
+  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "14"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 

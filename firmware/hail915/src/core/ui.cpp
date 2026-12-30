@@ -56,7 +56,7 @@ void Ui::doit(Act a, int32_t v) {
     case ACCEPTA: me.accept(v); break;
     case DECLINE: me.remove(v); if (page == CONTACT) open(FRIENDSP); break;
     case SENDT: if (me.sendText(who, edit)) { edit[0] = 0; shift = true; stick = true; } break;
-    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME) open(backTo); else if (page == SHARE) open(CONTACT); else if (page == SETUP || page == SETTINGS) open(ME); break;
+    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == SETUP || page == SETTINGS) open(ME); break;
     case RENAME: if (c) { strcpy(edit, c->name); shift = false; syms = false; backTo = CONTACT; open(NAME); } break;
     case SAMECODE: me.checked(who); break;
     case REMOVEA: if (wasSure) { me.remove(who); open(FRIENDSP); } else { sure = true; sureAt = hal.ms(); } break;
@@ -80,7 +80,9 @@ void Ui::doit(Act a, int32_t v) {
       if (me.fix.ok) inc(me.fix); for (int i = 0; i < me.nContacts; i++) if (me.contacts[i].pos.ok) inc(me.contacts[i].pos);
       if (x1 < 0) { mx = kx; my = ky; break; } mx = (x0 + x1) / 2; my = (y0 + y1) / 2; follow = false; for (mz = 16; mz > 3; mz--) { double s = 256.0 * (1 << mz); if ((x1 - x0) * s < W - 110 && (y1 - y0) * s < 230) break; } break; }
     case EDITME: strcpy(edit, me.name); shift = false; syms = false; open(SETUP); break;
-    case NEWNUM: if (!me.nContacts) me.newNumber(); break;
+    case NEWNUM: snprintf(dial, sizeof dial, "%u", (unsigned)(1000000 + hal.rnd() % 9000000) % 10000000u); break;
+    case OPENNUM: dial[0] = 0; backTo = page; open(OWNNUM); break;
+    case TAKENUM: { uint32_t n = atol(dial); if (n == me.number || me.pickNumber(n)) { dial[0] = 0; open(backTo); } break; }
     case VISIBLE: me.visible = !me.visible; break;
     default: break;
   }
@@ -146,7 +148,7 @@ void Ui::empty(const char* a, const char* b, int y) { g.text((W - widthOf(a, B16
 // ------------------------------------------------------------------ pages
 void Ui::setup() {
   bool first = !me.ready(); header(first ? "Hail 915" : "Your name", !first); char n[12]; numberText(me.number, n);
-  if (first) { g.text(16, 66, "Your number", F16, DIM); g.text(16, 88, n, B34, INK); wrap(16, 136, 288, "Friends add you with this number.", F16, DIM, true); g.text(16, 180, "Your name", F16, DIM); field(16, 204, 288, "Type a name"); }
+  if (first) { g.text(16, 66, "Your number", F16, DIM); g.text(16, 88, n, B34, INK); button(218, 84, 86, "Change", OPENNUM, 0, 1); wrap(16, 136, 288, me.numberClash ? "Taken nearby. Pick another." : me.checking() ? "Asking nearby if it is free..." : "Friends add you with this number.", F16, me.numberClash ? BAD : DIM, true); g.text(16, 180, "Your name", F16, DIM); field(16, 204, 288, "Type a name"); }
   else { field(16, 72, 288, "Type a name"); wrap(16, 130, 288, "Friends who have not renamed you see this name.", F16, DIM, true); }
   keyboard(300, first ? "Start" : "Save", *edit);
 }
@@ -175,13 +177,20 @@ void Ui::friends() {
   }
   scrollMax = y + scroll - TOP - LISTH; g.unclip(); if (!me.nContacts) { numberText(me.number, b); empty("Nobody here yet", "Type a friend's number, or give them yours:", 170); g.text((W - widthOf(b, B34)) / 2, 262, b, B34, INK); } tabs();
 }
-void Ui::add() {
-  header("Add a friend", true); uint32_t n = atol(dial); size_t l = strlen(dial); char b[12] = "___-____"; for (size_t i = 0; i < l; i++) b[i < 3 ? i : i + 1] = dial[i]; int x = (W - 7 * 21 - 16) / 2;
+void Ui::keypad() {                              // what is typed so far, and the keys
+  size_t l = strlen(dial); char b[12] = "___-____"; for (size_t i = 0; i < l; i++) b[i < 3 ? i : i + 1] = dial[i]; int x = (W - 7 * 21 - 16) / 2;
   for (int i = 0; i < 8; i++) { char s[2] = {b[i], 0}; g.text(x + (i == 3 ? 3 : 0), 72, i == 3 ? "-" : s, B34, i == 3 || b[i] == '_' ? DIM : INK); x += i == 3 ? 20 : 21; }
   static const char* K[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"};
   for (int i = 0; i < 12; i++) if (*K[i]) { int kx = 34 + (i % 3) * 88, ky = 130 + (i / 3) * 62, v = i == 11 ? -1 : i == 10 ? 0 : i + 1; bool p = down && pressed >= 0 && hits[pressed].act == DIGIT && hits[pressed].arg == v; g.round(kx, ky, 76, 52, 14, p ? HOT : CARD); const Font& f = i == 11 ? B16 : B22; g.text(kx + (76 - widthOf(K[i], f)) / 2, ky + (i == 11 ? 17 : 13), K[i], f, p ? ONHOT : INK); hit(kx, ky, 76, 52, DIGIT, v); }
+}
+void Ui::add() {
+  header("Add a friend", true); keypad(); uint32_t n = atol(dial); size_t l = strlen(dial);
   Contact* c = me.find(n); const char* why = n == me.number ? "That is your own number" : c && (c->state == FRIENDS) ? "Already your friend" : nullptr;
   if (l == 7 && !why) button(34, 394, 252, "Next", ADDNEXT); else { g.round(34, 394, 252, 44, 12, CARD); const char* s = why && l == 7 ? why : "Next"; g.text((W - widthOf(s, B16)) / 2, 407, s, B16, DIM); }
+}
+void Ui::ownNumber() {
+  header("Pick your number", true); keypad(); bool full = strlen(dial) == 7, good = full && Node::goodNumber(atol(dial)); button(34, 394, 122, "Random", NEWNUM, 0, 1);
+  if (good) button(164, 394, 122, "Use it", TAKENUM); else { g.round(164, 394, 122, 44, 12, CARD); const char* s = full ? "Not with 0" : "Use it"; g.text(164 + (122 - widthOf(s, B16)) / 2, 407, s, B16, DIM); }
 }
 void Ui::nameIt() {
   bool a = backTo == ADD; header(a ? "Name them" : "Rename", true); char b[12]; numberText(a ? atol(dial) : who, b); g.text(16, 64, b, F16, DIM); field(16, 92, 288, "Name"); wrap(16, 148, 288, a ? "Leave it empty to use the name they chose." : "Only you see this name.", F16, DIM, true); keyboard(300, a ? "Ask" : "Save", a || *edit);
@@ -225,7 +234,7 @@ void Ui::chat() {
 }
 void Ui::mePage() {
   header("Me", false); char b[48]; g.clip(0, TOP, W, LISTH); int y = TOP - scroll; g.text(16, y + 4, "Your number", F16, DIM); numberText(me.number, b); g.text(16, y + 26, b, B34, INK); g.text(16, y + 74, me.name, B22, INK, 190); button(218, y + 66, 86, "Edit", EDITME, 0, 1); y += 118; button(16, y, 288, "Settings", OPENSET, 0, 1); y += 56;
-  if (me.numberClash) y += wrap(16, y, 288, "Another messenger in range uses this number. Agree on who changes.", F16, BAD, true) + 10;
+  if (me.numberClash) y += wrap(16, y, 288, me.nContacts ? "Another Hail in range uses this number too. Agree on who changes." : "Another Hail in range has this number. Pick another one in Settings.", F16, BAD, true) + 10;
   auto row = [&](const char* k, const char* v, uint16_t c) { g.text(16, y + 9, k, F16, DIM); g.text(W - 16 - widthOf(v, F16), y + 9, v, F16, c); g.rect(16, y + 37, W - 32, 1, CARD); y += 38; };
   if (me.fix.ok) snprintf(b, 48, "%d satellites", satellites); else snprintf(b, 48, satellites ? "Searching, %d seen" : "Searching", satellites); row("GPS", b, me.fix.ok ? GOOD : INK);
   if (me.fix.ok) { snprintf(b, 48, "%.5f, %.5f", me.fix.lat / 1e7, me.fix.lon / 1e7); row("Position", b, INK); } row("Radio", radioOk ? "Working" : "Not answering", radioOk ? GOOD : BAD); row("Map card", cardOk ? "Found" : "Missing", cardOk ? GOOD : BAD); row("Phone", phone ? "Connected" : "Not connected", phone ? GOOD : INK);
@@ -242,7 +251,7 @@ void Ui::settingsPage() {                       // one row for each setting, a t
   row("Speaker", "For talking and voice messages", me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet", VOLUME);
   row("Show me nearby", me.visible ? "People in range can find you" : "Only friends know you are here", me.visible ? "On" : "Off", VISIBLE);
   row("Pass on for others", me.relay == 2 ? "Never sleeps, uses more battery" : me.relay ? "Helps messages reach further" : "Only your own messages", me.relay == 2 ? "Always" : me.relay ? "On" : "Off", RELAY);
-  if (!me.nContacts) row("Get another number", "Only possible before you add friends", "Change", NEWNUM);
+  if (!me.nContacts) row("Your number", me.checking() ? "Asking nearby if it is free..." : "Fixed once you add a friend", "Change", OPENNUM);
   scrollMax = y + scroll - H; g.unclip();
 }
 // ------------------------------------------------------------------ map
@@ -279,7 +288,7 @@ void Ui::map() {
   g.text(6, h - (pick ? 92 : 16), "\xC2\xA9 OpenStreetMap", F13, rgb(0x55524A)); g.unclip(); tabs();
 }
 bool Ui::draw() {
-  uint32_t now = hal.ms(); if (!me.ready() && page != SETUP) { page = SETUP; edit[0] = 0; shift = true; dirty = true; } if (me.ready() && page == SETUP) { page = tab = CHATS; dirty = true; }     // named on the phone
+  uint32_t now = hal.ms(); if (!me.ready() && page != SETUP && page != OWNNUM) { page = SETUP; edit[0] = 0; shift = true; dirty = true; } if (me.ready() && page == SETUP) { page = tab = CHATS; dirty = true; }     // named on the phone
   int un = 0; for (int i = 0; i < me.nContacts; i++) un += me.contacts[i].unread + (me.contacts[i].state == ASKS_ME); if (un > unreadWas) io.buzz(); unreadWas = un;
   if (sure && now - sureAt > 4000) { sure = false; dirty = true; }
   if (me.changed != seen) { seen = me.changed; dirty = true; } if (now - drawnAt > 5000) dirty = true;
@@ -288,8 +297,8 @@ bool Ui::draw() {
     g.rect(0, 0, W, H, BG); char b[12]; snprintf(b, sizeof b, "%03d %03d", code / 1000, code % 1000); const char* a = "Connect a phone"; g.text((W - widthOf(a, B22)) / 2, 130, a, B22, INK); g.text((W - widthOf(b, B34)) / 2, 205, b, B34, HOT);
     wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return true;
   }
-  if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == CONTACT || page == SHARE) scrollMax = 0;
-  switch (page) { case SETUP: setup(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; }
+  if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == CONTACT || page == SHARE) scrollMax = 0;
+  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; }
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); g.text((W - widthOf(banner, B16)) / 2, 15, banner, B16, bannerKind == 2 ? INK : ONHOT, W); }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
   if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { pressed = i; break; } }
