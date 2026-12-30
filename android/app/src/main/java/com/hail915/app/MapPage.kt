@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -46,7 +47,7 @@ private fun pin(c: Context, letter: String, color: Int, old: Boolean): BitmapDra
     var maps by remember { mutableStateOf(false) }; var area by remember { mutableStateOf(Area(43.6, -79.5, 43.7, -79.3)) }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
     LaunchedEffect(me != null, friends.size) { if (!placed && points().isNotEmpty()) { placed = true; fitAll() } }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
         AndroidView({ map }, Modifier.fillMaxSize(), update = { m ->
             m.overlays.clear(); fun mark(p: Place, icon: BitmapDrawable, tap: () -> Unit) = m.overlays.add(Marker(m).apply { position = GeoPoint(p.lat, p.lon); this.icon = icon; setAnchor(.5f, .5f); setInfoWindow(null); setOnMarkerClickListener { _, _ -> tap(); true } })
             for (f in friends) mark(f.place!!, pin(c, f.title.first().uppercase(), faceColor(f.number).toArgb(), !f.live)) { picked = f.number }; if (me != null) mark(me, pin(c, "Me", Hot.toArgb(), false)) { picked = 0 }; m.invalidate()

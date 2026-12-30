@@ -29,8 +29,8 @@ const val FIRST_ZOOM = 9; const val MOST_TILES = 6000L
 
 enum class Layer(val title: String, val about: String, val ontario: Boolean = false) {
     BASE("Roads, trails and water", "OpenStreetMap, with bush roads and paths"),
-    SLED("Snowmobile and ATV routes", "As marked in OpenStreetMap"),
-    TRAILS("Ontario trails", "The province's official trail network", true),
+    SLED("Snowmobile and ATV routes", "Blue and orange, as marked in OpenStreetMap"),
+    TRAILS("Ontario trails", "The province's trail network. Blue where sleds may go", true),
     CROWN("Crown land", "Public land in yellow", true),
     LEASED("Crown land in use", "Leases and permits, striped", true),
     LOTS("Lots and concessions", "Old survey lines. They do not show who owns what", true),
@@ -94,7 +94,7 @@ private const val WET = "[\"natural\"~\"^(water|wood|scrub|wetland)$\"]"; privat
 fun askWays(b: Area) = "[out:json][timeout:120];(way[\"highway\"][\"footway\"!~\"^(sidewalk|crossing)$\"][\"service\"!~\"^(driveway|parking_aisle)$\"](B);way[\"railway\"~\"^(rail|light_rail|tram)$\"](B);way[\"waterway\"~\"^(river|canal|stream)$\"](B);way$WET(B);way$LAND(B);way$FUN(B););out tags geom qt;(node[\"place\"~\"^(city|town|suburb|village|neighbourhood|hamlet|locality)$\"](B);node[\"natural\"=\"peak\"](B);node[\"tourism\"~\"^(camp_site|wilderness_hut|alpine_hut)$\"](B);node[\"leisure\"=\"slipway\"](B);node[\"amenity\"~\"^(fuel|shelter)$\"](B););out;".replace("B)", b.osm() + ")")
 /** Large lakes, forests and parks made of many pieces. */
 fun askAreas(b: Area) = "[out:json][timeout:180];(relation[\"type\"=\"multipolygon\"]$WET(B);relation[\"type\"=\"multipolygon\"]$LAND(B);relation[\"type\"=\"multipolygon\"]$FUN(B););out geom;".replace("B)", b.osm() + ")")
-fun askSled(b: Area) = "[out:json][timeout:120];relation[\"type\"=\"route\"][\"route\"~\"^(snowmobile|atv|ohv|motorcycle|4wd)$\"](B)->.r;(way(r.r)(B);way[\"highway\"][\"snowmobile\"~\"^(designated|yes)$\"](B);way[\"highway\"][\"atv\"~\"^(designated|yes)$\"](B););out tags geom qt;".replace("B)", b.osm() + ")")
+fun askSled(b: Area) = "[out:json][timeout:120];relation[\"type\"=\"route\"][\"route\"~\"^(snowmobile|atv|ohv|motorcycle|4wd)$\"](B)->.r;(way(r.r)(B);way[\"snowmobile\"~\"^(designated|yes|official|permissive)$\"](B);way[\"piste:type\"=\"snowmobile\"](B);way[\"highway\"][\"atv\"~\"^(designated|yes)$\"](B););out tags geom qt;".replace("B)", b.osm() + ")")
 private const val LIO = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA"
 data class Source(val url: String, val fields: String, val kind: String, val area: Boolean)
 val SOURCES = mapOf(

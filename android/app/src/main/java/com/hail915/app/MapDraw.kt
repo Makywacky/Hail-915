@@ -53,8 +53,8 @@ class Drawer {
     fun draw(index: MapIndex, z: Int, x: Int, y: Int): Bitmap {
         this.z = z; val size = 1 shl (30 - z); x0 = x * size; y0 = y * size; k = 256f / size; used.clear(); val by = index.at(z, x, y).groupBy { it.kind }; val w = min(1.9f, .55f + (z - 9) * .22f); val tiny = size / 256 * 1.5
         g.drawColor(0xFFEFECE4.toInt())
-        for ((kind, from, color) in AREAS) if (z >= from) for (s in by[kind].orEmpty()) if (s.x1 - s.x0 > tiny || s.y1 - s.y0 > tiny) { trace(s, true); fill(color) }
-        for (s in by["crown"].orEmpty()) { trace(s, true); fill(0xFFC933, 74); if (z >= 11) line(0xB78100, 1.1f, alpha = 190) }
+        fun ground(from: Int, to: Int) { for ((kind, first, color) in AREAS.subList(from, to)) if (z >= first) for (s in by[kind].orEmpty()) if (s.x1 - s.x0 > tiny || s.y1 - s.y0 > tiny) { trace(s, true); fill(color) } }
+        ground(0, AREAS.size - 1); for (s in by["crown"].orEmpty()) { trace(s, true); fill(0xFFC933, 74); if (z >= 11) line(0xB78100, 1.1f, alpha = 190) }; ground(AREAS.size - 1, AREAS.size)          // lakes stay blue, also where the Crown owns their bed
         for (s in by["leased"].orEmpty()) { trace(s, true); g.save(); g.clipPath(path); p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f; p.color = 0xB0A8431F.toInt(); var i = -256; while (i < 256) { g.drawLine(i.toFloat(), 256f, i + 256f, 0f, p); i += 8 }; g.restore(); trace(s, true); if (z >= 11) line(0xA8431F, 1.1f) }
         for ((kind, f) in listOf("stream" to 1f, "canal" to 2.2f, "river" to 3.4f)) if (z >= if (kind == "stream") 13 else 10) for (s in by[kind].orEmpty()) { trace(s, false); line(0x9CC8E6, f * w) }
         if (z >= 13) for (s in by["lot"].orEmpty()) { trace(s, true); line(0x6F6A8C, .9f, floatArrayOf(5f, 4f), 200) }

@@ -55,7 +55,7 @@ class MapData(private val agent: String, private val going: () -> Boolean) {
         val name = t["name"]?.take(40); val key = id * 4 + when (type) { "way" -> 1; "relation" -> 2; else -> 0 }
         if (type == "node") { val k = t["place"] ?: when { t["natural"] == "peak" -> "peak"; t["leisure"] == "slipway" -> "slipway"; t["amenity"] == "fuel" -> "fuel"; t["amenity"] == "shelter" || t["tourism"]?.endsWith("hut") == true -> "shelter"; t["tourism"] == "camp_site" -> "camp" ; else -> return null }; return key to Shape(k, name, listOf(intArrayOf(worldX(lo), worldY(la)))) }
         if (type == "way") g?.let { parts += it }; if (parts.isEmpty() || parts.sumOf { it.size } < 4) return null
-        if (sled) return key to Shape(if (t["atv"] in setOf("designated", "yes") && t["snowmobile"] !in setOf("designated", "yes")) "atv" else "sled", name, parts)
+        if (sled) return key to Shape(if (t["atv"] in setOf("designated", "yes") && t["snowmobile"].let { it == null || it == "no" } && t["piste:type"] == null) "atv" else "sled", name, parts)
         val h = t["highway"]?.removeSuffix("_link")
         if (h != null) return if (t["area"] == "yes") null else key to Shape(if (h == "steps") "footway" else if (h == "road") "unclassified" else h, name ?: t["ref"], parts)
         t["railway"]?.let { return key to Shape("rail", null, parts) }
@@ -82,6 +82,7 @@ class MapData(private val agent: String, private val going: () -> Boolean) {
             else -> j.skipValue()
         }; j.endObject(); if (parts.isEmpty()) return null
         val name = when (src.kind) { "trail" -> a["TRAIL_NAME"]; "lot" -> { val lot = a.entries.firstOrNull { it.key.startsWith("LOT_ID") }?.value; val con = a.entries.firstOrNull { it.key.startsWith("CONCESSION") }?.value; listOfNotNull(lot, con).joinToString(" ").ifEmpty { null } }; else -> null }
-        return Shape(src.kind, name?.take(40), parts, src.area)
+        val uses = a["PERMITTED_USES"].orEmpty().lowercase(); val kind = if (src.kind != "trail") src.kind else if ("snowmobil" in uses) "sled" else if ("atv" in uses || "terrain" in uses || "motor" in uses.replace("non-motor", "").replace("non motor", "")) "atv" else "trail"
+        return Shape(kind, name?.take(40), parts, src.area)
     }
 }
