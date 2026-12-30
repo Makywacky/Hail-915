@@ -14,8 +14,8 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | --- | --- |
 | Schematic (v13) | Done |
 | Circuit board (v13) | Laid out and rule-checked, never built |
-| Software (v12) | Compiles, tested on simulated radios, never run on real hardware |
-| Encryption | **None.** Anyone with a similar radio can read messages and positions |
+| Software (v13) | Compiles, tested on simulated radios, never run on real hardware |
+| Encryption | Between friends: texts, voice, live positions. Our own design, **not checked by an expert**. See [what it hides](firmware/README.md#encryption) |
 
 Do not rely on it in an emergency.
 
@@ -33,7 +33,7 @@ Do not rely on it in an emergency.
 - **Channel hopping:** 50 channels, a new one every second, against interference and simple jammers
 - **Standby:** both radio and processor sleep, and a friend's call wakes them in about ten seconds
 
-Planned: encryption.
+Encrypted between friends since v13, with labels on the air that change every 15 minutes instead of your number.
 
 ## Hardware
 

@@ -58,6 +58,7 @@ void Ui::doit(Act a, int32_t v) {
     case SENDT: if (me.sendText(who, edit)) { edit[0] = 0; shift = true; stick = true; } break;
     case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME) open(backTo); else if (page == SHARE) open(CONTACT); else if (page == SETUP || page == SETTINGS) open(ME); break;
     case RENAME: if (c) { strcpy(edit, c->name); shift = false; syms = false; backTo = CONTACT; open(NAME); } break;
+    case SAMECODE: me.checked(who); break;
     case REMOVEA: if (wasSure) { me.remove(who); open(FRIENDSP); } else { sure = true; sureAt = hal.ms(); } break;
     case SHAREA: open(SHARE); break;
     case SHAREFOR: me.share(who, v); open(CONTACT); break;
@@ -169,7 +170,7 @@ void Ui::friends() {
     Contact& c = me.contacts[i]; if ((c.state == ASKS_ME) != (pass == 0)) continue; numberText(c.number, b);
     if (pass == 0) { g.round(12, y, W - 24, 112, 14, CARD); face(44, y + 32, 20, c); g.text(76, y + 12, c.name[0] ? c.name : "No name", B16, INK, 210); snprintf(b + 8, 30, " wants to add you"); g.text(76, y + 34, b, F13, DIM); button(24, y + 60, 132, "Accept", ACCEPTA, c.number); button(164, y + 60, 132, "Decline", DECLINE, c.number, 1); y += 122; continue; }
     face(38, y + 32, 20, c); g.text(72, y + 11, c.name[0] ? c.name : b, B16, INK, 200); uint16_t col = DIM; char s[44];
-    if (c.state == ASKED) snprintf(s, 44, "Request sent"); else if (c.state == NONE) snprintf(s, 44, "Not connected"); else if (c.calling) snprintf(s, 44, "Connecting..."); else if (c.asleep) snprintf(s, 44, "In standby"); else if (c.live) { char q[24]; away(c, q, 24); if (c.hops) snprintf(s, 44, "Live: %s, over %d", q, c.hops); else snprintf(s, 44, "Live: %s", q); col = GOOD; } else if (c.lastSeen()) { char q[24]; ago(hal.ms() - c.lastSeen(), q, 24); if (c.hops) snprintf(s, 44, "Over %d others, %s", c.hops, q); else snprintf(s, 44, "Heard %s", q); } else snprintf(s, 44, "Not heard yet");
+    if (c.state == ASKED) snprintf(s, 44, "Request sent"); else if (c.k.again) { snprintf(s, 44, "Asks again, open to read more"); col = HOT; } else if (c.state == NONE) snprintf(s, 44, "Not connected"); else if (c.calling) snprintf(s, 44, "Connecting..."); else if (c.asleep) snprintf(s, 44, "In standby"); else if (c.live) { char q[24]; away(c, q, 24); if (c.hops) snprintf(s, 44, "Live: %s, over %d", q, c.hops); else snprintf(s, 44, "Live: %s", q); col = GOOD; } else if (c.lastSeen()) { char q[24]; ago(hal.ms() - c.lastSeen(), q, 24); if (c.hops) snprintf(s, 44, "Over %d others, %s", c.hops, q); else snprintf(s, 44, "Heard %s", q); } else snprintf(s, 44, "Not heard yet");
     g.text(72, y + 34, s, F13, col, 220); chevron(W - 26, y + 32, false, DIM); g.rect(72, y + 63, W - 72, 1, CARD); hit(0, y, W, 64, OPENCONTACT, c.number); y += 64;
   }
   scrollMax = y + scroll - TOP - LISTH; g.unclip(); if (!me.nContacts) { numberText(me.number, b); empty("Nobody here yet", "Type a friend's number, or give them yours:", 170); g.text((W - widthOf(b, B34)) / 2, 262, b, B34, INK); } tabs();
@@ -201,13 +202,16 @@ void Ui::contact() {
     else { button(16, y, 288, "Share my location", SHAREA, 0, 1); y += 54; }
     if (c->pos.ok) { button(16, y, 288, "Show on the map", ONMAP, 0, 1); y += 54; char q[24], a[24]; away(*c, q, 24); ago(hal.ms() - c->posAt, a, 24); snprintf(b, 64, "%s, %s", q, a); g.text(16, y, b, F16, INK); y += 26; }
     if (c->hops && c->lastSeen()) { char a[24]; ago(hal.ms() - c->meshAt, a, 24); snprintf(b, 64, c->hops == 1 ? "Through 1 other Hail, %s" : "Through %2$d other Hails, %1$s", a, c->hops); g.text(16, y, b, F16, DIM); } else if (c->heard) { char a[24]; ago(hal.ms() - c->heardAt, a, 24); snprintf(b, 64, "Signal %d dBm, %s", c->rssi, a); g.text(16, y, b, F16, DIM); } else g.text(16, y, "Not heard since start", F16, DIM);
+    y += 26; if (c->k.again) wrap(16, y, 288, "Asks to be added again. If they reset their Hail, remove them here and add them again.", F13, HOT, true);
+    else if (!c->k.ready) g.text(16, y, "Agreeing on the encryption...", F13, DIM);
+    else { g.round(16, y, 288, 36, 12, CARD); snprintf(b, 64, "Code %03u %03u", (unsigned)(c->k.code / 1000), (unsigned)(c->k.code % 1000)); g.text(28, y + 9, b, F16, INK); const char* q = c->k.checked ? "Compared" : "Same on theirs? Tap"; g.text(292 - widthOf(q, F13), y + 11, q, F13, c->k.checked ? GOOD : HOT); hit(16, y, 288, 36, SAMECODE); }
   } else { wrap(16, y, 288, c->state == ASKED ? "Request sent. It keeps trying until they are in range and accept." : "You are not connected.", F16, DIM, true); if (c->state == NONE) button(16, y + 40, 288, "Ask again", ASKNEAR, who); }
   button(16, H - 60, 140, "Rename", RENAME, 0, 1); button(164, H - 60, 140, sure ? "Tap to confirm" : "Remove", REMOVEA, 0, 2);
 }
 void Ui::sharePage() {
   Contact* c = me.find(who); header("Share location", true); char b[80]; snprintf(b, 80, "%s sees you move on their map for:", c && c->name[0] ? c->name : "This friend"); wrap(16, 64, 288, b, F16, INK, true);
   button(16, 116, 288, "15 minutes", SHAREFOR, 900); button(16, 170, 288, "1 hour", SHAREFOR, 3600, 1); button(16, 224, 288, "8 hours", SHAREFOR, 28800, 1); button(16, 278, 288, "Until I stop", SHAREFOR, 0, 1);
-  wrap(16, 342, 288, "Not encrypted yet: anyone with the same kind of radio could read your position.", F16, DIM, true); if (!me.fix.ok) wrap(16, 416, 288, "No GPS yet. Sharing starts when it has a position.", F16, HOT, true);
+  wrap(16, 342, 288, "Encrypted: only the friends you share with can read it.", F16, DIM, true); if (!me.fix.ok) wrap(16, 416, 288, "No GPS yet. Sharing starts when it has a position.", F16, HOT, true);
 }
 void Ui::chat() {
   Contact* c = me.find(who); if (!c) { open(CHATS); chats(); return; } if (c->unread) me.markRead(who); header(c->calling ? "Connecting..." : c->name[0] ? c->name : "Chat", true); hit(56, 0, 200, TOP, OPENCONTACT, who);

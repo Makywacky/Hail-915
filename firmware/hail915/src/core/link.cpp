@@ -58,7 +58,7 @@ void Link::gpsTime(uint32_t ms, uint64_t utc) {
   }
   gps = true; syncAt = now;
 }
-bool Link::offer(const uint8_t* p, size_t n, Speed sp, bool answer, bool twice) { if (outN || !n || n + STAMP > 255) return false; memcpy(out + STAMP, p, n); outN = n + STAMP; outSp = sp; outAnswer = answer; copy = twice && sp == LONG && n <= MAX_TEXT_PACKET; if (copy) { uint32_t c = sum32(p, n); for (int i = 0; i < 4; i++) out[outN++] = c >> 8 * i; out[STAMP] = FIRST; } return true; }
+bool Link::offer(const uint8_t* p, size_t n, Speed sp, bool answer, bool twice) { if (outN || !n || n + STAMP > 255) return false; memcpy(out + STAMP, p, n); outN = n + STAMP; outSp = sp; outAnswer = answer; outAck[2] = ackSealed; memcpy(outAck, ackTag, 2); copy = twice && sp == LONG && n <= MAX_TEXT_PACKET; if (copy) { uint32_t c = sum32(p, n); for (int i = 0; i < 4; i++) out[outN++] = c >> 8 * i; out[STAMP] = FIRST; } return true; }
 bool Link::offerReply(const uint8_t* p, size_t n, Speed sp) { if (repN || !n || n + STAMP > sizeof rep) return false; memcpy(rep + STAMP, p, n); repN = n + STAMP; repSp = sp; repAgain = sp == LONG; return true; }
 bool Link::mayStart(Speed sp, uint64_t slot, int phase) {
   if (now < waitUntil) return false;
@@ -81,7 +81,7 @@ void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n) {
   uint8_t b[256]; memcpy(b, p, n); uint64_t t = (leaving ? now + newOffset : net()) / 10; for (int i = 0; i < 5; i++) b[i] = t >> 8 * i; b[5] = leaving ? newRank : rank();
   uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); uint64_t at = now; for (int i = 0; i < k; i++) { at += ms[i]; used[usedN].at = at; used[usedN].ms = ms[i]; used[usedN].ch = pieceChannel(slot, i, sp); usedN = (usedN + 1) % 96; }
   bool twin = b[STAMP] == FIRST || b[STAMP] == SECOND;
-  if ((wantAnswer || twin) && !calling && sp != FAST && sp != CLEAR && (b[STAMP] == 'M' || twin) && n >= 20) { memcpy(last.d, b, n); last.d[STAMP] = 'M'; if (memcmp(lastId, b + STAMP + 3, 10)) { memcpy(lastId, b + STAMP + 3, 10); answerSeen = 0; } last.n = n; last.sp = sp; last.id = (uint8_t)slot; last.at = now; }
+  if ((wantAnswer || twin) && !calling && sp != FAST && sp != CLEAR && (b[STAMP] == 'M' || twin) && n >= 20) { memcpy(last.d, b, n); last.d[STAMP] = 'M'; if (memcmp(lastId, b + STAMP + 3, 10)) { memcpy(lastId, b + STAMP + 3, 10); answerSeen = 0; } memcpy(lastAck, outAck, 3); last.n = n; last.sp = sp; last.id = (uint8_t)slot; last.at = now; }
   baseSlot = slot; sending = true; sentAt = now; baseSp = sp; sendMs = airMs(n, sp); packets++; if (sp == LONG) expectUntil = now + sendMs + 30000; phy.send(pieceChannel(slot, 0, sp), sp, b, n);
 }
 void Link::sent(uint32_t ms) {
@@ -192,22 +192,23 @@ size_t Link::control(uint8_t* p, size_t n, bool whole) {     // 0: not a report 
   if (p[STAMP] == REPAIR) { size_t k = mend(p, n, whole); return k ? k : whole ? (size_t)-1 : 0; }
   return 0;
 }
+bool Link::mine(uint32_t n) const { for (uint32_t x : me) if (x == n) return true; return false; }
 size_t Link::damaged(uint32_t ms, uint8_t* p, size_t n) {
   clock(ms); holdSince = 0; Speed sp = baseSp; uint8_t id = (uint8_t)baseSlot; heardAs = sp; size_t r = 0; torn = false;
   if (sp == CLEAR) { listenNow(); return 0; }
   if (sp == FAST && n > STAMP + 14 && p[STAMP] == 'M' && (p[STAMP + 2] & 15) == 0) { listenNow(); torn = true; memmove(p, p + STAMP, n - STAMP); return n - STAMP; }   // live speech: use what is good
   if (sp != FAST && n >= STAMP + 3) {
     bool twin = sp == LONG && n >= STAMP + 15 && p[STAMP] != REPORT && p[STAMP] != REPAIR; r = twin && p[STAMP] != 'M' ? 0 : control(p, n, false);
-    if (!r && last.n && now - last.at < 30000 && n == 20) {  // is it the answer we are waiting for? We know most of its bytes, so a part of them is enough
-      const uint8_t* q = last.d + STAMP; const uint8_t* a = p + STAMP; uint8_t w[14] = {'M', 'z', (uint8_t)((q[2] & 0xF0) | 7), q[6], q[7], q[8], q[3], q[4], q[5], 0, 0, q[11], q[12], 255}; int same = 0;      // what one answer lost may be in the next one
+    if (!r && last.n && now - last.at < 30000 && n == STAMP + 14u) {  // is it the answer we are waiting for? We know most of its bytes, so a part of them is enough
+      const uint8_t* q = last.d + STAMP; const uint8_t* a = p + STAMP; uint8_t w[14] = {'M', 'z', (uint8_t)((q[2] & 0xF0) | 7), q[6], q[7], q[8], q[3], q[4], q[5], lastAck[0], lastAck[1], q[11], q[12], 255}; int same = 0;      // what one answer lost may be in the next one
       for (int i = 0; i < 13; i++) { if (i != 9 && i != 10 && a[i] == w[i]) answerSeen |= 1 << i; same += answerSeen >> i & 1; }
-      if (same >= 6 && (answerSeen >> 11 & 3) == 3) { memcpy(p, w, 14); r = 14; guessedAnswers++; }
+      if (same >= 6 && (answerSeen >> 11 & 3) == 3 && (!lastAck[2] || (a[9] == w[9] && a[10] == w[10]))) { memcpy(p, w, 14); r = 14; guessedAnswers++; }       // the check value itself has to be whole, or anyone could fake a tick
     }
     if (!r && twin && (p[STAMP] == FIRST || p[STAMP] == SECOND || (keptN && now - keptWhen < 60000 && n - STAMP == keptLen + 4))) {
       heardAt = now; r = join(p, n); if (!r) { if (p[STAMP] == FIRST) awaitSecond(n); listenNow(); return 0; }
       longUntil = 0; listenNow(); return r == (size_t)-1 ? 0 : r;
     }
-    if (!r && n >= 30 && p[STAMP] == 'M' && number(p + STAMP + 3) == me) {
+    if (!r && n >= STAMP + 26 && p[STAMP] == 'M' && mine(number(p + STAMP + 3))) {
       memcpy(hurt, p, n); hurtN = n; hurtSp = sp; hurtId = id; hurtTries = 0; hurtAt = now; fixN = 0; report(); r = (size_t)-1;
     }
   }
