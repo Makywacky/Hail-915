@@ -14,7 +14,7 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | --- | --- |
 | Schematic (v13) | Done |
 | Circuit board (v13) | Laid out and rule-checked, never built |
-| Software (v14) | Compiles, tested on simulated radios, never run on real hardware |
+| Software (v15) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | Between friends: texts, voice, live positions. Our own design, **not checked by an expert**. See [what it hides](firmware/README.md#encryption) |
 
 Do not rely on it in an emergency.

@@ -1,4 +1,4 @@
-# Hail 915, software v14 (proof of concept)
+# Hail 915, software v15 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. Encrypted between friends, see [Encryption](#encryption). Friends from v12 or older connect again by themselves, once both have v13.
 
@@ -6,7 +6,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 
 ## How it works
 - Each messenger starts with a random seven-digit number. While setting it up, or in Settings until you add a friend, you can pick your own, from 100-0000 to 999-9999.
-- A number you pick is checked over the radio for 3 minutes: a Hail in range that has it says so, without giving its name. **Nobody can check the ones out of range**, because there is no central list. A duplicate elsewhere cannot read your messages, since every friendship has its own keys.
+- A number you pick is checked over the radio for 3 minutes: a Hail in range that has it says so, without giving its name. **Nobody can check the ones out of range**, because there is no central list. A duplicate elsewhere cannot read your messages: a friend is whoever has the key, the number is only bound to it. You can even have two friends with the same number, as separate contacts. The second one has to ask you.
 - Add someone by number, or from Nearby. They accept or decline. Only friends can write to you.
 - A tick means the text arrived. Without one it is still waiting, and goes out when the friend is heard again.
 - Positions go out every 9 to 14 s while moving and every minute while still, only to the friends you pick (up to 8), for the time you pick.

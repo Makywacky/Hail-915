@@ -53,8 +53,8 @@ struct Keys {                                 // of one friendship
 };
 struct Labels { bool ok = false; uint32_t per = 0, v[3] = {0}; void update(const uint8_t* tag, uint32_t period); };     // for the last, this and the next quarter hour
 struct Contact {
-  Keys k;
-  uint32_t number = 0;
+  Keys k;                                     // a friend is who has these keys
+  uint32_t number = 0, real = 0;              // number: what this Hail files them under. real: the number they have. Different only for a second friend with the same number
   uint16_t device = 0;                        // which physical messenger last used this number
   char name[NAME_LEN + 1] = {0};              // what you call them
   bool renamed = false;                       // you chose the name, so theirs does not replace it
@@ -133,7 +133,9 @@ class Node {
   int sharingWith() const;
   void setFix(const Fix& f) { fix = f; }
   void lookNearby();
-  Contact* find(uint32_t number);
+  Contact* find(uint32_t number);             // by what they are filed under
+  Contact* findReal(uint32_t n) { Contact* best = nullptr; for (int i = 0; i < nContacts; i++) if (contacts[i].real == n && (!best || contacts[i].state > best->state)) best = &contacts[i]; return best; }      // by the number they have
+  bool twin(const Contact& c) const { for (int i = 0; i < nContacts; i++) if (&contacts[i] != &c && contacts[i].real == c.real) return true; return false; }
   void markRead(uint32_t number);
 
   char name[NAME_LEN + 1] = {0};
@@ -189,12 +191,13 @@ class Node {
   uint32_t seq = 1, seqLimit = 0; uint16_t next() { if (!(uint16_t)seq) seq++; if ((int32_t)(seqLimit - seq) < 512) { seqLimit = seq + 4096; touch(); } return seq++; } uint32_t full(uint16_t s) const { return seq - (uint16_t)(seq - s); }
   // encryption and labels, see seal.cpp
   uint8_t pool[32] = {0}, tag[16] = {0}, posKey[16] = {0}, posKeyId = 0; Labels mine; uint32_t nightLabel = 0; bool replySealed = false; uint16_t replyDev = 0; uint32_t replyTo = 0, replyFrom = 0; Out* wiring = nullptr;
-  struct Gone { uint32_t number = 0; Keys k; } gone[6]; uint8_t goneN = 0;      // removed a moment ago: still needed to tell them
+  struct Gone { uint32_t number = 0, real = 0; Keys k; } gone[6]; uint8_t goneN = 0;      // removed a moment ago: still needed to tell them
   void random(uint8_t* o, size_t n); Keys* keysOf(uint32_t n, bool removed = false); void newKeys(Contact& c); static void print(uint8_t* o16, const uint8_t* pub); bool agree(Contact& c, const uint8_t* pub); void newPosKey();
   uint32_t period(); uint32_t label(); uint32_t farLabel(uint32_t n); uint32_t toWire(uint32_t n, bool removed = false); uint32_t fromWire(uint32_t v); uint32_t meFor(uint32_t to, bool removed = false);
   size_t wire(uint8_t* o, size_t n); bool unseal(Type ty, uint32_t from, uint32_t ctr, const uint8_t* b, size_t& l, uint8_t* out); void wrap(uint8_t* o16, const uint8_t* key, uint32_t from, uint32_t to, uint32_t ctr); void sealTag(uint8_t* o, Contact& c); bool openTag(const uint8_t* b, Contact& c); bool openPosition(const uint8_t* key, uint32_t from, uint32_t ctr, const uint8_t* b, size_t l, uint8_t* out);
   size_t sealSpeech(uint8_t* p, size_t n, uint32_t to); size_t openSpeech(uint8_t* p, size_t n, uint32_t from, uint32_t& good);
   static bool newer(uint32_t& last, uint32_t v) { if (last && (int32_t)(v - last) < 0) return false; last = v; return true; }      // false: a recording of an old packet
+  uint32_t realOf(uint32_t n); uint32_t whichOne(uint32_t real, Type ty, const uint8_t* b, size_t l); template <class F> uint32_t opener(uint32_t real, F f) { for (int i = 0; i < nContacts; i++) if (contacts[i].real == real && f(contacts[i].number)) return contacts[i].number; return 0; }
   size_t makeReply(uint8_t* o); size_t makePacket(uint8_t* o); size_t contents(uint8_t* o, size_t n, Out& x);
   bool canSend(const Out& x); size_t whereAmI(uint8_t* o, size_t n, uint16_t s); int wrapFast = 0; uint32_t shareAt = 0; uint8_t wrapNext = 0, wrapTurn = 0;
   uint32_t seenFrom[128] = {0}, seenSeq[128] = {0}; uint8_t seenN = 0;
