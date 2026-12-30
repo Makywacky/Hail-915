@@ -15,7 +15,7 @@ class MapWorkTest {
         val many = IntArray(65536) { if (it % 2 == 0) 0xEFECE4 else (it shr 8) shl 16 or ((it and 255) shl 8) or 0x40 }; val b = reduce(many); assertEquals(c565(0xEFECE4), back(b, 0)); var worst = 0; for (i in 1..65535 step 2) { val x = c565(many[i]); val y = back(b, i); worst = maxOf(worst, abs((x ushr 11) - (y ushr 11)), abs((x ushr 5 and 63) - (y ushr 5 and 63)) / 2) }; assertTrue("$worst", worst <= 6)
     }
     @Test fun places() {
-        assertEquals(1 shl 29, worldX(0.0)); assertEquals(1 shl 29, worldY(0.0)); val b = Area(43.6532, -79.3832, 43.6532, -79.3832); assertEquals(4577..4577, b.columns(14)); assertEquals(5979..5979, b.rows(14))
+        assertEquals(1 shl 29, worldX(0.0)); assertEquals(1 shl 29, worldY(0.0)); val b = Area(43.6532, -79.3832, 43.6532, -79.3832); assertEquals(4579..4579, b.columns(14)); assertEquals(5979..5979, b.rows(14))
         val a = Area(44.0, -79.0, 44.5, -78.0); assertEquals(8, a.split(.25).size); assertTrue(abs(a.km2 - 4440) < 60); assertTrue(a.touches(ONTARIO)); assertFalse(Area(49.0, -123.0, 49.5, -122.0).touches(ONTARIO))
     }
     @Test fun outlines() {
