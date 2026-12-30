@@ -14,8 +14,8 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | --- | --- |
 | Schematic (v13) | Done |
 | Circuit board (v13) | Laid out and rule-checked, never built |
-| Software (v5) | Compiles, tested on simulated radios, never run on real hardware |
-| Encryption | **None.** Anyone with a similar radio can read messages and positions |
+| Software | Newest is [v14, with the phone app](https://github.com/woodenworkscanada-cell/Hail-915/tree/android-app). This branch still holds v5. Tested on simulated radios, never run on real hardware |
+| Encryption | Texts, voice and positions between friends, from v13 on. Our own design, not checked by an expert. [What it hides](https://github.com/woodenworkscanada-cell/Hail-915/tree/android-app/firmware#encryption). The v5 in this branch has none |
 
 Do not rely on it in an emergency.
 
@@ -30,7 +30,7 @@ Do not rely on it in an emergency.
 - **Channel hopping:** 50 channels, a new one every second, against interference and simple jammers
 - **Standby:** both radio and processor sleep, and a friend's call wakes them in about ten seconds
 
-Planned: encryption, push-to-talk voice (the radio part is ready), and maps downloaded over Wi-Fi.
+New since v5, in [v14](https://github.com/woodenworkscanada-cell/Hail-915/tree/android-app): encryption, walkie-talkie and voice messages, passing messages on through other Hails, an Android app, maps over Wi-Fi, and picking your own number.
 
 ## Hardware
 
