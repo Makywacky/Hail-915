@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
       case 16: case 17: { uint8_t f[260]; size_t l = 1 + rnd_() % 40; f[0] = l; f[1] = 0; for (size_t i = 0; i < l; i++) f[2 + i] = rnd_(); f[2] = rnd_() % 19; if (u.n->nContacts && l > 5) { uint32_t w = u.n->contacts[rnd_() % u.n->nContacts].number; memcpy(f + 3, &w, 4); } if (rnd_() % 6 == 0) f[rnd_() % (l + 2)] = rnd_(); std::vector<uint8_t> c(f, f + l + 2); u.p->feed(c.data(), c.size()); if (!u.p->open()) { u.p->opened(); uint8_t hi[] = {2, 0, 1, 1}; u.p->feed(hi, 4); } break; }
       case 18: case 19: { uint8_t o[180]; for (int i = 0; i < 20; i++) u.p->take(o, sizeof o); u.p->mayStandby(false); break; }
       case 20: if (u.n->readyToSleep()) u.n->wokeUp(rnd_() & 1); break;
-      case 21: u.n->nextTalk(b, how); u.n->names((uint32_t*)std::vector<uint32_t>(4).data()); u.n->voiceMode(); u.n->urgent(); u.n->earClear(); u.n->nextClear(); u.n->beingRepaired(); break;
+      case 21: u.n->nextTalk(b, how); u.n->names((uint32_t*)std::vector<uint32_t>(4).data()); u.n->voiceMode(); u.n->urgent(); u.n->earClear(); u.n->nextClear(); u.n->beingRepaired(); u.n->met(); break;
       default: break;
     }
     for (Dev& x : d) if (x.n->nContacts < 0 || x.n->nContacts > MAX_CONTACTS || x.n->nMessages < 0 || x.n->nMessages > MAX_MESSAGES) { puts("counts are wrong"); return 1; }
