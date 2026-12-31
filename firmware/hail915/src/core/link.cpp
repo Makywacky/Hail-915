@@ -114,22 +114,22 @@ void Link::tick(uint32_t ms) {
   if (hurtN && !fixN && now >= askAt) { if (hurtTries >= 5) hurtN = 0; else report(); }                      // no repair came: ask again
   if (fixN && mayStart(fixSp, slot, phase)) { if (allowed(slot, fixN, fixSp)) { size_t n = fixN; fixN = 0; wantAnswer = fixAnswer; transmit(slot, fixSp, fix, n); return; } deferred++; waitUntil = now + 200; }
   if (repN && now >= heldRep) {
-    if (repSp == FAST && !fast) repSp = FAR;
+    if (repSp == FAST && !fast) repSp = FAR; if (repSp == LONG && fast) { repSp = FAR; repAgain = false; }      // there are no LONG seconds while voice is on: waiting for one would block everything else
     if (mayStart(repSp, slot, phase)) { if (allowed(slot, repN, repSp)) { size_t n = repN; bool again = repAgain; repAgain = false; if (!again) repN = 0; transmit(slot, repSp, rep, n); if (again) { answerUntil = 0; heldRep = now + 1800; } return; } deferred++; waitUntil = now + (repSp == FAST ? 40 : 200); }
   }
-  if (copy == 2 && fast) { outN = 0; copy = 0; }                                 // voice started: no second copy
+  if (copy && fast) { outN = 0; copy = 0; }                                 // voice started: no second copy
   if (outN && copy == 2) {                                                       // the second copy: at the first moment that everyone listens LONG again
     if (now >= copyFrom && plan(slot) == LONG && phase >= 100 && phase <= 600 && allowed(slot, outN, LONG)) { size_t n = outN; outN = 0; copy = 0; wantAnswer = outAnswer; transmit(slot, LONG, out, n); }
     return;
   }
   if (outN) {
-    if (outSp == FAST && !fast) outSp = FAR;                                   // voice mode ended while this one was waiting
+    if (fast ? outSp == LONG : outSp == FAST) outSp = FAR;                                   // voice mode ended while this one was waiting
     if (mayStart(outSp, slot, phase)) { if (allowed(slot, outN, outSp)) { 
       if (copy == 1) { transmit(slot, LONG, out, outN); copy = 2; copyFrom = now + sendMs + 50; out[STAMP] = SECOND; return; }
       size_t n = outN; outN = 0; wantAnswer = outAnswer; transmit(slot, outSp, out, n); return; } deferred++; waitUntil = now + (outSp == FAST ? 40 : 200); }
   }
   int r = rank(); if (r >= 200 || r > 60) {                                    // our time may be off: call on random channels
-    bool lone = alone(), eager = lone && now < searchUntil;      // with company, only now and then and at a quiet moment
+    bool lone = alone(), eager = lone && now < searchUntil && !(heardAt && now - heardAt < 600000);      // with company, only now and then and at a quiet moment
     if (!sharedOnly && !outN && now >= probeAt && now >= waitUntil && (lone || (phase > 700 && phase < 740))) {
       probeAt = now + (eager ? 550 + phy.rnd() % 200 : lone ? 5000 + phy.rnd() % 2000 : 9000 + phy.rnd() % 4000);
       uint8_t e[STAMP]; uint64_t probeSlot = (slot - slot % CHANNELS + phy.rnd() % CHANNELS); if (probeSlot % LONG_EVERY == 0) probeSlot++; if (probeSlot != slot && allowed(probeSlot, STAMP)) { probes++; transmit(probeSlot, FAR, e, STAMP); }
