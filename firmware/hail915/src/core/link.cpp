@@ -80,7 +80,7 @@ bool Link::allowed(uint64_t slot, size_t n, Speed sp) {
 void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n) {
   uint8_t b[256]; memcpy(b, p, n); uint64_t t = (leaving ? now + newOffset : net()) / 10; for (int i = 0; i < 5; i++) b[i] = t >> 8 * i; b[5] = leaving ? newRank : rank();
   uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); uint64_t at = now; for (int i = 0; i < k; i++) { at += ms[i]; used[usedN].at = at; used[usedN].ms = ms[i]; used[usedN].ch = pieceChannel(slot, i, sp); usedN = (usedN + 1) % 96; }
-  bool twin = b[STAMP] == FIRST || b[STAMP] == SECOND;
+  bool twin = n > STAMP && (b[STAMP] == FIRST || b[STAMP] == SECOND);
   if (wantAnswer && n > STAMP && ++silent >= 6) seekUntil = now + 60000;      // no answer six times: perhaps the other one restarted and has another rhythm now
   if ((wantAnswer || twin) && !calling && sp != FAST && sp != CLEAR && (b[STAMP] == 'M' || twin) && n >= 20) { memcpy(last.d, b, n); last.d[STAMP] = 'M'; if (memcmp(lastId, b + STAMP + 3, 10)) { memcpy(lastId, b + STAMP + 3, 10); answerSeen = 0; } memcpy(lastAck, outAck, 3); last.n = n; last.sp = sp; last.id = (uint8_t)slot; last.at = now; }
   baseSlot = slot; sending = true; sentAt = now; baseSp = sp; sendMs = airMs(n, sp); packets++; if (sp == LONG) expectUntil = now + sendMs + 30000; phy.send(pieceChannel(slot, 0, sp), sp, b, n);
