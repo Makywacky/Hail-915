@@ -56,8 +56,16 @@ struct Bt {
     }
   }
   void clear() { connected = false; subscribed = false; trusted = false; waiting = false; code = -1; }
+  // btStart(), but between its signals the Bluetooth radio may sleep. Arduino leaves that off. The main crystal keeps its time, so a connection holds.
+  static bool radioOn() {
+    if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_IDLE) {
+      esp_bt_controller_config_t c = BT_CONTROLLER_INIT_CONFIG_DEFAULT(); c.sleep_mode = ESP_BT_SLEEP_MODE_1; c.sleep_clock = ESP_BT_SLEEP_CLOCK_MAIN_XTAL;
+      if (esp_bt_controller_init(&c) != ESP_OK) return btStart();                                                          // then without
+    }
+    return btStart();
+  }
   bool begin(const char* n) {
-    if (up) return true; self() = this; strlcpy(name, n, sizeof name); if (!in) in = xStreamBufferCreate(4096, 1); if (!in || !btStart()) return false;
+    if (up) return true; self() = this; strlcpy(name, n, sizeof name); if (!in) in = xStreamBufferCreate(4096, 1); if (!in || !radioOn()) return false;
     if (esp_bluedroid_init() != ESP_OK || esp_bluedroid_enable() != ESP_OK) return false;
     esp_ble_gap_register_callback(gap); esp_ble_gatts_register_callback(gatt); esp_ble_gatt_set_local_mtu(517); esp_ble_gap_set_device_name(name);
     uint8_t auth = ESP_LE_AUTH_REQ_SC_MITM_BOND, io = ESP_IO_CAP_OUT, size = 16, keys = ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK, only = ESP_BLE_ONLY_ACCEPT_SPECIFIED_AUTH_ENABLE;
