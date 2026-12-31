@@ -91,7 +91,7 @@ void talk(uint32_t now) {
   else if (sound.playing()) snprintf(b, sizeof b, "Playing");
   else if (wifi.on) { if (wifi.got) snprintf(b, sizeof b, "New map, %lu tiles", (unsigned long)wifi.got / 10 * 10); else strcpy(b, "Waiting for a map"); }
   else if (node->busyTalking()) snprintf(b, sizeof b, node->clipState >= msg::CALLING && node->clipState <= msg::SENDING_FAR ? "Sending voice message" : "Sending the last words");
-  else if (news[0] && now - newsAt < 4000) strlcpy(b, news, sizeof b); else news[0] = 0;
+  else if (news[0] && (int32_t)(now - newsAt) < 4000) strlcpy(b, news, sizeof b); else news[0] = 0;
   if (strcmp(b, ui->banner)) { strlcpy(ui->banner, b, sizeof ui->banner); ui->bannerKind = kind; node->changed++; }
   sound.volume = node->volume; if (sound.playing()) usedAt = now;
 }

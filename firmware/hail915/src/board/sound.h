@@ -25,11 +25,11 @@ struct Sound {
   void live() { take(); in.start(); give(); want = LIVE; }
   void add(speech::Quality q, uint16_t at, const uint8_t* d) { take(); in.add(millis(), q, at, d); give(); }
   void liveEnd() { take(); in.ended = true; give(); }
-  void play(const uint8_t* p, size_t n) { want = NOTHING; for (int i = 0; i < 100 && now != NOTHING; i++) delay(2); clip.assign(p, p + n); want = CLIP; }
+  void play(const uint8_t* p, size_t n) { want = NOTHING; for (int i = 0; i < 100 && now != NOTHING; i++) delay(2); clip.assign(p, p + n); turn = turn + 1; want = CLIP; }
   bool playing() const { return want == LIVE || want == CLIP || now == LIVE || now == CLIP; }
  private:
   static constexpr int HW = 16000;                         // the chips run at 16 kHz, speech at 8
-  SemaphoreHandle_t lock = nullptr; QueueHandle_t recorded = nullptr; TaskHandle_t task = nullptr; volatile Doing want = NOTHING, now = NOTHING; i2s_chan_handle_t ch = nullptr; std::vector<uint8_t> clip; speech::Coder coder;
+  SemaphoreHandle_t lock = nullptr; QueueHandle_t recorded = nullptr; TaskHandle_t task = nullptr; volatile Doing want = NOTHING, now = NOTHING; volatile int turn = 0; i2s_chan_handle_t ch = nullptr; std::vector<uint8_t> clip; speech::Coder coder;
   int16_t pcm[640], hw[1280 * 2];
   void take() { xSemaphoreTake(lock, portMAX_DELAY); } void give() { xSemaphoreGive(lock); }
   static void run(void* me) { ((Sound*)me)->work(); }
@@ -67,7 +67,7 @@ struct Sound {
     pinMode(PIN_I2S_WS, OUTPUT); ready = coder.begin(); if (!ready) { task = nullptr; vTaskDelete(nullptr); return; }
     while (true) {
       Doing d = want; if (d == NOTHING) { now = NOTHING; vTaskDelay(pdMS_TO_TICKS(5)); continue; }
-      now = d; coder.fresh();
+      int mine = turn; now = d; coder.fresh();
       if (d == RECORD) {
         if (openMic()) { bool quiet; listen(pcm, 640, quiet); }                             // the first 80 ms: the microphone is still waking up
         while (ch && want == RECORD) { speech::Quality q = quality; Frame f; bool quiet = false; if (!listen(pcm, speech::SAMPLES[q], quiet)) break; uint32_t t = millis(); coder.encode(q, pcm, f.d); if ((int)(millis() - t) > speech::UNITS[q] * 20) slow = slow + 1; f.q = q; f.quiet = quiet; xQueueSend(recorded, &f, 0); }
@@ -77,12 +77,13 @@ struct Sound {
           speech::Quality q = speech::FARQ; uint8_t f[45]; take(); auto g = in.next(millis(), q, f); give(); if (g == msg::Incoming::DONE) break; if (g == msg::Incoming::NOTHING) { vTaskDelay(pdMS_TO_TICKS(5)); continue; }
           if (!ch && !openSpeaker()) break; coder.decode(q, g == msg::Incoming::SOUND ? f : nullptr, pcm); speak(pcm, speech::SAMPLES[q]);
         }
-        finish(LIVE);
+        finish(LIVE, mine);
       } else {
         if (openSpeaker()) for (size_t i = 0; i + 13 <= clip.size() && want == CLIP; i += 13) { coder.decode(speech::FARQ, &clip[i], pcm); speak(pcm, 640); }
-        finish(CLIP);
+        finish(CLIP, mine);
       }
     }
   }
-  void finish(Doing d) { if (ch) { memset(pcm, 0, sizeof pcm); speak(pcm, 640); speak(pcm, 640); } close(); take(); if (want == d && !(d == LIVE && in.on)) want = NOTHING; give(); }
+  // a new clip may have been asked for while the last bit of the old one was still sounding: that request stays
+  void finish(Doing d, int mine) { if (ch) { memset(pcm, 0, sizeof pcm); speak(pcm, 640); speak(pcm, 640); } close(); take(); if (want == d && turn == mine && !(d == LIVE && in.on)) want = NOTHING; give(); }
 };
