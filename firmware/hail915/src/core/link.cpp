@@ -61,7 +61,7 @@ bool Link::mayStart(Speed sp, uint64_t slot, int phase) {
   if (now < waitUntil) return false;
   if (sp == FAST) return speedAt(slot) == FAST && phase >= 40 && phase <= 900;
   if (sp == LONG && !fast && now < answerUntil) return phase >= 120 && phase <= 600;
-  return plan(slot) == sp && phase >= startAt && phase <= (sp == LONG ? 600 : 750) && (!sharedOnly || slot % SHARED == 0);
+  return plan(slot) == sp && phase >= startAt && phase <= (sp == LONG ? 600 : 750) && (!sharedOnly || sp == LONG || slot % SHARED == 0);
 }
 void Link::listenNow() { tuned = net() / SLOT_MS; baseSlot = tuned; holdSince = 0; baseSp = speedAt(tuned); turn = tunedTurn = turnAt(net() % SLOT_MS); phy.listen(pieceChannel(tuned, 0, baseSp), baseSp); }
 
@@ -83,7 +83,8 @@ void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n) {
   baseSlot = slot; sending = true; sentAt = now; baseSp = sp; sendMs = airMs(n, sp); packets++; if (sp == LONG) expectUntil = now + sendMs + 30000; phy.send(pieceChannel(slot, 0, sp), sp, b, n);
 }
 void Link::sent(uint32_t ms) {
-  clock(ms); sending = calling = false; longUntil = baseSp == LONG && wantAnswer ? now + 2300 : 0; wantAnswer = false; waitUntil = now + (baseSp == FAST || baseSp == CLEAR ? 10 : 60 + phy.rnd() % 240);
+  clock(ms); sending = calling = false; longUntil = baseSp == LONG && wantAnswer ? now + 2300 : 0; if (wantAnswer && !lost() && now >= seekUntil && probeAt < now + 2300) probeAt = now + 2300; wantAnswer = false;      // no search call over the answer
+  waitUntil = now + (baseSp == FAST || baseSp == CLEAR ? 10 : 60 + phy.rnd() % 240);
   listenNow();
 }
 
