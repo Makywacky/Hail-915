@@ -59,11 +59,11 @@ void Phone::next() {
     start(F_WIFI); u8(wifi); u16(wifiPort); str(wifiKey); str(wifiName); str(wifiPass); u32(cardFree); end(); uint32_t s = sum(out, outN); if (s != wifiSum) { wifiSum = s; return; } outN = 0;
   }
   if (due(infoAt, 500)) {
-    infoAt = now | 1; start(F_INFO); u8(PHONE_VERSION); u32(me.number); str(me.name); u8(battery); u8(charging | me.fix.ok << 1 | radioOk << 2 | cardOk << 3 | me.visible << 4 | me.numberClash << 5 | me.relay << 6); u8(satellites); u32(me.fix.lat); u32(me.fix.lon); str(version); end();
+    infoAt = mark(now); start(F_INFO); u8(PHONE_VERSION); u32(me.number); str(me.name); u8(battery); u8(charging | me.fix.ok << 1 | radioOk << 2 | cardOk << 3 | me.visible << 4 | me.numberClash << 5 | me.relay << 6); u8(satellites); u32(me.fix.lat); u32(me.fix.lon); str(version); end();
     uint32_t s = sum(out, outN); if (s != infoSum) { infoSum = s; return; } outN = 0;
   }
   if (due(listAt, 1000)) {
-    listAt = now | 1; start(F_CONTACTS); u8(me.nContacts);
+    listAt = mark(now); start(F_CONTACTS); u8(me.nContacts);
     // ages are rounded, so that a quiet Hail does not keep sending the same list
     auto age = [&](uint32_t at) { uint32_t s = (now - at) / 1000; return s < 60 ? s / 10 * 10 : s < 3600 ? s / 60 * 60 : s / 600 * 600; };
     for (int i = 0; i < me.nContacts; i++) { const Contact& c = me.contacts[i]; u32(c.number); u8(c.state); u8(c.unread); u8((c.lastSeen() != 0) | c.live << 1 | c.sharing << 2 | c.asleep << 3 | c.calling << 4 | c.pos.ok << 5 | (c.hops > 3 ? 3 : c.hops) << 6); u32(c.lastSeen() ? age(c.lastSeen()) : 0); u8(-c.rssi > 255 ? 255 : c.rssi > 0 ? 0 : -c.rssi); u32(c.pos.lat); u32(c.pos.lon); u8(c.pos.kmh); u8(c.pos.battery); u32(c.pos.ok ? age(c.posAt) : 0); u32(c.sharing && c.shareUntil ? (c.shareUntil - now) / 60000 + 1 : 0); str(c.name); }

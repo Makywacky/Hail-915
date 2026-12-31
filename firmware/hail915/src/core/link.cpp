@@ -113,7 +113,7 @@ void Link::tick(uint32_t ms) {
   if (fixN && mayStart(fixSp, slot, phase)) { if (allowed(slot, fixN, fixSp)) { size_t n = fixN; fixN = 0; wantAnswer = fixAnswer; transmit(slot, fixSp, fix, n); return; } deferred++; waitUntil = now + 200; }
   if (repN && now >= heldRep) {
     if (repSp == FAST && !fast) repSp = FAR; if (repSp == LONG && fast) { repSp = FAR; repAgain = false; }      // there are no LONG seconds while voice is on: waiting for one would block everything else
-    if (mayStart(repSp, slot, phase)) { if (allowed(slot, repN, repSp)) { size_t n = repN; bool again = repAgain; repAgain = false; if (!again) repN = 0; transmit(slot, repSp, rep, n); if (again) { answerUntil = 0; heldRep = now + 1800; } return; } deferred++; waitUntil = now + (repSp == FAST ? 40 : 200); }
+    if (mayStart(repSp, slot, phase)) { if (allowed(slot, repN, repSp)) { size_t n = repN; bool again = repAgain; repAgain = false; if (!again) repN = 0; transmit(slot, repSp, rep, n); if (!repN && asideN) { memcpy(rep, aside, asideN); repN = asideN; repSp = asideSp; asideN = 0; } if (again) { answerUntil = 0; heldRep = now + 1800; } return; } deferred++; waitUntil = now + (repSp == FAST ? 40 : 200); }
   }
   if (copy && fast) { outN = 0; copy = 0; }                                 // voice started: no second copy
   if (outN && copy == 2) {                                                       // the second copy: at the first moment that everyone listens LONG again
@@ -297,5 +297,5 @@ size_t Link::receivedCall(uint32_t ms, uint8_t* p, size_t n) {
 }
 static constexpr int SLOW_CLOCK = 64;           // the clock that runs during sleep is off by up to 1.5%
 void Link::resume(uint32_t ms, int64_t net, uint32_t offMs) { clock(ms); offset = net - (int64_t)now; doubt = 200 + offMs / SLOW_CLOCK; listenNow(); }
-void Link::slept(uint32_t ms) { uint64_t from = now; clock(ms); doubt += 200 + (now - from) / SLOW_CLOCK; sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = fixN = hurtN = 0; copy = keptN = 0; heldRep = 0; doneUntil = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; silent = 0; seekUntil = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
+void Link::slept(uint32_t ms) { uint64_t from = now; clock(ms); doubt += 200 + (now - from) / SLOW_CLOCK; sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = asideN = fixN = hurtN = 0; copy = keptN = 0; heldRep = 0; doneUntil = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; silent = 0; seekUntil = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
 }  // namespace hop

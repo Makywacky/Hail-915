@@ -131,6 +131,7 @@ bool Node::voiceMode() { if (fastOn && past(t(), fastUntil)) fastOn = false; ret
 bool Node::sendClip(uint32_t n, const uint8_t* p, size_t len) {
   Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready || !len || len > (size_t)MAX_CLIP || clipState == CALLING || clipState == SENDING_FAST || clipState == SENDING_FAR) return false;
   if (p != clipOut) memcpy(clipOut, p, len); clipN = len; clipId = next(); int k = (len + CLIP_PART - 1) / CLIP_PART; left = k == 32 ? 0xFFFFFFFF : (1u << k) - 1; startRound(); rounds = callTries = 0; clipAt = t(); 
+  if (fastOn && (int32_t)(fastUntil - t()) < 5000) fastOn = false;
   if (noFastTo == n && !past(t(), noFastUntil)) clipState = SENDING_FAR; else clipState = voiceMode() && clipTo == n ? SENDING_FAST : CALLING;
   if (clipState == SENDING_FAST) fastUntil = t() + 45000;
   gotAny = false; clipTo = n; touch(false); return true;
@@ -157,7 +158,7 @@ size_t Node::clipPacket(uint8_t* o, uint32_t now) {
 // Clearly strong a moment ago: the quicker FAR mode, with every sixth try in LONG. Otherwise LONG.
 bool Node::near(const Contact* c) { return c && c->heard && t() - c->heardAt < 120000 && c->rssi > -112; }
 uint8_t Node::pick(const Contact* c, int tries) { if (near(c)) return tries % 6 == 5 ? M_LONG : M_FAR; return !tries && c && c->heard && t() - c->heardAt < 1800000 && c->rssi > -112 ? M_FAR : M_LONG; }      // close by half an hour ago: one quick try first
-void Node::met() { if (metAt && t() - metAt < 45000) return; metAt = t() | 1; if (visible) helloAt = t() + 500 + hal.rnd() % 2500;      // someone new to our rhythm: say hello, then friends know that we are awake and need no wake-up call first
+void Node::met() { if (metAt && t() - metAt < 45000) return; metAt = mark(t()); if (visible) helloAt = t() + 500 + hal.rnd() % 2500;      // someone new to our rhythm: say hello, then friends know that we are awake and need no wake-up call first
   for (Out& o : out) if (o.used && o.tries > 1 && &o - out != lastOut && (int32_t)(o.at - t()) > 4000) { o.at = t() + 3000 + hal.rnd() % 1500; o.called = false; if (o.tries > 6) o.tries = 6; } }
 void Node::beingRepaired() {
   if (clipState == SENDING_FAR && lastOut < 0) { uint32_t w = t() + 2500; if ((int32_t)(w - clipAt) > 0) clipAt = w; }      // a part of a voice message: the next one waits until it is whole
@@ -167,9 +168,10 @@ size_t Node::nextPacket(uint8_t* o) { wiring = nullptr; return wire(o, makePacke
 size_t Node::makeReply(uint8_t* o) {
   mode = M_FAR; if (!ready()) return 0;
   size_t n; if (enterFast == 2) { enterFast = 0; fastOn = true; fastUntil = t() + 45000; }   // our answer to a voice call has left, now we may switch
-  if (nAck) {
-    if (enterFast == 1 && nAck == 1) enterFast = 2;
-    Ack a = ack[0]; nAck--; memmove(ack, ack + 1, nAck * sizeof(Ack)); replySealed = a.sealed; replyDev = a.dev; replyTo = a.wTo; replyFrom = a.wFrom; mode = a.mode; sentPackets++;
+  bool fastFirst = fastOn && (gotFor || (tellTo && past(t(), tellAt)));       // these go in the fast seconds, a tick may have to wait for the shared one
+  if (nAck && !fastFirst) {
+    Ack a = ack[0]; if (enterFast == 1 && a.voice) enterFast = 2;
+    nAck--; memmove(ack, ack + 1, nAck * sizeof(Ack)); replySealed = a.sealed; replyDev = a.dev; replyTo = a.wTo; replyFrom = a.wFrom; mode = a.mode; sentPackets++;
     return a.via ? meshHead(o, ACK, 0, a.to, a.seq, a.via) : head(o, ACK, a.to, a.seq);
   }
   if (nBack && !fastOn) { Back b = back[0]; nBack--; memmove(back, back + 1, nBack * sizeof(Back)); mode = b.how; sentPackets++; passedOn++; n = rawMesh(o, b.sealed, ACK, b.hops, b.wTo, b.wFrom, b.dev, b.seq, b.next); return n; }
@@ -248,7 +250,8 @@ size_t Node::makePacket(uint8_t* o) {
       x.at = now + w + hal.rnd() % 4000; answer = true; if (x.used) { lastOut = &x - out; lastWait = x.at - now; } sentPackets++; return n;
     }
     // asleep, or silent for so long that they must be in standby by now: wake them first
-    if (c && (!x.called || (c->calling && c->calls % 2)) && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
+    bool quick = x.type == TEXT && !x.called && !x.tries && maybeUp(c) && now - c->heardAt > 170000 && !(c->quickAt && now - c->quickAt < 60000); if (quick) c->quickAt = mark(now);
+    if (c && !quick && (!x.called || (c->calling && c->calls % 2)) && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
       x.called = true; x.at = now + 9000; callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
       lastOut = &x - out; lastWait = 6500; mode = M_CALL; sentPackets++; return head(o, WAKE, x.to, next());
     }
@@ -261,6 +264,7 @@ size_t Node::makePacket(uint8_t* o) {
     if (c && c->calling && x.tries < 24) x.at = now + 6000 + hal.rnd() % 2000 + (mode == M_LONG ? 40 * (uint32_t)n : 0);   // keep calling for a few minutes
     // LONG texts go out twice, then there is time for the answer, then twice again: one round takes 12 s. After 12 rounds only now and then
     twice = x.type == TEXT && mode == M_LONG && n + SEAL <= (size_t)MAX_TWICE; if (twice && x.tries < 12) x.at = now + 5500 + 33 * (uint32_t)(n + SEAL) + hal.rnd() % 1500;   // counted from the start of the second copy
+    if (quick) { x.tries = 0; if (mode == M_FAR) x.at = now + 2600 + hal.rnd() % 600; }
     if (x.type == WHO) x.used = false;
     if (x.type == SLEEPING) { x.at = now + 1200; if (x.tries >= 2) x.used = false; }
     if ((x.type == REMOVE || x.type == STOP) && x.tries >= 6) x.used = false;
@@ -361,7 +365,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
     if (!inDone) { memcpy(clipIn + i * CLIP_PART, b + 4, m); inGot |= 1u << i; if (i == k - 1) inN = i * CLIP_PART + m; }
     bool all = inGot == (k == 32 ? 0xFFFFFFFF : (1u << k) - 1);
     if (all && !inDone) { inDone = true; if (fastOn) fastUntil = now + 20000; lastClip = id; char s[40]; snprintf(s, sizeof s, "%cVoice message, %d s", VOICE_MARK, (int)(inN * 8 / 1300)); addMessage(from, id, INCOMING, s); if (c->unread < 99) c->unread++; used(); hal.clip(from, clipIn, inN); touch(); }
-    if (all || b[2] & 0x80) { gotFor = from; gotId = id; gotMap = inGot; }
+    if (all || b[2] & 0x80) { gotFor = from; gotId = id; gotMap = inGot; hurry |= fastOn; }
     return;
   }
   if (ty == VOICE_GOT && l == 4) { if (from == talkTo) talkGot(b); return; }
@@ -384,9 +388,10 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   if ((ty == TEXT || ty == VOICE_ON) && (!c || c->state != FRIENDS)) return;   // strangers cannot write to you, and get no tick
   if (ty == REQUEST && !c && nContacts == MAX_CONTACTS) return;
   if ((ty == WAKE || ty == VOICE_ON) && sealed && c && !newer(ty == WAKE ? c->wakeCtr : c->callCtr, ctr)) return;
-  if (nAck < 8) ack[nAck++] = {from, viaNow, s, dev, how, sealed, g24(p + 6), g24(p + 3)};
+  if (nAck < 8) { int i = nAck++; if (ty == VOICE_ON) { memmove(ack + 1, ack, i * sizeof(Ack)); i = 0; }      // a voice call first: they start as soon as they have the answer
+    ack[i] = {from, viaNow, s, dev, how, sealed, g24(p + 6), g24(p + 3), ty == VOICE_ON}; } else if (ty == VOICE_ON) return;
   if (ty == WAKE) return;                     // the answer is all they need
-  if (ty == VOICE_ON && l) expectAt = now | 1;
+  if (ty == VOICE_ON && l) expectAt = mark(now);
   if (ty == VOICE_ON) { if (!fastOn) enterFast = 1; else fastUntil = now + 45000; return; }
   if (duplicate(from, sealed ? ctr : ctr | 0x80000000u)) return;             // the answer got lost: answer again, do nothing twice
   switch (ty) {
@@ -424,13 +429,14 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
 // flags: 1 clear, 2 the next burst is clear, 4 the end, 8 this packet repairs one lost other, 16.. which of the burst.
 // FAR frames are followed by one check for every two frames, so a damaged packet still gives what is good in it. The place of seq holds a part of the check value.
 bool Node::callFirst(const Contact* c, uint32_t now) {        // asleep, or silent for long: wake them
-  if (!c || (wakeAt_ && now - wakeAt_ < 25000) || !(c->asleep || (c->heard && now - c->heardAt > 170000))) return false; wakeAt_ = now | 1; Contact* k = find(c->number); callCh = k->wakeCh < WAKE_CHANNELS && k->calls % 3 == 0 ? k->wakeCh : homeChannel(k->real); k->calls++; k->calling = true; mode = M_CALL; return true;
+  if (!c || (!callTries && maybeUp(c)) || (wakeAt_ && now - wakeAt_ < 25000) || !(c->asleep || (c->heard && now - c->heardAt > 170000))) return false; wakeAt_ = mark(now); Contact* k = find(c->number); callCh = k->wakeCh < WAKE_CHANNELS && k->calls % 3 == 0 ? k->wakeCh : homeChannel(k->real); k->calls++; k->calling = true; mode = M_CALL; return true;
 }
 bool Node::talkStart(uint32_t n) {
   Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready || busyTalking() || talkFrom) return false; uint32_t now = t(); used();
   if (tellTo) { tellTo = 0; tellAgain = 0; hurry = true; }
   said.clear(); clipN = 0; pressed = true; saidEnd = false; keepable = true; liveFrames = 0; burstK = -1; talkTo = n; do talkSeq = full(next()); while (!(talkSeq & 255)); talkId = talkSeq; callTries = 0; talkAt = reportAt = now; talkEnd = NOT_YET; nextHow = 1; talkWait = 0; wakeAt_ = 0; clipState = NO_CLIP;
   if (wantFrom != n || now - wantAt > 120000) wantClear = false;
+  if (fastOn && (int32_t)(fastUntil - now) < 5000) fastOn = false;      // about to end, and theirs may have ended already: call them again
   talking = voiceMode() && (lastHearFrom == n || clipTo == n || lastTalkTo == n) ? LIVE : REACHING; if (talking == LIVE) fastUntil = now + 60000; lastTalkTo = n; touch(false); return true;
 }
 Quality Node::quality() { return talking == LIVE && wantClear && liveFrames >= 6 ? CLEARQ : FARQ; }    // the first half second is always FAR, that is how they listen
@@ -588,7 +594,7 @@ void Node::meshIn(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   if (from != by) { learn(from, by, hops); if (wFrom > NUMBER_MAX) if (Contact* c = find(from)) c->came = wFrom; }
   if (ty == ACK) {
     arrivedAt(to, from, s, dev, sealed); if (to != number && ((next != number && next != ANYONE) || !relay)) return;
-    if (to != number) { Seen* e = seenId(from, to, s, ACK, true); if (e->passedAt && now - e->passedAt < 8000) return; e->passedAt = now | 1; Back k = {to, from, 0, s, (uint8_t)(hops + 1), how, sealed, dev, wTo, wFrom}; sendBack(k); return; }
+    if (to != number) { Seen* e = seenId(from, to, s, ACK, true); if (e->passedAt && now - e->passedAt < 8000) return; e->passedAt = mark(now); Back k = {to, from, 0, s, (uint8_t)(hops + 1), how, sealed, dev, wTo, wFrom}; sendBack(k); return; }
   }
   bool forMe = to == number; if (ty == POSITION) for (int i = 0, k = listed(b, l); i < k; i++) forMe |= fromWire(g24(b + 2 + 3 * i)) == number;
   Seen* e = ty == ACK ? nullptr : seenId(from, to, s, ty, false); bool fresh = !e; if (ty != ACK && !e) e = seenId(from, to, s, ty, true);
@@ -617,7 +623,7 @@ void Node::meshIn(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   x->at = now + (mine ? 200 : (how == M_LONG ? 3000u : 700u) * (hal.rnd() % 3 + (known ? 0 : 1) + (rssi > -95 ? 1 : 0)) + hal.rnd() % 400);
 }
 size_t Node::passPacket(uint8_t* o, Pass& x, uint32_t now) {
-  if (Seen* e = seenId(x.from, x.to, x.seq, x.type, true)) { if (e->done) { x.used = false; return 0; } e->passedAt = now | 1; }
+  if (Seen* e = seenId(x.from, x.to, x.seq, x.type, true)) { if (e->done) { x.used = false; return 0; } e->passedAt = mark(now); }
   if (!x.called && x.tries && !x.others) silent(x.next);
   unanswered(x, x.before, x.from); bool known = false; if (!x.called) x.next = x.type == POSITION ? ANYONE : nextHop(x.to, x.before, x.from, x.tries, known);
   if (!x.called && mustCall(x.next)) { x.called = true; x.callAt = now; x.at = now + 9000; lastPass = &x - pass; lastWait = 6500; return callNear(o, x.next); }

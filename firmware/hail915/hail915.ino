@@ -203,7 +203,7 @@ void standby() {
 // Bytes between the app and the Hail, one piece at a time.
 void phoneLink(uint32_t now) {
   static bool was = false; static uint8_t b[512]; static int32_t code = -1; static uint32_t named = 0;
-  if (!bt.up) { static uint32_t tried = 0; if (partsOn && (!tried || now - tried > 3000)) { tried = now | 1; startBt(); } if (bt.up) tried = 0; named = node->number; return; }
+  if (!bt.up) { static uint32_t tried = 0; if (partsOn && (!tried || now - tried > 3000)) { tried = mark(now); startBt(); } if (bt.up) tried = 0; named = node->number; return; }
   if (named != node->number && !bt.connected) { bt.end(); startBt(); named = node->number; }                     // a new number: a new name on the air
   bt.tick(); bool is = bt.ready(); if (is != was) { was = is; if (is) phone->opened(); else phone->closed(); ui->phone = is; node->changed++; }
   if (code != bt.code) { code = bt.code; ui->code = code; node->changed++; if (code >= 0) { Serial.printf("Pairing code: %06ld\n", (long)code); wake(true); } }
@@ -236,7 +236,7 @@ void loop() {
   node->loop(); talk(now);
   static bool checked = false; if ((!checked && now > 10000) || Serial.available()) { checked = true; while (Serial.available()) Serial.read(); check(now); }
   static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); }
-  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); ui->charging = digitalRead(PIN_VBUS);
+  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = mark(now); ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); ui->charging = digitalRead(PIN_VBUS);
     static bool warned = false; if (ui->charging || ui->battery > 15) warned = false; else if (ui->battery <= 10 && !warned && awake && now > 15000) { warned = true; tellUser("Battery low, please charge"); } }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
@@ -262,5 +262,5 @@ void loop() {
 #endif
   if (bigScreen) { if (awake && ui->draw()) screen.show(pixels); return; }
   static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
-  if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = now | 1; smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk, ui->banner); oled.show(pixels); }
+  if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = mark(now); smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk, ui->banner); oled.show(pixels); }
 }
