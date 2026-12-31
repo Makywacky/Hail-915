@@ -261,15 +261,16 @@ size_t Node::makePacket(uint8_t* o) {
       x.at = now + w + hal.rnd() % 4000; answer = true; if (x.used) { lastOut = &x - out; lastWait = x.at - now; } sentPackets++; return n;
     }
     // asleep, or silent for so long that they must be in standby by now: wake them first
-    bool quick = x.type == TEXT && !x.called && !x.tries && maybeUp(c) && now - c->heardAt > 170000 && !(c->quickAt && now - c->quickAt < 60000); if (quick) c->quickAt = mark(now);
+    bool fresh = c && !c->heard && c->state == FRIENDS && wakeOf(c) < WAKE_CHANNELS;      // we were switched on a moment ago
+    bool quick = x.type == TEXT && !x.called && !x.tries && ((maybeUp(c) && now - c->heardAt > 170000) || fresh) && !(c->quickAt && now - c->quickAt < 60000); if (quick) c->quickAt = mark(now);
     bool missed = c && !x.called && c->heard && !c->asleep && x.type != SLEEPING && x.tries % 5 == 4 && x.tries < 10 && now - c->heardAt > 20000;      // they were here a moment ago: perhaps we missed their good night
-    if (c && !quick && (!x.called || (c->calling && c->calls % 2)) && (missed || c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
+    if (c && !quick && (!x.called || (c->calling && c->calls % 2)) && (missed || c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0) || (fresh && c->quickAt)))) {
       x.called = true; x.at = now + 9000; if (helloLast && now - helloLast < 15000 && helloAt - now > 12000) { helloAt = now + 12000; helloLast = 0; }      // the call goes first; our name did not get out yet, perhaps
-      callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; if (!missed) c->calling = true; touch(false);
+      callCh = wakeOf(c) < WAKE_CHANNELS && c->calls % 2 == 0 ? wakeOf(c) : homeChannel(c->real); c->calls++; if (!missed) c->calling = true; touch(false);
       lastOut = &x - out; lastWait = 6500; mode = M_CALL; sentPackets++; return head(o, WAKE, x.to, next());
     }
     x.called = false; wiring = &x; n = contents(o, head(o, x.type, x.to, x.seq), x); if (!n) { x.used = false; return 0; }
-    mode = x.type == TEXT || near(c) ? pick(c, x.tries) : x.type == REQUEST && c && !c->heard && x.tries < 4 ? (x.tries == 2 ? M_LONG : M_FAR) : x.tries & 1 ? M_LONG : M_FAR;      // someone new is mostly close by and awake
+    mode = quick && fresh ? M_FAR : x.type == TEXT || near(c) ? pick(c, x.tries) : x.type == REQUEST && c && !c->heard && x.tries < 4 ? (x.tries == 2 ? M_LONG : M_FAR) : x.tries & 1 ? M_LONG : M_FAR;      // someone new is mostly close by and awake
     x.tries++;
     // 2.4 s, 3 s, 4 s, 7 s ... then every 2 and later 10 minutes (texts and requests wait until the friend is back in range)
     uint32_t w = (x.tries < 8 ? 1800 + (300u << x.tries) : x.tries < 12 ? 120000 : 600000) + (mode == M_LONG ? 2500 + 40 * (uint32_t)n : 0); x.at = now + w + hal.rnd() % (w / 2);
@@ -451,7 +452,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
 // FAR frames are followed by one check for every two frames, so a damaged packet still gives what is good in it. The place of seq holds a part of the check value.
 bool Node::callFirst(const Contact* c, uint32_t now) {        // asleep, or silent for long: wake them
   if (!c || (!callTries && maybeUp(c)) || (wakeAt_ && now - wakeAt_ < 25000) || !(c->asleep || (c->heard && now - c->heardAt > (callTries == 3 ? 20000 : 170000)))) return false;      // three calls without an answer: perhaps we missed their good night
-  wakeAt_ = mark(now); if (c->asleep) rang = 0; Contact* k = find(c->number); callCh = k->wakeCh < WAKE_CHANNELS && k->calls % 3 == 0 ? k->wakeCh : homeChannel(k->real); k->calls++; k->calling = true; mode = M_CALL; return true;
+  wakeAt_ = mark(now); if (c->asleep) rang = 0; Contact* k = find(c->number); callCh = wakeOf(k) < WAKE_CHANNELS && k->calls % 3 == 0 ? wakeOf(k) : homeChannel(k->real); k->calls++; k->calling = true; mode = M_CALL; return true;
 }
 bool Node::talkStart(uint32_t n) {
   Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready || busyTalking() || talkFrom) return false; uint32_t now = t(); used();
@@ -658,10 +659,13 @@ size_t Node::passPacket(uint8_t* o, Pass& x, uint32_t now) {
 // Standby
 // A call after a burst on the spare channel hops over fixed channels. The agreed one is never among them, so one blocked channel cannot stop both ways in.
 // The same for a whole day, so that friends who missed our last times awake still know it. Another one the next day, in case this one is busy where we are.
-void Node::newWakeChannel() {
-  uint8_t h = homeChannel(number); bool bad; wakeDay = hal.radioTime() / 86400; uint32_t x = wakeDay ^ g24(tag) ^ (uint32_t)g24(tag + 3) << 8;
-  do { x = (x ^ x >> 15) * 0x2C1B3C6Du; x = (x ^ x >> 12) * 0x297A2D39u + 1; x ^= x >> 15; wakeCh = x % WAKE_CHANNELS; bad = wakeCh == h; for (int k = 0; k < 5; k++) bad |= wakeCh == (h + 25 + 7 * k) % WAKE_CHANNELS; } while (bad);
+int Node::wakeChannel(const uint8_t* tag, uint32_t real, uint32_t day) {
+  int h = homeChannel(real), ch; bool bad; uint32_t x = day ^ g24(tag) ^ (uint32_t)g24(tag + 3) << 8;
+  do { x = (x ^ x >> 15) * 0x2C1B3C6Du; x = (x ^ x >> 12) * 0x297A2D39u + 1; x ^= x >> 15; ch = x % WAKE_CHANNELS; bad = ch == h; for (int k = 0; k < 5; k++) bad |= ch == (h + 25 + 7 * k) % WAKE_CHANNELS; } while (bad); return ch;
 }
+void Node::newWakeChannel() { wakeDay = hal.radioTime() / 86400; wakeCh = wakeChannel(tag, number, wakeDay); }
+// Not heard since we were switched on: a friend's channel can be worked out from the key for their labels
+int Node::wakeOf(const Contact* c) { return c->wakeCh < WAKE_CHANNELS ? c->wakeCh : c->k.ready && c->k.tagged ? wakeChannel(c->k.tag, c->real, hal.radioTime() / 86400) : 255; }
 // ---------------------------------------------------------------- range test
 bool Node::trialStart(uint32_t n) { Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready) return false; trial = Trial(); nDots = 0; trial.who = n; trial.startAt = trial.at = t(); if (c->asleep || !c->heard || t() - c->heardAt > 170000) { queue(KEY, n); trial.at = t() + 12000; } used(); touch(false); return true; }      // asleep: wake them first
 void Node::trialStop() { trial.who = 0; trial.wait = false; touch(false); }

@@ -86,7 +86,11 @@ class Node {
   bool dropCall = false;                      // the friend we are about to wake has just been heard: no need to call
   int dozing(uint8_t* ch, int max) {       // where the friends who sleep now can be called, the ones heard last first. + 128: only silent, perhaps asleep
     const Contact* got[4]; int k = 0; if (max > 4) max = 4;
-    while (k < max) { const Contact* b = nullptr; for (int i = 0; i < nContacts; i++) { const Contact& c = contacts[i]; bool taken = false; for (int j = 0; j < k; j++) taken |= got[j] == &c; if (!taken && c.state == FRIENDS && c.heard && (c.asleep || t() - c.heardAt > 170000) && c.wakeCh < WAKE_CHANNELS && t() - c.heardAt < 3600000 && (!b || t() - c.heardAt < t() - b->heardAt)) b = &c; } if (!b) break; got[k] = b; ch[k++] = b->wakeCh | (b->asleep ? 0 : 128); }
+    while (k < max) {
+      const Contact* b = nullptr; uint32_t least = 3600000;
+      for (int i = 0; i < nContacts; i++) { const Contact& c = contacts[i]; uint32_t quiet = c.heard ? t() - c.heardAt : 3000000; bool taken = false; for (int j = 0; j < k; j++) taken |= got[j] == &c; if (!taken && c.state == FRIENDS && (c.asleep || quiet > 170000) && quiet < least && wakeOf(&c) < WAKE_CHANNELS) b = &c, least = quiet; }
+      if (!b) break; got[k] = b; ch[k++] = wakeOf(b) | (b->asleep ? 0 : 128);
+    }
     return k;
   }
   int homes(uint8_t* ch, int max) { int k = 0; for (int w = 1; w >= 0; w--) for (int i = 0; i < nContacts && k < max; i++) { bool waits = false; for (Out& o : out) waits |= o.used && o.to == contacts[i].number; if (contacts[i].state == FRIENDS && waits == w) ch[k++] = homeChannel(contacts[i].real); } return k; }      // the meeting channels of friends, first of those we have something for
@@ -104,7 +108,7 @@ class Node {
   // standby
   uint8_t wakeCh = 0; uint32_t wakeDay = 0;   // where we can be woken. Told in every packet, new every day
   static uint8_t homeChannel(uint32_t number) { return (number * 2654435761u >> 8) % WAKE_CHANNELS; }   // spare one, for friends who missed the last one
-  void newWakeChannel();
+  void newWakeChannel(); static int wakeChannel(const uint8_t* tag, uint32_t real, uint32_t day); int wakeOf(const Contact* c);
   void used() { usedAt = t(); saidNight = false; }
   uint32_t lastUse() const { return usedAt; }
   bool restful(uint32_t after);               // unused for this long, and nothing going on
