@@ -12,20 +12,24 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:12px;border:1px 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 nav{display:flex;gap:8px;margin:0 16px 8px}nav button{flex:1}nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 #row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}
-.unit{flex:0 0 100%;scroll-snap-align:center;padding:34px 16px 6px;display:grid;justify-items:center;gap:12px}
-.case{position:relative;background:linear-gradient(100deg,var(--edge),var(--case) 9% 91%,var(--edge));border-radius:22px;padding:14px 9px 16px;width:min(100%,326px);box-shadow:0 18px 30px -14px #0009}
+.unit{flex:0 0 100%;scroll-snap-align:center;padding:34px 0 6px;display:grid;justify-items:center;gap:12px}
+.case{position:relative;background:linear-gradient(100deg,var(--edge),var(--case) 9% 91%,var(--edge));border-radius:22px;padding:14px var(--pad,9px) 16px;box-shadow:0 18px 30px -14px #0009}
 .case::before{content:"";position:absolute;left:34px;top:-30px;width:11px;height:31px;border-radius:6px 6px 0 0;background:var(--case)}.case.tx::before{background:var(--hot)}
 .case::after{content:"";position:absolute;left:-4px;top:210px;width:4px;height:54px;border-radius:4px 0 0 4px;background:var(--edge)}
-canvas{display:block;transition:filter .12s;width:100%;border-radius:7px;background:#121514;touch-action:none;cursor:pointer}
-.case.off canvas{visibility:hidden}.case.off .dark{display:grid}.dark{display:none;position:absolute;inset:14px 9px 16px;border-radius:7px;background:#050706;color:#8b978f;place-items:center;text-align:center;font-size:14px;padding:24px}
-.sw{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100%,326px)}.sw .wide{grid-column:1/-1}.sw .talk{grid-column:1/-1;min-height:56px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.sw .talk.on{background:var(--hot);border-color:var(--hot);color:#fff}
+canvas{display:block;transition:filter .12s;width:var(--cw,308px);height:calc(var(--cw,308px)*1.5);border-radius:7px;background:#121514;touch-action:none;cursor:pointer}
+.case.off canvas{visibility:hidden}.case.off .dark{display:grid}.dark{display:none;position:absolute;inset:14px var(--pad,9px) 16px;border-radius:7px;background:#050706;color:#8b978f;place-items:center;text-align:center;font-size:14px;padding:24px}
+.sw{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100% - 32px,max(280px,var(--cw,308px) + 18px))}.sw .wide{grid-column:1/-1}.sw .talk{grid-column:1/-1;min-height:56px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.sw .talk.on{background:var(--hot);border-color:var(--hot);color:#fff}
 .set{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;border:0}.set legend{padding:0;color:var(--soft);margin-bottom:8px}button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
 #air{margin:10px 0 0;padding:0;list-style:none;font-size:14px}#air li{margin:0;padding:8px 0;border-top:1px solid var(--line)}#air code{display:block;font:12px/1.45 ui-monospace,monospace;color:var(--soft);overflow-wrap:anywhere}
 section{margin:26px 16px 0;max-width:62ch}.two{display:grid}h2{font-size:19px;margin:0 0 6px}ol{margin:0;padding-inline-start:22px}li{margin:4px 0}p{margin:10px 0 0;color:var(--soft)}#err{margin:0 16px;color:var(--hot)}
+dialog{border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:var(--bg);color:var(--ink);overflow:hidden}dialog[open]{display:flex;flex-direction:column}dialog>div:not(#card){padding:14px 16px;width:min(100%,62ch);align-self:center}dialog h2{margin:0 0 4px}dialog p{margin:0}
+#card{flex:0 1 auto;border:2px solid var(--hot);border-radius:12px;align-self:center;background:#8883;display:grid;place-items:center;text-align:center;color:var(--soft);font-size:14px;touch-action:none;min-height:90px}
+#fine{display:flex;gap:8px;align-items:center}#fine input{flex:1;height:44px;accent-color:var(--hot)}#fine button{width:52px;font-size:22px}.act{display:flex;gap:8px;margin-top:10px}.act button{flex:1}.act .go{background:var(--ink);color:var(--bg);font-weight:600}
 @media(min-width:1000px){.two{grid-template-columns:1fr 1fr}nav{display:none}.unit{flex:1}#row{scroll-snap-type:none}.case::after{top:200px}}
 </style></head><body><main>
 <h1>Hail 915: three units on 50 radio channels</h1>
 <nav aria-label="Messenger"></nav><div id="err" role="alert"></div><div id="row"></div>
+<section><fieldset class="set" id="size"><legend>Size of the screens</legend><button id="fit" aria-pressed="true">Easy to see</button><button id="real" aria-pressed="false">Real size</button><button id="again" hidden>Match again</button></fieldset><p id="sizesays"></p></section>
 <div class="two"><div>
 <section><h2>Try this</h2><ol>
 <li><b>Quick settings:</b> put your finger or mouse on the top edge of a screen and pull down. Alex and Sam have other themes and letters: pick your own under Settings, then Look.</li>
@@ -44,11 +48,13 @@ section{margin:26px 16px 0;max-width:62ch}.two{display:grid}h2{font-size:19px;ma
 </div><section><h2>What a stranger's radio picks up</h2><ul id="air"></ul></section></div>
 <section><p>This is the same program as on the ESP32, on a simulated radio with 50 channels. It takes as long as the simulation says it would in real life. None of it has run on real hardware yet. The map is Utrecht, a sample area, © OpenStreetMap contributors.</p></section>
 </main>
+<dialog id="match" aria-labelledby="mt"><div><h2 id="mt">Match a bank card</h2><p>Lay any bank card upright on the box. Move the slider until the box is just as wide as the card.</p></div><div id="card">as wide as the card</div>
+<div><div id="fine"><button id="less" aria-label="Narrower">−</button><input id="wide" type="range" min="0" max="1000" step="1" aria-label="Width of the box"><button id="more" aria-label="Wider">+</button></div><div class="act"><button id="nomatch">Cancel</button><button class="go" id="okmatch">It matches</button></div></div></dialog>
 <script>
 const WASM="@@WASM@@";
 const VOICE="@@VOICE@@";
 {const $=s=>document.querySelector(s),row=$('#row'),nav=$('nav'),names=['Max','Alex','Sam'],W=320,H=480,cv=[],cx=[],im=[],walk=[0,0,0],bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const maps={12:[2105,1350,3,3],13:[4211,2701,3,3],14:[8423,5403,4,4],15:[16847,10808,6,5]},ctx={},home=[[52.0907,5.1214],[52.0951,5.1105],[52.0842,5.1290]];let ex,cur=0;const lamp=[85,85,85];
+const maps={12:[2105,1350,3,3],13:[4211,2701,3,3],14:[8423,5403,4,4],15:[16847,10808,6,5]},ctx={},home=[[52.0907,5.1214],[52.0951,5.1105],[52.0842,5.1290]];let ex,cur=0;const lamp=[85,85,85],raw=[];
 // sound
 const voice=Float32Array.from(bytes(VOICE),v=>{v=~v&255;const t=(((v&15)<<3)+132<<(v>>4&7))-132;return(v&128?-t:t)/32768});
 let ac,buf,held=-1,spoken=0,mic=null,left=0,next=[0,0,0];
@@ -63,7 +69,7 @@ $('#mic').onclick=async e=>{const b=e.currentTarget,say=t=>$('#micsays').textCon
 // the three Hails
 names.forEach((n,i)=>{const b=document.createElement('button');b.id='go'+i;b.textContent=n;b.setAttribute('aria-pressed',i==0);b.onclick=()=>row.scrollTo({left:i*row.clientWidth});nav.append(b);
  const u=document.createElement('div');u.className='unit';u.innerHTML=`<div class="case"><canvas id="screen${i}" width="320" height="480" aria-label="${n}'s messenger screen" role="img"></canvas><div class="dark">Standby. It listens three times a second for a call from a friend. Press Power to wake it.</div></div><div class="sw"><button class="talk" id="talk${i}">Hold to talk</button><button id="power${i}">Power</button><button id="walk${i}" aria-pressed="false">Walk: off</button><button class="wide" id="renew${i}">Set up as new</button></div>`;row.append(u);
- const c=cv[i]=u.querySelector('canvas');cx[i]=c.getContext('2d');im[i]=cx[i].createImageData(W,H);
+ const c=cv[i]=u.querySelector('canvas');cx[i]=c.getContext('2d');im[i]=cx[i].createImageData(W,H);{const q=raw[i]=document.createElement('canvas');q.width=W;q.height=H;q.x=q.getContext('2d')}
  const at=e=>{const r=c.getBoundingClientRect(),q=(v,m)=>Math.max(0,Math.min(m-1,Math.round(v)));return[q((e.clientX-r.left)*W/r.width,W),q((e.clientY-r.top)*H/r.height,H)]};let d=0;
  c.onpointerdown=e=>{if(!ex)return;wake();d=1;c.setPointerCapture(e.pointerId);ex.touch(i,0,...at(e))};c.onpointermove=e=>{if(d)ex.touch(i,1,...at(e))};c.onpointerup=c.onpointercancel=e=>{if(d){d=0;ex.touch(i,2,...at(e))}};
  const t=u.querySelector('.talk'),on=()=>{if(!ex||held>=0)return;wake();held=i;spoken=left=0;t.classList.add('on');ex.talk(i,1)},off=()=>{if(held!=i)return;held=-1;t.classList.remove('on');ex.talk(i,0)};
@@ -74,6 +80,22 @@ names.forEach((n,i)=>{const b=document.createElement('button');b.id='go'+i;b.tex
 row.onscroll=()=>{const k=Math.round(row.scrollLeft/row.clientWidth);if(k!=cur){cur=k;nav.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i==k))}};
 [[0,1],[0,2],[1,2]].forEach(([a,b])=>{const q=document.createElement('button');let on=1;q.id=`link${a}${b}`;q.textContent=`${names[a]} and ${names[b]}`;q.setAttribute('aria-pressed',true);q.onclick=()=>{on^=1;ex?.hears(a,b,on);q.setAttribute('aria-pressed',!!on)};$('#links').append(q)});
 [[0,'Off'],[5,'5 of 50 channels'],[15,'15 of 50']].forEach(([k,t])=>{const q=document.createElement('button');q.id='jam'+k;q.textContent=t;q.setAttribute('aria-pressed',!k);q.onclick=()=>{ex?.jam(k);$('#jam').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b==q))};$('#jam').append(q)});
+// How large the screens are. A browser does not tell how many of its dots make a millimetre, so a bank card (54 mm wide) tells it once. It stays on this device.
+const CARD=53.98,WIDE=55.68,keep={get(k){try{return localStorage.getItem(k)}catch(e){}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};      // WIDE: the picture on the real 4 inch screen, in mm
+let real=keep.get('hail-real')=='1',dots=+keep.get('hail-dots')||0;const dpr=()=>window.devicePixelRatio||1;       // dots of the display in 1 mm: stays right when the page is zoomed
+function show(i){const c=cv[i],x=cx[i];x.imageSmoothingEnabled=false;x.drawImage(raw[i],0,0,c.width,c.height)}
+function layout(){const room=document.documentElement.clientWidth/(matchMedia('(min-width:1000px)').matches?3:1),r=dpr();let w,note='The real picture is 55.7 mm wide and 83.5 mm high.';
+ if(real&&dots){w=WIDE*dots/r;if(w>room){w=room;note='This display is narrower than the real screen, so it is a little smaller here.'}else note='This is as large as on the real Hail.'}
+ else{const most=Math.min(room-26,370),k=Math.floor(most*r/W);w=k*W/r;if(!k||w<290)w=Math.min(most,308)}
+ const pad=Math.max(0,Math.min(9,(room-w)/2)),k=Math.max(1,Math.min(5,Math.ceil(w*r/W-.02)));row.style.setProperty('--cw',w+'px');row.style.setProperty('--pad',pad+'px');
+ cv.forEach((c,i)=>{if(c.width!=W*k){c.width=W*k;c.height=H*k}show(i)});       // every dot of the Hail becomes whole dots first, so that the edges stay sharp
+ const on=real&&!!dots;$('#fit').setAttribute('aria-pressed',!on);$('#real').setAttribute('aria-pressed',on);$('#again').hidden=!dots;$('#sizesays').textContent=note}
+{const box=$('#match'),bar=$('#wide');let lo,hi,mm;const draw=()=>{mm=lo+(hi-lo)*bar.value/1000;$('#card').style.width=CARD*mm+'px';$('#card').style.height=Math.min(85.6*mm,innerHeight*.46)+'px'};
+ const ask=()=>{const touch=matchMedia('(pointer:coarse)').matches;lo=2.4;hi=Math.min(12,document.documentElement.clientWidth/CARD);const start=dots?dots/dpr():touch?6.2:3.8;bar.value=Math.round((Math.min(start,hi)-lo)/(hi-lo)*1000);draw();box.showModal()};
+ bar.oninput=draw;$('#less').onclick=()=>{bar.value=+bar.value-2;draw()};$('#more').onclick=()=>{bar.value=+bar.value+2;draw()};$('#nomatch').onclick=()=>box.close();
+ $('#okmatch').onclick=()=>{dots=mm*dpr();real=true;keep.set('hail-dots',dots);keep.set('hail-real',1);box.close();layout();row.scrollIntoView({block:'start'})};
+ $('#real').onclick=()=>{if(!dots)return ask();real=true;keep.set('hail-real',1);layout()};$('#again').onclick=ask;$('#fit').onclick=()=>{real=false;keep.set('hail-real',0);layout()}}
+addEventListener('resize',layout);layout();
 // what goes over the air
 const kinds=['Speech','Hello','Who is near?','Friend request','Friend request accepted','Goodbye','Text','Tick','Position','Position ended','Call','Voice message, a piece','What was received','Wake-up call','Good night','Passed on'],esc=s=>s.replace(/[&<]/g,c=>c=='&'?'&amp;':'&lt;');let seen=0;const list=[];
 function air(){const p=ex.packet(),v=new DataView(ex.memory.buffer,p,16),nr=v.getUint32(0,true);if(nr==seen)return;seen=nr;const n=v.getInt32(12,true),b=new Uint8Array(ex.memory.buffer,p+16,n);if(n<20)return;
@@ -88,7 +110,7 @@ function frame(t){let dt=Math.min(250,t-last);last=t;rest+=dt;dt=rest-rest%5;res
  for(let i=0;i<3;i++){if(walk[i]){ang[i]+=dt/60000*2*Math.PI/1.6;ex.place(i,home[i][0]+.0042*Math.sin(ang[i]),home[i][1]+.007*(Math.cos(ang[i])-1))}
   const s=ex.state(i),k=cv[i].parentNode.classList;k.toggle('tx',!!(s&1));k.toggle('off',!!(s&2));const p=$('#power'+i),q=s&2?'Wake up':s&4?'Going to sleep':'Power';if(p.textContent!=q)p.textContent=q;
   {const l=ex.light(i);if(l!=lamp[i]){lamp[i]=l;cv[i].style.filter=`brightness(${.3+.7*l/85})`}}
-  if(!(s&2)&&ex.draw(i)){const s=new Uint16Array(ex.memory.buffer,ex.pixels(i),W*H),d=im[i].data;for(let k=0,j=0;k<s.length;k++,j+=4){const c=s[k];d[j]=(c>>11)*255/31;d[j+1]=(c>>5&63)*255/63;d[j+2]=(c&31)*255/31;d[j+3]=255}cx[i].putImageData(im[i],0,0)}}
+  if(!(s&2)&&ex.draw(i)){const s=new Uint16Array(ex.memory.buffer,ex.pixels(i),W*H),d=im[i].data;for(let k=0,j=0;k<s.length;k++,j+=4){const c=s[k];d[j]=(c>>11)*255/31;d[j+1]=(c>>5&63)*255/63;d[j+2]=(c&31)*255/31;d[j+3]=255}raw[i].x.putImageData(im[i],0,0);show(i)}}
  requestAnimationFrame(frame)}
 (async()=>{try{await Promise.all(Object.keys(maps).map(load));const mod=await WebAssembly.compile(bytes(WASM)),imp={env:{tile}};for(const q of WebAssembly.Module.imports(mod))if(q.module!='env')(imp[q.module]??={})[q.name]=()=>0;
  ex=(await WebAssembly.instantiate(mod,imp)).exports;ex._initialize?.();buf=ex.room(8192);ex.start(crypto.getRandomValues(new Uint32Array(1))[0],Date.now()/1000|0);last=performance.now();requestAnimationFrame(frame)}catch(e){$('#err').textContent='The demo could not start here: '+e.message}})()}
