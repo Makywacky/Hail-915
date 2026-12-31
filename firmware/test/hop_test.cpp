@@ -20,6 +20,7 @@ struct Unit : Hal, hop::Phy {
   // talking: a frame carries the moment it was spoken, so the listener's side can tell how late and how complete it is
   Incoming in; bool speaking = false; double spoke = 0, spokeFrom = 0; int heard[2] = {0}, holes = 0; std::vector<double> late; double firstAt = 0, playFree = 0; int wrongData = 0, sounds = 0;
   void hear(uint32_t) override { in.start(); sounds++; playFree = 0; } void hearEnd() override { in.ended = true; } void sound(Quality q, uint16_t at, const uint8_t* d) override { in.add(local(), q, at, d); }
+  void save(const void* p, size_t k) override { disk.assign((const uint8_t*)p, (const uint8_t*)p + k); } size_t load(void* p, size_t max) override { if (disk.size() > max) return 0; if (disk.size()) memcpy(p, disk.data(), disk.size()); return disk.size(); }
   virtual void audio(); virtual ~Unit() {}
   void clip(uint32_t, const uint8_t* p, size_t k) override { clips.emplace_back(p, p + k); }
   void listen(int c, Speed s) override { rx = nullptr; ch = c; sp = s; } void send(int c, Speed s, const uint8_t* p, size_t n) override; int hearing() override; void burst(int c) override; void endBurst() override;

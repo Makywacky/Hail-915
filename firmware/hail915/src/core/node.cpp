@@ -42,7 +42,7 @@ void Node::begin(uint16_t dev) {
   bool had = seqLimit; seq = had ? seqLimit : 1 + hal.rnd() % 60000; seqLimit = seq + 4096; if (had) store();      // a restart never uses a packet number again
   // anything that had not arrived before the restart goes out again
   for (int i = 0; i < nContacts; i++) if (contacts[i].state == ASKED) queue(REQUEST, contacts[i].number); else if (contacts[i].state == FRIENDS && !contacts[i].k.ready) queue(ACCEPT, contacts[i].number); else if (contacts[i].state == FRIENDS && !(contacts[i].k.knowsMe && contacts[i].k.tagged)) queue(KEY, contacts[i].number);
-  for (int i = 0; i < nMessages; i++) if (messages[i].state == WAITING) { messages[i].seq = next(); queue(TEXT, messages[i].number, messages[i].seq); }
+  for (int i = 0; i < nMessages; i++) if (messages[i].state == WAITING) queue(TEXT, messages[i].number, messages[i].seq);      // under its old number: if it did arrive and only the tick got lost, they recognise it
 }
 void Node::setName(const char* s) { if (strncmp(name, s, NAME_LEN)) for (int i = 0; i < nContacts; i++) if (contacts[i].k.ready && contacts[i].state == FRIENDS) queue(KEY, contacts[i].number); copy(name, s, NAME_LEN); helloAt = t() + 300; touch(); }
 void Node::newNumber() { do number = 1000000 + hal.rnd() % (NUMBER_MAX - 1000000 + 1); while (find(number)); random(tag, 16); mine.ok = false; numberClash = picked = false; askLeft = 0; helloAt = t() + 500; touch(); }
@@ -79,7 +79,7 @@ void Node::addMessage(uint32_t n, uint16_t s, Sent st, const char* txt) {
     if (messages[k].state == WAITING) for (Out& o : out) if (o.used && o.type == TEXT && o.seq == messages[k].seq) o.used = false;
     memmove(&messages[k], &messages[k + 1], (nMessages - k - 1) * sizeof(Message)); nMessages--;
   }
-  Message& m = messages[nMessages++]; m.number = n; m.seq = s; m.state = st; m.epoch = hal.epoch(); copy(m.text, txt, TEXT_LEN); touch();
+  Message& m = messages[nMessages++]; m.number = n; m.seq = s; m.state = st; m.epoch = hal.epoch(); copy(m.text, txt, TEXT_LEN); touch(); if (st == INCOMING) dirtyAt = hal.ms() - 1501;      // saved before the tick has left, so a power cut cannot lose a text that the sender believes is here
 }
 bool Node::sendText(uint32_t n, const char* s) {
   Contact* c = find(n); if (!c || c->state != FRIENDS || !*s) return false;
