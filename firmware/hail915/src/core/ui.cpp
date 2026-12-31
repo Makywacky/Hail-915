@@ -663,8 +663,8 @@ void Ui::renderPage() {
   }
   if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == QUICKP) scrollMax = 0;
   switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; case SUNP: sunPage(); break; case TRIALP: trialPage(); break; case PINP: pinPage(); break; }
+  if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; pressed = keep; if (keep >= 0) hits[keep] = kept; return renderPage(); }      // the page has become shorter: once more, from the right place
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); mid(4, 0, W - 8, TOP - 4, banner, B16, bannerKind == 2 ? INK : bannerKind == 1 ? BG : ONHOT); }
   { uint32_t key = (uint32_t)page << 24 ^ who * 40503u ^ (uint32_t)scrollMax << 3 ^ areaB ^ tipN << 20; roll.fresh = page != rollPage; roll.a = TOP; roll.b = areaB; roll.by = areaB && key == rollKey ? scroll - rollAt : 0; rollKey = key; rollPage = page; rollAt = scroll; }
-  if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
   if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { pressed = i; break; } }
 }
