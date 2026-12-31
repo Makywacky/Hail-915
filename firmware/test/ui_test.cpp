@@ -25,7 +25,8 @@ int main() {
   puts("gloves"); had = a.n.nMessages; a.u.touch(0, 16, 325); a.u.draw(); a.u.touch(1, 23, 333); a.u.draw(); a.u.touch(2, 23, 333); a.u.draw(); key(280, 455); check(a.n.nMessages == had + 1 && !strcmp(a.n.messages[had].text, "Q"), "a press that slips a little still counts");
   key(28, 25); tap(a, 200, 440); int z = a.u.zoom(); tap(a, 284, 212); check(a.u.zoom() == z + 1, "plus on the map"); tap(a, 284, 270); check(a.u.zoom() == z, "minus on the map"); tap(a, 243, 212); check(a.u.zoom() == z + 1, "just beside plus works too");
   puts("ready-made texts"); tap(a, 40, 440); tap(a, 100, 85); had = a.n.nMessages; tap(a, 270, 272); check(a.n.nMessages == had, "Quick opens the list and sends nothing yet"); tap(a, 160, 145); check(a.n.nMessages == had + 1 && !strcmp(a.n.messages[had].text, "On my way") && a.n.messages[had].number == b.n.number, "one press sends one");
-  tap(a, 270, 272); tap(a, 28, 25); check(a.n.nMessages == had + 1, "going back sends nothing"); key(16, 325); tap(a, 270, 272); tap(a, 160, 145); check(a.n.nMessages == had + 1, "not in the way while you type"); key(297, 412); key(28, 25);
+  tap(a, 270, 272); tap(a, 28, 25); check(a.n.nMessages == had + 1, "going back sends nothing"); key(16, 325); tap(a, 270, 272); tap(a, 160, 145); check(a.n.nMessages == had + 1, "not in the way while you type"); key(297, 412);
+  tap(a, 270, 272); tap(a, 160, 440); go(a, b, 100); check(!strcmp(a.n.messages[a.n.nMessages - 1].text, "I need help") && a.n.contacts[0].sharing, "asking for help also shares where you are"); a.n.stopSharing(b.n.number); key(28, 25);
   puts("settings survive a restart"); a.n.setVisible(false); go(a, b, 100); a.n.flush(); static Dev c; c.h.disk = a.h.disk; c.n.begin(1); check(!c.n.visible, "\"Show me nearby\" off stays off"); check(c.n.nMessages == a.n.nMessages, "and saved at once, without waiting");
   printf(fails ? "%d FAILED\n" : "all passed\n", fails); return fails;
 }

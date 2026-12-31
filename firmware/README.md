@@ -14,7 +14,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - **Left or right hand:** Settings (on the Me page) swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
 
 - **A text while the screen is off** buzzes and lights the screen for 20 s. It stays unread until you touch the Hail or press Power.
-- **Quick texts:** next to the message field, nine ready-made texts with big buttons, for gloves. One press sends it. The list is `QUICKS` in `ui.cpp`.
+- **Quick texts:** next to the message field, nine ready-made texts with big buttons, for gloves. One press sends it. "I need help" also shares your location with that friend for an hour. The list is `QUICKS` in `ui.cpp`.
 - **Battery:** 0% is 3.45 V, where the board (v15 and newer) cuts the power by itself.
 
 ## Put it on an ESP32-S3
