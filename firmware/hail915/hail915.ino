@@ -12,6 +12,7 @@
 #include "src/core/ui.h"
 #include "src/core/phone.h"
 #include "src/core/small.h"
+#include "src/core/squeeze.h"
 #include "src/board/bt.h"
 #include "src/board/oled.h"
 #include "src/board/sound.h"
@@ -175,6 +176,7 @@ void setup() {
 #endif
   pinMode(PIN_POWER, INPUT_PULLUP); pinMode(PIN_TALK, INPUT_PULLUP); pinMode(PIN_VBUS, INPUT); pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   if (!(pixels = (uint16_t*)ps_malloc(W * H * 2))) { while (true) { Serial.println("No PSRAM: choose PSRAM: OPI PSRAM in the Tools menu (N16R8 module)."); delay(2000); } }
+  xTaskCreatePinnedToCore([](void*) { uint32_t t = millis(); squeeze::learn(); Serial.printf("Learned to compress texts in %lu ms\n", (unsigned long)(millis() - t)); vTaskDelete(nullptr); }, "learn", 8192, nullptr, 1, nullptr, 0);
   sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat");
   if (!(bigScreen = screenThere())) oled.begin();
 #if BOARD >= 18

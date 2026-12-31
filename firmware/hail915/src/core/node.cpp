@@ -1,3 +1,4 @@
+#include "squeeze.h"
 #include "node.h"
 #include "secret.h"
 #include <math.h>
@@ -210,7 +211,7 @@ size_t Node::contents(uint8_t* o, size_t n, Out& x) {       // 0: no longer need
   if (x.type == KEY) { if (!c) return 0; o[n] = !c->k.tagged; memcpy(o + n + 1, tag, 16); memcpy(o + n + 17, name, l); n += 17 + l; }       // what our labels are made of, and our name
   if (x.type == TEXT) {
     Message* m = nullptr; for (int i = 0; i < nMessages; i++) if (messages[i].number == x.to && messages[i].seq == x.seq && messages[i].state == WAITING) m = &messages[i];
-    if (!m) return 0; l = strlen(m->text); memcpy(o + n, m->text, l); n += l;
+    if (!m) return 0; l = strlen(m->text); if (size_t k = squeeze::pack(m->text, o + n, TEXT_LEN)) return n + k; memcpy(o + n, m->text, l); n += l;
   }
   return n;
 }
@@ -331,7 +332,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   else if (!sealed && real && ty == HELLO && l >= 3) { uint32_t w = fromWire(g24(b)); if (w <= NUMBER_MAX) from = w; else if (Contact* c = find(from)) if (c->k.tagged) from = w; }       // the label tells more than the number
   if (ty == REMOVE && !sealed) if (Keys* k = keysOf(from)) if (k->ready) return;
   if (!viaNow) { if (ty == HELLO && l < 3) return; if (ty == HELLO) { uint32_t w = fromWire(g24(b)); heardFrom(w, rssi, p[13], false, w > NUMBER_MAX && !findReal(real) ? real : 0); } else heardFrom(from, rssi, p[13], ty == SLEEPING); }
-  char txt[TEXT_LEN + 1]; size_t skip = ty == HELLO ? 3 : ty == REQUEST ? 16 : ty == ACCEPT ? (l && b[0] ? 49 + TAG : 33) : ty == KEY ? 17 : 0; if (l < skip) return; size_t tl = l - skip > (size_t)TEXT_LEN ? (size_t)TEXT_LEN : l - skip; memcpy(txt, b + skip, tl); txt[tl] = 0; for (size_t i = 0; i < tl; i++) if ((uint8_t)txt[i] < 32) txt[i] = ' ';
+  char txt[TEXT_LEN + 1]; size_t skip = ty == HELLO ? 3 : ty == REQUEST ? 16 : ty == ACCEPT ? (l && b[0] ? 49 + TAG : 33) : ty == KEY ? 17 : 0; if (l < skip) return; size_t tl = l - skip > (size_t)TEXT_LEN ? (size_t)TEXT_LEN : l - skip; memcpy(txt, b + skip, tl); txt[tl] = 0; if (ty == TEXT && squeeze::Model::packed(b, tl)) tl = squeeze::unpack(b, tl, txt, TEXT_LEN); for (size_t i = 0; i < tl; i++) if ((uint8_t)txt[i] < 32) txt[i] = ' ';
   Contact* c = find(from);
   if (c && viaNow) {                          // it came through others: they are there, but not in our own reach
     if (!c->lastSeen() || now - c->lastSeen() > 120000) for (Out& o : out) if (o.used && o.to == from && o.tries > 1) { o.at = now + 300 + hal.rnd() % 2000; o.tries = 0; o.called = false; }

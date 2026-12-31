@@ -183,6 +183,16 @@ Long only fits the 0.4 s limit because the warm-up is as short as the chip allow
 
 **Texts go out twice.** In long mode the second copy follows the first directly, on other channels, without waiting for an answer. The second one is not a repeat: it holds repair data calculated from the text (Reed-Solomon, `core/parity.h`). Either one alone gives the text, and so do two damaged ones together, as long as the good stretches of both add up to the length of the text. Later rounds send new repair data, so every packet that comes in adds something. The checksum decides whether the result is right. If no answer comes, two more copies follow, so one round takes 12 s. The answer goes out twice too. Texts over about 130 letters send one part each round, because two would need too many channels within the 0.4 s limit.
 
+**Texts are compressed** before they are encrypted (`core/squeeze.h`). Every Hail learns at its start from the same built-in list of words and sentences which letter is likely to come next, so an ordinary text takes about a third to a half of its letters: "Is the coffee ready?" goes out as 7 bytes instead of 20. A text that does not get shorter goes out as it is. Simulated texts of about 45 letters between friends whom only long mode reaches:
+
+| | v17, half there within | v18, half there within | v17, 9 of 10 | v18, 9 of 10 |
+| --- | --- | --- | --- | --- |
+| 10% of the pieces lost | 12 s | 6 s | 41 s | 22 s |
+| 20% lost | 37 s | 19 s | 107 s | 61 s |
+| 20% of the blocks damaged | 19 s | 7 s | 40 s | 28 s |
+
+The word list and the sentences are part of the format: after a change all Hails need the new version. The length of a packet now also depends on how ordinary the words are, and somebody listening can see that length.
+
 **Repairs.** In far mode (nearby friends, and parts of voice messages) and for texts sent once, the receiver of a damaged packet sends back one fingerprint per chunk and gets only the wrong chunks again.
 
 Simulated 45-letter texts in long mode, average time until the tick. v5 is the average of four runs of 80 texts:
@@ -246,6 +256,7 @@ Compass, a PIN. Talking from the phone app, and to more than one friend at once.
     g++ -std=c++17 test/maps_test.cpp -o maps && ./maps
     g++ -std=c++17 test/parity_test.cpp -o y && ./y
     g++ -std=c++17 test/ease_test.cpp -o e && ./e
+    g++ -std=c++17 -O2 test/squeeze_test.cpp -o q && ./q
     g++ -std=c++17 test/sun_test.cpp -o n && python3 test/sun_test.py | ./n
     g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o m && ./m
 

@@ -1,3 +1,4 @@
+// Do not change the list: how texts are compressed depends on it, see squeeze.h.
 // The three words over the keyboard: what is being typed gets finished or, with a gloved finger beside the right key, put right.
 // Words this Hail has sent before come first. After them this list, the most likely ones in front. Nothing is ever changed without a press.
 #pragma once
