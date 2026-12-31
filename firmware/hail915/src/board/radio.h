@@ -4,6 +4,9 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <driver/gpio.h>
+#include <esp_intr_alloc.h>
+#include <hal/gpio_ll.h>
+#include <soc/interrupts.h>
 #include <esp_sleep.h>
 #include "pins.h"
 #include "../core/link.h"
@@ -19,7 +22,7 @@ struct Radio : hop::Phy {
   volatile bool weak = false;                            // battery below 3.6 V: the module needs the booster for listening too
   volatile int chipDbm = 2;                              // SX1276 drive, 2 to 17. The module's amplifier adds to it. From the settings
   struct Packet { uint8_t n, mode; int16_t rssi; uint8_t d[255]; };
-  SPIClass spi{HSPI}; bool ok = false; hop::Link link{*this}; SemaphoreHandle_t lock = nullptr; QueueHandle_t inbox = nullptr; TaskHandle_t task = nullptr; volatile bool stop = false; bool tx = false;
+  SPIClass spi{HSPI}; bool ok = false; hop::Link link{*this}; SemaphoreHandle_t lock = nullptr; QueueHandle_t inbox = nullptr; TaskHandle_t task = nullptr; volatile bool stop = false; bool tx = false; intr_handle_t alarm = nullptr;
   uint32_t rnd() override { return esp_random(); }
   // How loud it is on every channel while nobody sends, in dBm for 250 kHz. busy: the screen is being sent its picture, to see on the bench whether that disturbs the radio
   int8_t noise[hop::CHANNELS] = {0}; uint32_t noiseAt = 0; volatile bool busy = false; long loud[2] = {0}, looks[2] = {0};
@@ -65,7 +68,10 @@ struct Radio : hop::Phy {
     speed(s, true); tune(ch); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, n); for (size_t i = 0; i < n; i++) wr(0x00, p[i]); wr(0x40, 0x50); tx = true; mode(3);   // DIO0 packet out, DIO1 change channel
   }
   int hearing() override { if (rd(0x12) & 0x10) return 2; return rd(0x18) & 0x03 ? 1 : 0; }
-  static void IRAM_ATTR isr(void* me) { BaseType_t w = pdFALSE; vTaskNotifyGiveFromISR(((Radio*)me)->task, &w); if (w) portYIELD_FROM_ISR(); }
+  // attachInterrupt() sets up its interrupt in a system task with a very small stack. When another interrupt comes in at that moment the stack overflows, and
+  // the chip restarts. It happened in about one of 80 starts on an emulated chip. So the interrupt of the two radio lines is set up here instead.
+  void lines(bool on) { for (int p : {PIN_LORA_DIO0, PIN_LORA_DIO1}) { gpio_intr_disable((gpio_num_t)p); if (on) { gpio_set_intr_type((gpio_num_t)p, GPIO_INTR_POSEDGE); gpio_ll_clear_intr_status_high(&GPIO, 1u << (p - 32)); gpio_intr_enable((gpio_num_t)p); } } }
+  static void isr(void* me) { uint32_t s; gpio_ll_get_intr_status_high(&GPIO, xPortGetCoreID(), &s); gpio_ll_clear_intr_status_high(&GPIO, s); BaseType_t w = pdFALSE; vTaskNotifyGiveFromISR(((Radio*)me)->task, &w); if (w) portYIELD_FROM_ISR(); }
   static void run(void* me) { ((Radio*)me)->work(); }
   void work() {
     static Packet in; xSemaphoreTake(lock, portMAX_DELAY); link.begin(millis()); xSemaphoreGive(lock);
@@ -95,7 +101,8 @@ struct Radio : hop::Phy {
     wr(0x01, 0x00); delay(5); wr(0x01, 0x80); delay(5);  // LoRa can only be chosen while asleep
     calibrate(); speed(hop::FAR);
     lock = xSemaphoreCreateMutex(); inbox = xQueueCreate(6, sizeof(Packet)); if (!lock || !inbox || xTaskCreatePinnedToCore(run, "radio", 6144, this, 20, &task, 0) != pdPASS) return ok = false;
-    attachInterruptArg(PIN_LORA_DIO0, isr, this, RISING); attachInterruptArg(PIN_LORA_DIO1, isr, this, RISING); return ok = true;
+    if (!alarm && esp_intr_alloc(ETS_GPIO_INTR_SOURCE, 0, isr, this, &alarm) != ESP_OK) Serial.println("Radio interrupt failed");      // then the task looks by itself every 2 ms
+    lines(true); return ok = true;
   }
   // Standby. The ESP32 and the radio both sleep. Every 0.3 s the radio listens for two chirps (66 ms) on the agreed channel, every third time
   // also on the spare one. The ESP32 sleeps through that too, and the radio's DIO0 line wakes it. After a hit it listens for the call.
@@ -130,7 +137,7 @@ struct Radio : hop::Phy {
   }
   // wanted(packet, length) decides whether a call is for us. in then holds the call, already without its time stamp.
   template <class F> Woken standby(uint8_t agreed, uint8_t spare, uint32_t maxMs, Packet& in, F wanted) {
-    xSemaphoreTake(lock, portMAX_DELAY); detachInterrupt(PIN_LORA_DIO0); detachInterrupt(PIN_LORA_DIO1); napPins(); mode(0); digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, LOW); calibrate();
+    xSemaphoreTake(lock, portMAX_DELAY); lines(false); napPins(); mode(0); digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, LOW); calibrate();
     Woken why = TIME_UP; uint32_t start = millis(), next = start; size_t n = 0;
     for (uint32_t i = 1; millis() - start < maxMs; i++) {
       if (pressed()) { why = BUTTON; break; }
@@ -141,9 +148,9 @@ struct Radio : hop::Phy {
     }
     uint32_t at = millis(); esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); for (int p : {PIN_POWER, PIN_TALK, PIN_LORA_DIO0}) gpio_wakeup_disable((gpio_num_t)p);
     link.slept(at); if (why == CALL) { n = link.receivedCall(at, in.d, in.n); in.n = n; }
-    link.listenNowPublic(); attachInterruptArg(PIN_LORA_DIO0, isr, this, RISING); attachInterruptArg(PIN_LORA_DIO1, isr, this, RISING); xSemaphoreGive(lock); return why;
+    link.listenNowPublic(); lines(true); xSemaphoreGive(lock); return why;
   }
-  void end() { if (!ok) { mode(0); return; } detachInterrupt(PIN_LORA_DIO0); detachInterrupt(PIN_LORA_DIO1); stop = true; while (task) delay(2); ok = false; }
+  void end() { if (!ok) { mode(0); return; } lines(false); stop = true; while (task) delay(2); ok = false; }
   // From the main program:
   bool get(Packet& p) { return ok && xQueueReceive(inbox, &p, 0) == pdTRUE; }
   template <class F> void with(F f) { if (!ok) return; xSemaphoreTake(lock, portMAX_DELAY); f(link); xSemaphoreGive(lock); }
