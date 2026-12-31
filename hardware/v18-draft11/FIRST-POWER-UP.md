@@ -62,7 +62,7 @@ Antenna on the proven connection, USB charger or port of at least 1.5 A.
 
 | Do | Expect | Stop if |
 | --- | --- | --- |
-| Load the software built for board 18 | "radio ok", no restarts | It restarts again and again |
+| Load `firmware/hail-915-board18-ili9488.bin` at address 0x0 (or `hail-915-board18-st7796.bin` if the screen has that chip) | "radio ok", no restarts | It restarts again and again |
 | Meter on TP4, hold the maximum, wait 30 s | Jumps to about 5.06 V while it calls | Above 5.3 V |
 | Touch the radio for a minute | Lukewarm at most | Hot |
 | USB out, bench supply on the springs at 3.80 V, limit 2 A | Works as on USB | It switches on and off by itself |
