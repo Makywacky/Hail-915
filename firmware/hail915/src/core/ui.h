@@ -24,6 +24,8 @@ struct Ui {
   Page page = CHATS, tab = CHATS, backTo = CHATS; uint32_t who = 0;
   Hit hits[72]; int nHits = 0; int pressed = -1; int downX = 0, downY = 0, lastX = 0, lastY = 0; bool down = false, drag = false;
   int scroll = 0, scrollMax = 0; bool stick = true;
+  struct Draft { uint32_t who = 0; char s[msg::TEXT_LEN + 1] = {0}; } draft[6]; int draftN = 0; char* draftOf(uint32_t who, bool make);      // half-typed texts, one for each of the last few chats
+  uint32_t heldAt = 0; bool held = false;                // "del" goes on while it is held
   char edit[msg::TEXT_LEN + 1] = {0}; bool shift = true, syms = false; char dial[8] = {0}; bool sure = false; uint32_t sureAt = 0;
   double mx = .5, my = .5; int mz = 13; bool follow = true, placed = false; uint32_t pick = 0;
   struct Slot { int z = -1, x = 0, y = 0; bool ok = false; uint32_t used = 0; uint8_t* d = nullptr; }; static constexpr int SLOTS = 12; Slot slot[SLOTS]; uint32_t useN = 0;

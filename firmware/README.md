@@ -57,6 +57,7 @@ The app is in `../android`. Its texts, friends, map and settings all go through 
 - **Standby:** a connected phone does not keep the Hail awake. After 2.5 minutes without use the app shows a warning with a "Stay connected" button, and 30 seconds later the Hail disconnects and sleeps. Typing counts as use, and unsent text is saved on the phone. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
 - **Without GPS:** the app can lend the phone's position while it is on screen.
 - **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone. Maps for the Hail's own screen are separate, see Maps above.
+- **Asks and restarts:** a friend request shows a notification, and after the phone restarts it finds the Hail again by itself.
 - **Tested:** the app in an emulator against `test/fake_hail.cpp`, which runs this same code. Bluetooth itself has never been tried on real hardware.
 
 The bytes between them are described in `hail915/src/core/phone.h`. `android/app/test-key.jks` is public on purpose, so an app signed with it proves nothing about who made it.
@@ -194,6 +195,8 @@ Compass, a PIN. Talking from the phone app, and to more than one friend at once.
     g++ -std=c++17 test/ui_test.cpp hail915/src/core/{node,seal,secret,ui,gfx}.cpp -o u && ./u
     g++ -std=c++17 test/secret_attacks.cpp hail915/src/core/{node,seal,secret}.cpp -o a && ./a
     python test/secret_test.py
+    g++ -std=c++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all test/fuzz_test.cpp hail915/src/core/{node,seal,secret,phone,ui,gfx}.cpp -o f && ASAN_OPTIONS=detect_leaks=0 ./f 1 20000
+    g++ -std=c++17 -O2 test/soak_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o s && ./s 1 30
     g++ -std=c++17 test/maps_test.cpp -o maps && ./maps
     g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o m && ./m
 

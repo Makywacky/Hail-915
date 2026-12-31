@@ -13,7 +13,7 @@ void Ui::hit(int x, int y, int w, int h, Act a, int32_t arg) {
 }
 void Ui::touch(int kind, int x, int y) {
   unseen = false;
-  if (kind == 0) { down = true; drag = false; downX = lastX = x; downY = lastY = y; pressed = -1; for (int i = nHits - 1; i >= 0; i--) { Hit& h = hits[i]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { pressed = i; break; } } dirty = true; return; }
+  if (kind == 0) { down = true; drag = false; downX = lastX = x; downY = lastY = y; pressed = -1; for (int i = nHits - 1; i >= 0; i--) { Hit& h = hits[i]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { pressed = i; break; } } heldAt = hal.ms(); held = false; dirty = true; return; }
   if (!down) return;
   if (kind == 1) {
     if (!drag && abs(x - downX) + abs(y - downY) > 10) { drag = true; pressed = -1; dirty = true; }
@@ -25,9 +25,12 @@ void Ui::touch(int kind, int x, int y) {
     lastX = x; lastY = y; return;
   }
   down = false; int p = pressed; pressed = -1; dirty = true;
-  if (!drag && p >= 0 && p < nHits) { Hit h = hits[p]; if (h.act != NOTHING) doit((Act)h.act, h.arg); }
+  if (!drag && !held && p >= 0 && p < nHits) { Hit h = hits[p]; if (h.act != NOTHING) doit((Act)h.act, h.arg); }
 }
-void Ui::open(Page p) { if (p != page) { scroll = 0; stick = p == CHAT; } page = p; sure = false; if (p >= CHATS && p <= ME) tab = p; dirty = true; }
+char* Ui::draftOf(uint32_t w, bool make) { for (Draft& d : draft) if (d.who == w) return d.s; if (!make) return nullptr; for (Draft& d : draft) if (!d.s[0]) { d.who = w; return d.s; } Draft& d = draft[draftN++ % 6]; d.who = w; return d.s; }
+void Ui::open(Page p) {
+  if (page == CHAT && p != CHAT) { if (char* s = draftOf(who, *edit)) strcpy(s, edit); }      // kept until you come back
+  if (p != page) { scroll = 0; stick = p == CHAT; } page = p; sure = false; if (p >= CHATS && p <= ME) tab = p; dirty = true; }
 void Ui::typed(const char* s) {
   size_t max = page == CHAT ? TEXT_LEN : NAME_LEN, n = strlen(edit); if (n + strlen(s) <= max) strcat(edit, s);
   if (!syms) shift = page != CHAT ? *s == ' ' : false;
@@ -46,7 +49,7 @@ void Ui::doit(Act a, int32_t v) {
       else { me.rename(who, edit); open(CONTACT); }
       break;
     case TAB: open((Page)v); break;
-    case OPENCHAT: who = v; edit[0] = 0; shift = true; syms = false; me.markRead(who); open(CHAT); break;
+    case OPENCHAT: { who = v; char* s = draftOf(who, false); strcpy(edit, s ? s : ""); } shift = !*edit; syms = false; me.markRead(who); open(CHAT); break;
     case OPENCONTACT: who = v; open(CONTACT); break;
     case OPENADD: dial[0] = 0; open(ADD); break;
     case OPENNEARBY: me.lookNearby(); open(NEARBYP); break;
@@ -289,6 +292,7 @@ void Ui::map() {
 }
 bool Ui::draw() {
   uint32_t now = hal.ms(); if (!me.ready() && page != SETUP && page != OWNNUM) { page = SETUP; edit[0] = 0; shift = true; dirty = true; } if (me.ready() && page == SETUP) { page = tab = CHATS; dirty = true; }     // named on the phone
+  if (down && !drag && pressed >= 0 && pressed < nHits && hits[pressed].act == BACKSP && now - heldAt >= (held ? 80u : 500u)) { held = true; heldAt = now; doit(BACKSP, 0); }
   int un = waiting(); if (un > unreadWas) io.buzz(); unreadWas = un;
   if (sure && now - sureAt > 4000) { sure = false; dirty = true; }
   if (me.changed != seen) { seen = me.changed; dirty = true; } if (now - drawnAt > 5000) dirty = true;
