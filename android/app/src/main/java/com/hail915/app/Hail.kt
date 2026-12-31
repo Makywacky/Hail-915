@@ -101,7 +101,7 @@ object Hail : LinkEvents {
     private fun keep(k: String, f: ByteArray) = prefs.edit().putString(k, Base64.encodeToString(f, Base64.NO_WRAP)).apply()
     private fun take(d: FromHail?, old: Boolean) {
         when (d) {
-            is InfoFrame -> { info = d.info; if (!old && status != Status.CONNECTED) { status = Status.CONNECTED; asleep = false; changed() } }
+            is InfoFrame -> { info = d.info; if (!old && status != Status.CONNECTED) { asleep = false; status = Status.CONNECTED; changed() } }
             is ContactsFrame -> { val had = contacts; contacts = d.list; if (!old) for (c in d.list) { val before = had.firstOrNull { it.number == c.number }?.state; if (c.state == Friendship.ASKS_ME && before != c.state) asked(c) else if (c.state != Friendship.ASKS_ME && before == Friendship.ASKS_ME) LinkService.clear(app, c.number) }; openChat?.let { read(it) } }
             is NearbyFrame -> nearby = d.list
             is MessageFrame -> if (me != 0) {
