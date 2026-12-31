@@ -156,14 +156,16 @@ void Ui::setup() {
   else { field(16, 72, 288, "Type a name"); wrap(16, 130, 288, "Friends who have not renamed you see this name.", F16, DIM, true); }
   keyboard(300, first ? "Start" : "Save", *edit);
 }
+Ui::Title Ui::titled(const Contact& c) { Title t; if (c.name[0]) snprintf(t.s, sizeof t.s, "%s", c.name); else numberText(c.real, t.s); return t; }
 void Ui::chats() {
   header("Chats", false); g.clip(0, TOP, W, LISTH); int y = TOP - scroll, n = 0; uint32_t done[MAX_CONTACTS];
   for (int i = me.nMessages - 1; i >= -me.nContacts; i--) {          // newest talk first, then friends without messages
     uint32_t num = i >= 0 ? me.messages[i].number : me.contacts[-i - 1].number; bool d = false; for (int k = 0; k < n; k++) d |= done[k] == num; Contact* c = me.find(num); if (d || !c || (i < 0 && c->state != FRIENDS)) continue; done[n++] = num;
-    face(38, y + 34, 21, *c); g.text(72, y + 13, c->name[0] ? c->name : "No name", B16, INK, c->live ? 150 : 170);
-    if (i >= 0) { Message& m = me.messages[i]; int x = 72; if (m.state != INCOMING) { if (m.state == DELIVERED) tick(72, y + 47, GOOD); else { g.disc(77, y + 45, 4, DIM); g.disc(77, y + 45, 2.4f, BG); } x = 90; } g.text(x, y + 36, m.shown(), F16, c->unread ? INK : DIM, W - x - 50);
+    face(38, y + 34, 21, *c); g.text(72, y + 13, titled(*c).s, B16, INK, c->live ? 150 : 170);
+    char* half = c->unread ? nullptr : draftOf(num, false); if (half && *half) { int x = g.text(72, y + 36, "Draft: ", F16, HOT); g.text(x, y + 36, half, F16, DIM, W - x - 50); }
+    if (i >= 0) { Message& m = me.messages[i]; int x = 72; if (!half || !*half) { if (m.state != INCOMING) { if (m.state == DELIVERED) tick(72, y + 47, GOOD); else { g.disc(77, y + 45, 4, DIM); g.disc(77, y + 45, 2.4f, BG); } x = 90; } g.text(x, y + 36, m.shown(), F16, c->unread ? INK : DIM, W - x - 50); }
       if (uint32_t e = hal.epoch()) if (m.epoch && e >= m.epoch && e - m.epoch < 4000000) { char b[20]; ago((e - m.epoch) * 1000, b, 20); g.text(W - 16 - widthOf(b, F13), y + 15, b, F13, DIM); } }
-    else g.text(72, y + 36, "Say hello", F16, DIM);
+    else if (!half || !*half) g.text(72, y + 36, "Say hello", F16, DIM);
     if (c->unread) { char b[6]; snprintf(b, 6, "%d", c->unread); g.disc(W - 28, y + 45, 11, HOT); g.text(W - 28 - widthOf(b, F13) / 2, y + 37, b, F13, ONHOT); }
     g.rect(72, y + 67, W - 72, 1, CARD); hit(0, y, W, 68, OPENCHAT, num); y += 68;
   }
@@ -221,15 +223,20 @@ void Ui::contact() {
   button(16, H - 60, 140, "Rename", RENAME, 0, 1); button(164, H - 60, 140, sure ? "Tap to confirm" : "Remove", REMOVEA, 0, 2);
 }
 void Ui::sharePage() {
-  Contact* c = me.find(who); header("Share location", true); char b[80]; snprintf(b, 80, "%s sees you move on their map for:", c && c->name[0] ? c->name : "This friend"); wrap(16, 64, 288, b, F16, INK, true);
+  Contact* c = me.find(who); header("Share location", true); char b[80]; snprintf(b, 80, "%s sees you move on their map for:", c ? titled(*c).s : "This friend"); wrap(16, 64, 288, b, F16, INK, true);
   button(16, 116, 288, "15 minutes", SHAREFOR, 900); button(16, 170, 288, "1 hour", SHAREFOR, 3600, 1); button(16, 224, 288, "8 hours", SHAREFOR, 28800, 1); button(16, 278, 288, "Until I stop", SHAREFOR, 0, 1);
   wrap(16, 342, 288, "Encrypted: only the friends you share with can read it.", F16, DIM, true); if (!me.fix.ok) wrap(16, 416, 288, "No GPS yet. Sharing starts when it has a position.", F16, HOT, true);
 }
+bool Ui::gap(int i, char* o, size_t n) {
+  uint32_t e = hal.epoch(), at = me.messages[i].epoch; if (!e || !at || at > e || e - at > 4000000) return false;
+  for (int k = i - 1; k >= 0; k--) if (me.messages[k].number == me.messages[i].number) { if (at - me.messages[k].epoch < 1200) return false; break; }
+  if (e - at < 600) return false; ago((e - at) * 1000, o, n); return true;
+}
 void Ui::chat() {
-  Contact* c = me.find(who); if (!c) { open(CHATS); chats(); return; } if (c->unread && !unseen) me.markRead(who); header(c->calling ? "Connecting..." : c->name[0] ? c->name : "Chat", true); hit(56, 0, 200, TOP, OPENCONTACT, who);
-  int kb = 300, bot = kb - 50; g.clip(0, TOP, W, bot - TOP); int total = 8; for (int i = 0; i < me.nMessages; i++) if (me.messages[i].number == who) total += wrap(0, 0, 214, me.messages[i].shown(), F16, INK, false) + 24;
+  Contact* c = me.find(who); if (!c) { open(CHATS); chats(); return; } if (c->unread && !unseen) me.markRead(who); header(c->calling ? "Connecting..." : titled(*c).s, true); hit(56, 0, 200, TOP, OPENCONTACT, who);
+  int kb = 300, bot = kb - 50; g.clip(0, TOP, W, bot - TOP); int total = 8; for (int i = 0; i < me.nMessages; i++) if (me.messages[i].number == who) { char q[24]; total += wrap(0, 0, 214, me.messages[i].shown(), F16, INK, false) + 24 + (gap(i, q, 24) ? 24 : 0); }
   scrollMax = total - (bot - TOP); if (scrollMax < 0) scrollMax = 0; if (stick || scroll > scrollMax) scroll = scrollMax; int y = TOP + 6 - scroll; if (total < bot - TOP) y = bot - total;
-  for (int i = 0; i < me.nMessages; i++) { Message& m = me.messages[i]; if (m.number != who) continue; int w, h = wrap(0, 0, 214, m.shown(), F16, INK, false, &w); bool mine = m.state != INCOMING; int bw = w + 24 + (mine ? 16 : 0), x = mine ? W - 12 - bw : 12;
+  for (int i = 0; i < me.nMessages; i++) { Message& m = me.messages[i]; if (m.number != who) continue; char q[24]; if (gap(i, q, 24)) { g.text((W - widthOf(q, F13)) / 2, y + 2, q, F13, DIM); y += 24; } int w, h = wrap(0, 0, 214, m.shown(), F16, INK, false, &w); bool mine = m.state != INCOMING; int bw = w + 24 + (mine ? 16 : 0), x = mine ? W - 12 - bw : 12;
     if (y + h + 18 > TOP && y < bot) { g.round(x, y, bw, h + 16, 14, mine ? rgb(0x1D5A46) : CARD2); wrap(x + 12, y + 7, 214, m.shown(), F16, m.voice() ? HOT : INK, true); if (m.voice()) hit(x, y, bw, h + 16, PLAY, i); if (mine) { if (m.state == DELIVERED) tick(x + bw - 20, y + h + 3, INK); else { g.disc(x + bw - 14, y + h + 2, 4.4f, INK); g.disc(x + bw - 14, y + h + 2, 2.6f, rgb(0x1D5A46)); } } } y += h + 24; }
   if (total == 8) g.text((W - widthOf("No messages yet", F16)) / 2, 150, "No messages yet", F16, DIM); g.unclip();
   if (c->state != FRIENDS) { g.rect(0, bot, W, H - bot, BG); wrap(24, bot + 40, 272, "You can write once you are friends.", F16, DIM, true); return; }
@@ -287,7 +294,7 @@ void Ui::map() {
   g.line(cx - 8, c1, cx + 8, c1, 2.6f, INK); g.line(cx, c1 - 8, cx, c1 + 8, 2.6f, INK); g.line(cx - 8, c2, cx + 8, c2, 2.6f, INK); g.disc(cx, c3, 9, follow ? BLUE : INK); g.disc(cx, c3, 6.4f, BG); g.disc(cx, c3, 3.4f, follow ? BLUE : INK); g.disc(cx - 7, c4 - 6, 4, INK); g.disc(cx + 7, c4 - 2, 4, INK); g.disc(cx - 1, c4 + 8, 4, INK);
   char b[64]; if (!me.fix.ok) snprintf(b, 64, "Searching for GPS"); else if (live) snprintf(b, 64, live == 1 ? "1 friend live" : "%d friends live", live); else snprintf(b, 64, "Nobody is sharing"); int bw = widthOf(b, B16) + 28; g.round(10, 10, bw, 34, 17, BG); g.text(24, 18, b, B16, INK);
   if (int k = me.sharingWith()) { snprintf(b, 64, "You share with %d", k); int w2 = widthOf(b, F13) + 24; g.round(10, 50, w2, 26, 13, HOT); g.text(22, 55, b, F13, ONHOT); }
-  if (Contact* c = pick ? me.find(pick) : nullptr) { int y0 = h - 76; g.round(10, y0, W - 20, 66, 16, BG); face(44, y0 + 33, 20, *c); g.text(76, y0 + 12, c->name[0] ? c->name : "No name", B16, INK, 130); char q[24], a[24]; away(*c, q, 24); ago(hal.ms() - c->posAt, a, 24); snprintf(b, 64, "%s, %s", q, a); g.text(76, y0 + 36, b, F13, c->live ? GOOD : DIM, 160); hit(10, y0, W - 100, 66, OPENCONTACT, pick); button(W - 92, y0 + 11, 72, "Chat", OPENCHAT, pick); } else pick = 0;
+  if (Contact* c = pick ? me.find(pick) : nullptr) { int y0 = h - 76; g.round(10, y0, W - 20, 66, 16, BG); face(44, y0 + 33, 20, *c); g.text(76, y0 + 12, titled(*c).s, B16, INK, 130); char q[24], a[24]; away(*c, q, 24); ago(hal.ms() - c->posAt, a, 24); snprintf(b, 64, "%s, %s", q, a); g.text(76, y0 + 36, b, F13, c->live ? GOOD : DIM, 160); hit(10, y0, W - 100, 66, OPENCONTACT, pick); button(W - 92, y0 + 11, 72, "Chat", OPENCHAT, pick); } else pick = 0;
   g.text(6, h - (pick ? 92 : 16), "\xC2\xA9 OpenStreetMap", F13, rgb(0x55524A)); g.unclip(); tabs();
 }
 bool Ui::draw() {

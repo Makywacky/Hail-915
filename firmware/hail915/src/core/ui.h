@@ -38,6 +38,8 @@ struct Ui {
   void face(float x, float y, float r, const msg::Contact& c); void chevron(int x, int y, bool left, uint16_t c); void tick(int x, int y, uint16_t c);
   void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage();
   const uint8_t* tile(int z, int x, int y); void mapTiles(int h); void centre(const msg::Fix& f); void away(const msg::Contact& c, char* o, size_t n); void ago(uint32_t ms, char* o, size_t n);
+  struct Title { char s[msg::NAME_LEN + 12]; }; Title titled(const msg::Contact& c);      // the name, or the number of someone without one
+  bool gap(int i, char* o, size_t n);                    // how long ago, over the first message after a pause
   void empty(const char* a, const char* b, int y);
   int wrap(int x, int y, int w, const char* s, const Font& f, uint16_t c, bool paint, int* widest = nullptr);
 };
