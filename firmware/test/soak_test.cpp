@@ -8,7 +8,8 @@ int main(int argc, char** argv) {
   if (argc > 1) seed_ = atoi(argv[1]) * 7919 + 1; int hours = argc > 2 ? atoi(argv[2]) : 12; const int N = 4; World w; Unit* x[N]; for (int i = 0; i < N; i++) { char s[4] = {char('A' + i), 0}; x[i] = w.add(s, i * 13 - 20); }
   w.cut.assign(N, std::vector<bool>(N)); joinTime(w, 600000); for (int i = 0; i < N; i++) for (int j = 0; j < i; j++) befriend(w, x[i], x[j]); w.run(60000); for (Unit* u : x) u->sleeps = true;
   std::vector<Text> said; int restarts = 0, wokeUps = 0; double all = hours * 3600000.0, t0 = T, next = T, move = T;
-  double off[N] = {0}; auto restart = [&](Unit* u) { if (rnd_() & 1) u->n->flush(); restarts++;      // switched off, or the power just went Node* old = u->n; u->n = new Node(*u); u->n->begin(100 + u->id); delete old; delete u->l; u->l = new Link(*u); u->l->begin(u->local()); u->fixSeen = 0; u->rx = nullptr; u->bw = nullptr; u->asleep = false; u->stage = 0; u->on = false; off[u->id] = T + 25000; };
+  // half of the restarts are power cuts, without time to save
+  double off[N] = {0}; auto restart = [&](Unit* u) { if (rnd_() & 1) u->n->flush(); restarts++; Node* old = u->n; u->n = new Node(*u); u->n->begin(100 + u->id); delete old; delete u->l; u->l = new Link(*u); u->l->begin(u->local()); u->fixSeen = 0; u->rx = nullptr; u->bw = nullptr; u->asleep = false; u->stage = 0; u->on = false; off[u->id] = T + 25000; };
   while (T - t0 < all) {
     w.run(5000); for (Unit* u : x) if (!u->on && T > off[u->id]) u->on = true;
     if (T > move) { move = T + 300000 + rnd_() % 1800000; for (int i = 0; i < N; i++) for (int j = 0; j < i; j++) w.cut[i][j] = w.cut[j][i] = rnd_() % 4 == 0; w.loss = rnd_() % 3 ? 0 : .15; int c = rnd_() % 50; if (rnd_() % 3 == 0) w.jam = [c](int ch, double) { return ch >= c && ch < c + 4; }; else w.jam = nullptr; int g = rnd_() % (N + 2); for (int i = 0; i < N; i++) x[i]->gps = i == g; }
