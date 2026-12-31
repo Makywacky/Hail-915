@@ -86,7 +86,7 @@ void Ui::doit(Act a, int32_t v) {
     case ACCEPTA: me.accept(v); break;
     case DECLINE: me.remove(v); if (page == CONTACT) open(FRIENDSP); break;
     case SENDT: if (me.sendText(who, edit)) { edit[0] = 0; shift = true; stick = true; } break;
-    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == QUICKP) open(CHAT); else if (page == SETUP || page == SETTINGS) open(ME); else if (page == TIP) open(TIPS); else if (page == PINP) open(MAP); else if (page == LOOKP || page == EASY || page == TIPS || page == AIR) open(SETTINGS); break;
+    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == QUICKP) open(CHAT); else if (page == SETUP || page == SETTINGS) open(ME); else if (page == TIP) open(TIPS); else if (page == PINP) open(MAP); else if (page == LOOKP || page == EASY || page == TIPS || page == AIR || page == SUNP) open(SETTINGS); else if (page == TRIALP) open(CONTACT); break;
     case RENAME: if (c) { strcpy(edit, c->name); shift = false; syms = false; backTo = CONTACT; open(NAME); } break;
     case SAMECODE: me.checked(who); break;
     case REMOVEA: if (wasSure) { me.remove(who); open(FRIENDSP); } else { sure = true; sureAt = hal.ms(); } break;
@@ -124,6 +124,9 @@ void Ui::doit(Act a, int32_t v) {
     case OPENEASY: open(EASY); break;
     case OPENAIR: open(AIR); break;
     case OPENSUN: open(SUNP); break;
+    case OPENTRIAL: open(TRIALP); break;
+    case TRIALGO: if (me.trial.who == who) me.trialStop(); else me.trialStart(who); break;
+    case TRIALMAP: if (me.nDots) { Fix f; f.lat = me.dots[me.nDots - 1].lat; f.lon = me.dots[me.nDots - 1].lon; centre(f); placed = true; follow = pinOpen = false; pick = 0; if (mz < 13) mz = 13; open(MAP); } break;
     case TRAIL: look.noTrail = !look.noTrail; lookDirty = true; lookAt = hal.ms(); if (look.noTrail) { track.n = 0; track.step = 20; lastFix.ok = false; trackDirty = true; } break;
     case PINCARD: pinOpen = !pinOpen; break;
     case DROPPIN: track.pin = 0; pinOpen = false; trackDirty = true; break;
@@ -276,7 +279,7 @@ void Ui::contact() {
     if (c->pos.ok) { button(16, y, 288, "Show on the map", ONMAP, 0, 1); y += 54; char q[24], a[24]; away(*c, q, 24); ago(hal.ms() - c->posAt, a, 24); snprintf(b, 64, "%s, %s", q, a); g.text(16, y, b, fit(b, F16, 288), INK, 288); y += L() + 5; }
     if (c->hops && c->lastSeen()) { char a[24]; ago(hal.ms() - c->meshAt, a, 24); if (c->hops == 1) snprintf(b, 64, "Through 1 other Hail, %s", a); else snprintf(b, 64, "Through %d other Hails, %s", c->hops, a); g.text(16, y, b, fit(b, F16, 288), DIM, 288); } else if (c->heard) { char a[24]; ago(hal.ms() - c->heardAt, a, 24); snprintf(b, 64, "Signal %d dBm, %s", c->rssi, a); g.text(16, y, b, fit(b, F16, 288), DIM, 288); } else g.text(16, y, "Not heard since start", F16, DIM);
     y += L() + 5; if (!c->k.ready) g.text(16, y, "Agreeing on the encryption...", F13, DIM);
-    else { const char* q = c->k.checked ? "Compared" : "Same on theirs? Tap"; bool two = look.size > 0; int hh = two ? L() + S() + 16 : 36; g.round(16, y, 288, hh, rad(12), CARD); snprintf(b, 64, "Code %03u %03u", (unsigned)(c->k.code / 1000), (unsigned)(c->k.code % 1000)); g.text(28, y + 8, b, F16, INK); g.text(two ? 28 : 292 - widthOf(q, F13), two ? y + 8 + L() : y + 10, q, F13, c->k.checked ? GOOD : HOT); hit(16, y, 288, hh, SAMECODE); y += hh + 8; }
+    else { const char* q = c->k.checked ? "Compared" : "Same on theirs? Tap"; bool two = look.size > 0; int hh = two ? L() + S() + 16 : 36; g.round(16, y, 288, hh, rad(12), CARD); snprintf(b, 64, "Code %03u %03u", (unsigned)(c->k.code / 1000), (unsigned)(c->k.code % 1000)); g.text(28, y + 8, b, F16, INK); g.text(two ? 28 : 292 - widthOf(q, F13), two ? y + 8 + L() : y + 10, q, F13, c->k.checked ? GOOD : HOT); hit(16, y, 288, hh, SAMECODE); y += hh + 8; button(16, y, 288, "Range test", OPENTRIAL, 0, 1); y += 54; }
   } else { wrap(16, y, 288, c->state == ASKED ? "Request sent. It keeps trying until they are in range and accept." : "You are not connected.", F16, DIM, true); if (c->state == NONE) button(16, y + L() + 19, 288, "Ask again", ASKNEAR, who); y += 3 * L() + 30; }
   scrollMax = y + scroll - (H - 68); g.unclip();
   button(16, H - 60, 140, "Rename", RENAME, 0, 1); button(164, H - 60, 140, sure ? "Tap to confirm" : "Remove", REMOVEA, 0, 2);
@@ -385,6 +388,7 @@ void Ui::map() {
   double kx = mx, ky = my, s = 256.0 * (1 << mz); g.clip(0, 0, W, h); mapTiles(h); trail(s, h); scrollMax = 0; if (!track.pin) pinOpen = false; if (pinOpen) pick = 0; const bool card = pick || pinOpen;
   auto at = [&](const Fix& f, float& x, float& y) { centre(f); x = (mx - kx) * s + W / 2; y = (my - ky) * s + h / 2; mx = kx; my = ky; };
   Fix pf; pf.ok = track.pin; pf.lat = track.pinLat; pf.lon = track.pinLon; float x, y; int live = 0; if (me.fix.ok) { at(me.fix, x, y); g.disc(x, y, 11, rgb(0xFFFFFF)); g.disc(x, y, 8, BLUE); }
+  for (int i = 0; i < me.nDots; i++) { const Node::Dot& d = me.dots[i]; Fix f; f.lat = d.lat; f.lon = d.lon; at(f, x, y); if (x < -9 || y < -9 || x > W + 9 || y > h + 9) continue; g.disc(x, y, 7.5f, rgb(0xFFFFFF)); g.disc(x, y, 6, d.far == 2 || (d.lng == 2 && !d.far) ? rgb(0x1E9E50) : d.lng == 2 ? rgb(0xF08A1C) : rgb(0xD0302A)); }
   for (int i = 0; i < me.nContacts; i++) { Contact& c = me.contacts[i]; if (!c.pos.ok) continue; live += c.live; at(c.pos, x, y); int low = h - (pick ? ch + 34 : 20); bool off = x < 20 || y < 70 || x > W - 20 || y > low; if (off) { x = x < 20 ? 20 : x > W - 20 ? W - 20 : x; y = y < 70 ? 70 : y > low ? low : y; }
     bool p = pick == c.number; g.disc(x, y, p ? 20 : 17, p ? HOT : BG); face(x, y, off ? 11 : 15, c); if (!c.live) g.line(x - 11, y + 11, x + 11, y - 11, 2.5f, BG); hit((int)x - 22, (int)y - 22, 44, 44, PICK, c.number); }
   if (track.pin) { at(pf, x, y); if (x > -20 && x < W + 20 && y > -10 && y < h + 40) { for (int k = 0; k < 14; k++) g.line(x - 9 + k * .64f, y - 16 + k * 1.15f, x + 9 - k * .64f, y - 16 + k * 1.15f, 1.7f, rgb(0xFFFFFF)); g.disc(x, y - 21, 13, rgb(0xFFFFFF)); g.disc(x, y - 21, 10.5f, HOT); g.disc(x, y - 21, 4, rgb(0xFFFFFF)); hit((int)x - 22, (int)y - 42, 44, 48, PINCARD); } }
@@ -477,6 +481,17 @@ void Ui::sunPage() {
   y += section(y, "Time zone"); g.round(16, y, 288, 44, rad(12), CARD2); chevron(32, y + 22, true, INK); chevron(284, y + 22, false, INK); mid(52, y, 216, 44, sun::ZONES[look.zone].name, B16, INK); hit(0, y, W / 2, 46, SET, F_ZONE << 8 | (look.zone + sun::NZONES - 1) % sun::NZONES); hit(W / 2, y, W / 2, 46, SET, F_ZONE << 8 | (look.zone + 1) % sun::NZONES); y += 48;
   static const char* P[] = {"By itself", "Always", "Never"}; y += section(y, "Summer time"); segments(y, P, 3, look.summer, F_SUMMER); y += 58; scrollMax = y + scroll - H; g.unclip();
 }
+void Ui::trialPage() {                          // how far it reaches: small packets back and forth
+  Contact* c = me.find(who); if (!c) { open(FRIENDSP); friends(); return; } header("Range test", true); area(H - TOP - 68); int y = TOP + 6 - scroll; const Node::Trial& r = me.trial; bool on = r.who == who; char b[64], q[24]; int n = r.sent[0] + r.sent[1] - r.wait;
+  if (!on && !r.sent[0]) y += wrap(16, y, 288, "Sends a small packet to your friend every ten seconds, for up to an hour, and shows which ones are answered. Walk away and see how far it goes. Both Hails stay awake meanwhile.", F16, DIM, true) + 14;
+  else {
+    const char* s = !n ? "Calling..." : r.last ? "They answer" : r.row > 3 ? "Out of reach" : "No answer"; uint16_t k = !n ? DIM : r.last ? GOOD : r.row > 3 ? BAD : HOT; g.text(16, y, s, fit(s, B34, 288), k, 288); y += B34.p->line + 2;
+    q[0] = 0; if (c->pos.ok && me.fix.ok) away(*c, q, 24); if (r.rssi) snprintf(b, 64, "%s%s%d dBm", q, *q ? ", " : "", r.rssi); else snprintf(b, 64, "%s", q); g.text(16, y, b, fit(b, F16, 288), INK, 288); y += L() + 14;
+    static const char* N[] = {"Quick texts", "Furthest reach"}; for (int i = 0; i < 2; i++) { int all = r.sent[i] - (r.wait && r.longer == i), pc = all ? r.got[i] * 100 / all : 0; snprintf(b, 64, "%d of %d", r.got[i], all); g.text(16, y, N[i], F16, DIM); g.text(304 - widthOf(b, B16), y, b, B16, INK); y += L() + 5; g.round(16, y, 288, 12, rad(6) > 6 ? 6 : rad(6), CARD2); if (pc) g.round(16, y, 12 + 276 * pc / 100, 12, rad(6) > 6 ? 6 : rad(6), pc > 80 ? GOOD : pc > 40 ? HOT : BAD); y += 24; }
+    y += 2; if (me.nDots) { button(16, y, 288, "Show on the map", TRIALMAP, 0, 1); y += 52; } y += wrap(16, y, 288, me.nDots ? "Green dots: everything arrived. Orange: only the furthest reach. Red: nothing." : "With GPS, the map shows where it worked.", F13, DIM, true) + 8;
+    if (!c->pos.ok) y += wrap(16, y, 288, "Ask your friend to share where they are, then you see the distance here.", F13, DIM, true) + 8; }
+  scrollMax = y + scroll - (H - 68); g.unclip(); button(16, H - 60, 288, on ? "Stop" : r.sent[0] ? "Start again" : "Start", TRIALGO, 0, on ? 2 : 0);
+}
 void Ui::airPage() {                            // what the radio hears
   header("Signal", true); area(H - TOP); int y = TOP - scroll; y += section(y, "The air around you"); int n = 0, loud = 0, sum = 0; for (int8_t v : noise) if (v) { n++; sum += v; loud += v > -105; }
   const char* how = !n ? "Listening..." : loud > 20 ? "Very busy" : loud > 6 || sum / n > -108 ? "Busy" : "Quiet"; g.text(16, y + 4, how, B22, !n ? DIM : loud > 20 ? BAD : loud > 6 || sum / n > -108 ? HOT : GOOD); y += B22.p->line + 8;
@@ -498,6 +513,7 @@ static const struct { const char *name, *text; } TIPS_[] = {
   {"Share where you are", "Open a friend and tap \"Share my location\". They see you move on their map. It stops by itself after the time you choose."},
   {"Compare the code once", "Open the friend on both Hails. If both show the same six digits, nobody sits in between. Tap the code to remember that you checked."},
   {"Find people nearby", "Under Friends, tap Nearby to see who is in range and visible. Turn off \"Nearby\" in the quick settings to stay hidden yourself."},
+  {"How far does it reach?", "Open a friend and tap \"Range test\". Then walk: the Hail tries again and again, and the map shows where it worked and where it did not."},
   {"Mark a place", "On the map, hold your finger on a place until a pin drops. Tap Send to share it. A friend taps the text and sees the place on their map."},
   {"Find your way back", "The line on the map is the way you walked. Follow it back when the light goes. You can turn it off under Settings."},
   {"How long is it light?", "Under Settings, \"Time and sun\" shows sunrise and sunset where you are, without internet. It can also make the screen dark by itself in the evening."},
@@ -622,7 +638,7 @@ void Ui::renderPage() {
     wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return;
   }
   if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == QUICKP) scrollMax = 0;
-  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; case SUNP: sunPage(); break; case PINP: pinPage(); break; }
+  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; case SUNP: sunPage(); break; case TRIALP: trialPage(); break; case PINP: pinPage(); break; }
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); mid(4, 0, W - 8, TOP - 4, banner, B16, bannerKind == 2 ? INK : bannerKind == 1 ? BG : ONHOT); }
   { uint32_t key = (uint32_t)page << 24 ^ who * 40503u ^ (uint32_t)scrollMax << 3 ^ areaB ^ tipN << 20; roll.fresh = page != rollPage; roll.a = TOP; roll.b = areaB; roll.by = areaB && key == rollKey ? scroll - rollAt : 0; rollKey = key; rollPage = page; rollAt = scroll; }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }

@@ -36,6 +36,7 @@ struct Hal {                                  // what the protocol needs from th
   virtual void hear(uint32_t from) {}         // a friend starts to talk
   virtual void sound(Quality, uint16_t at, const uint8_t*) {}      // one frame of it, at in units of 20 ms
   virtual void hearEnd() {}
+  virtual void tried(bool far, bool ok, int rssi) {}            // one packet of the range test: which mode, whether the answer came, and how strong it was
   virtual ~Hal() {}
 };
 
@@ -138,6 +139,10 @@ class Node {
   int sharingWith() const;
   void setFix(const Fix& f) { fix = f; }
   void lookNearby();
+  // Range test: a small packet to one friend every few seconds, in FAR and LONG by turns, and what comes back. Walk away and see how far it goes
+  struct Trial { uint32_t who = 0, at = 0, startAt = 0; uint16_t seq = 0, sent[2] = {0}, got[2] = {0}; bool wait = false, longer = false, last = false; uint8_t row = 0; int16_t rssi = 0; } trial;      // [0] FAR, [1] LONG. row: how many were lost one after the other
+  struct Dot { int32_t lat, lon; uint8_t far, lng; } dots[150]; int nDots = 0;                    // where it worked. 0 not tried there, 1 lost, 2 arrived
+  bool trialStart(uint32_t number); void trialStop(); void trialDone(bool ok, int rssi);
   Contact* find(uint32_t number);             // by what they are filed under
   Contact* findReal(uint32_t n) { Contact* best = nullptr; for (int i = 0; i < nContacts; i++) if (contacts[i].real == n && (!best || contacts[i].state > best->state)) best = &contacts[i]; return best; }      // by the number they have
   bool twin(const Contact& c) const { for (int i = 0; i < nContacts; i++) if (&contacts[i] != &c && contacts[i].real == c.real) return true; return false; }

@@ -41,12 +41,18 @@ struct Machine : msg::Hal, UiHal {
   size_t lookKept(void* p, size_t n) override { File f = LittleFS.open("/look.bin", "r"); if (!f) return 0; size_t k = f.read((uint8_t*)p, n); f.close(); return k; }
   uint32_t vibOff = 0;
   void hear(uint32_t from) override; void sound(msg::Quality q, uint16_t at, const uint8_t* d) override { ::sound.add(q, at, d); } void hearEnd() override { ::sound.liveEnd(); }
+  void tried(bool far, bool ok, int rssi) override;      // the range test, for the table on the memory card
   void clip(uint32_t from, const uint8_t* p, size_t n) override; void play(uint32_t number, uint16_t seq) override;
 } machine;
 
 msg::Node* node; Ui* ui; uint16_t* pixels; bool awake = true; uint32_t usedAt = 0;
 void Machine::buzz() { if (ui && ui->look.quiet) return; digitalWrite(PIN_VIB, HIGH); vibOff = mark(millis() + 140); }
 
+void Machine::tried(bool far, bool ok, int rssi) {
+  msg::Contact* c = node->find(node->trial.who); const msg::Fix &f = node->fix; char b[160]; double m = c && c->pos.ok && f.ok ? msg::metres(f, c->pos) : -1;
+  snprintf(b, sizeof b, "%lu,%s,%s,%d,%.6f,%.6f,%.0f,%d", (unsigned long)epoch(), far ? "far" : "long", ok ? "yes" : "no", ok ? rssi : 0, f.ok ? f.lat / 1e7 : 0., f.ok ? f.lon / 1e7 : 0., m, radio.hz); Serial.printf("range: %s\n", b);
+  if (sdOk) { bool fresh = !SD.exists("/range.csv"); File o = SD.open("/range.csv", FILE_APPEND); if (o) { if (fresh) o.println("time,mode,answered,dBm,latitude,longitude,metres,Hz off"); o.println(b); o.close(); } }
+}
 static float volts = 0;
 #if BOARD >= 18                                            // BL-5C, cut off at 3.0 V: resting voltages of an ordinary lithium-ion cell
 static const float FULLNESS[][2] = {{3.2f, 0}, {3.45f, 5}, {3.68f, 10}, {3.74f, 20}, {3.77f, 30}, {3.79f, 40}, {3.82f, 50}, {3.87f, 60}, {3.93f, 70}, {4.0f, 80}, {4.08f, 90}, {4.17f, 100}}; constexpr int NOTALK_MV = 3150;
