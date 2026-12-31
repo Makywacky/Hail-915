@@ -100,7 +100,7 @@ class Node {
   bool readyToSleep(uint32_t after = STANDBY_AFTER);   // says good night first, then true
   uint32_t sleepFor();                        // ms until something has to be tried again
   void wokeUp(bool byPerson);
-  bool wakesMe(const uint8_t* p, size_t n);   // is this call for us, from someone we know?
+  bool wakesMe(const uint8_t* p, size_t n, uint32_t sentAt = 0);   // is this call for us, from someone we know? sentAt: the caller's time. In a long standby our own clock drifts too far to know today's labels
 
   // user side
   bool ready() const { return name[0] != 0; }
@@ -174,7 +174,7 @@ class Node {
   struct Back { uint32_t to, from, next; uint16_t seq; uint8_t hops, how; bool sealed; uint16_t dev; uint32_t wTo, wFrom; } back[8]; int nBack = 0;                                    // answers on their way back
   uint32_t viaNow = 0; uint8_t hopsNow = 0; uint32_t meshPosAt = 0; uint8_t meshPos = 0, turn = 0; int lastPass = -1;
   Near* nearOf(uint32_t n) { for (Near& x : nears) if (x.number && (x.number == n || x.real == n)) return &x; return nullptr; }      // strangers go by their label, and by their number too if they show themselves
-  void heardFrom(uint32_t n, int rssi, uint8_t ch, bool night, uint32_t real = 0); void learn(uint32_t dest, uint32_t via, uint8_t hops);
+  void heardFrom(uint32_t n, int rssi, uint8_t ch, bool night, uint32_t real = 0); void learn(uint32_t dest, uint32_t via, uint8_t hops); void nameNears();
   bool direct(uint32_t n, uint32_t within) { Near* x = nearOf(n); return x && t() - x->at < within; }
   bool company(uint32_t except, uint32_t within); uint32_t nextHop(uint32_t dest, uint32_t not1, uint32_t not2, int tries, bool& known);
   Seen* seenId(uint32_t from, uint32_t to, uint16_t s, uint8_t ty, bool make);
@@ -193,7 +193,7 @@ class Node {
   uint8_t pool[32] = {0}, tag[16] = {0}, posKey[16] = {0}, posKeyId = 0; Labels mine; uint32_t nightLabel = 0; bool replySealed = false; uint16_t replyDev = 0; uint32_t replyTo = 0, replyFrom = 0; Out* wiring = nullptr;
   struct Gone { uint32_t number = 0, real = 0; Keys k; } gone[6]; uint8_t goneN = 0;      // removed a moment ago: still needed to tell them
   void random(uint8_t* o, size_t n); Keys* keysOf(uint32_t n, bool removed = false); void newKeys(Contact& c); static void print(uint8_t* o16, const uint8_t* pub); bool agree(Contact& c, const uint8_t* pub); void newPosKey();
-  uint32_t period(); uint32_t label(); uint32_t farLabel(uint32_t n); uint32_t toWire(uint32_t n, bool removed = false); uint32_t fromWire(uint32_t v); uint32_t meFor(uint32_t to, bool removed = false);
+  uint32_t atTime = 0; uint32_t period(); uint32_t label(); uint32_t farLabel(uint32_t n); uint32_t toWire(uint32_t n, bool removed = false); uint32_t fromWire(uint32_t v); uint32_t meFor(uint32_t to, bool removed = false);
   size_t wire(uint8_t* o, size_t n); bool unseal(Type ty, uint32_t from, uint32_t ctr, const uint8_t* b, size_t& l, uint8_t* out); void wrap(uint8_t* o16, const uint8_t* key, uint32_t from, uint32_t to, uint32_t ctr); void sealTag(uint8_t* o, Contact& c); bool openTag(const uint8_t* b, Contact& c); bool openPosition(const uint8_t* key, uint32_t from, uint32_t ctr, const uint8_t* b, size_t l, uint8_t* out);
   size_t sealSpeech(uint8_t* p, size_t n, uint32_t to); size_t openSpeech(uint8_t* p, size_t n, uint32_t from, uint32_t& good);
   static bool newer(uint32_t& last, uint32_t v) { if (last && (int32_t)(v - last) < 0) return false; last = v; return true; }      // false: a recording of an old packet

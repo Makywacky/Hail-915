@@ -101,7 +101,7 @@ struct Radio : hop::Phy {
     for (uint32_t i = 1; millis() - start < maxMs; i++) {
       if (pressed()) { why = BUTTON; break; }
       int ch = agreed; bool hit = sniff(ch); if (!hit && i % hop::SPARE_EVERY == 0) hit = sniff(ch = spare);
-      if (hit) { hits++; if (hearCall(ch, in) && in.n > hop::STAMP && wanted(in.d + hop::STAMP, in.n - hop::STAMP)) { why = CALL; break; } next = millis(); }
+      if (hit) { hits++; if (hearCall(ch, in) && in.n > hop::STAMP && wanted(in.d + hop::STAMP, in.n - hop::STAMP, hop::Link::stamped(in.d))) { why = CALL; break; } next = millis(); }
       next += hop::SNIFF_EVERY_MS; int32_t left = next - millis(); if (left > 0) nap(left, false); else next = millis();
     }
     uint32_t at = millis(); esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL); for (int p : {PIN_POWER, PIN_TALK, PIN_LORA_DIO0}) gpio_wakeup_disable((gpio_num_t)p);

@@ -237,13 +237,13 @@ size_t Node::makePacket(uint8_t* o) {
       x.called = false; wiring = &x; n = contents(o, meshHead(o, x.type, 0, x.to, x.seq, x.next), x); if (!n) { x.used = false; return 0; }
       mode = modeTo(x.next, x.tries); twice = mode == M_LONG && n + SEAL <= (size_t)MAX_TWICE; x.tries++; x.carried = false;
       // long enough to hear someone pass it on. Once we do, meshIn() waits for the answer from the far end
-      uint32_t w = (mode == M_LONG ? 5500 + 33 * (uint32_t)(n + SEAL) : 1500) + (known ? 6000 : company(x.to, 600000) ? 13000 : 1000); if (x.tries >= 12) w += x.tries < 20 ? 120000 : 600000;
+      uint32_t w = (mode == M_LONG ? 5500 + 33 * (uint32_t)(n + SEAL) : 1500) + (known ? 6000 : company(x.to, 600000) ? 13000 : 1000); if (x.tries >= 12 && !(c && c->calling && x.tries < 24)) w += x.tries < 20 ? 120000 : 600000;
       if ((x.type == REMOVE || x.type == STOP) && x.tries >= 6) x.used = false;
       x.at = now + w + hal.rnd() % 4000; answer = true; if (x.used) { lastOut = &x - out; lastWait = x.at - now; } sentPackets++; return n;
     }
     // asleep, or silent for so long that they must be in standby by now: wake them first
-    if (c && !x.called && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > 0))) {
-      x.called = true; x.at = now + 9000; callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 3 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
+    if (c && (!x.called || (c->calling && c->calls % 2)) && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > 0))) {
+      x.called = true; x.at = now + 9000; callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
       lastOut = &x - out; lastWait = 6500; mode = M_CALL; sentPackets++; return head(o, WAKE, x.to, next());
     }
     x.called = false; wiring = &x; n = contents(o, head(o, x.type, x.to, x.seq), x); if (!n) { x.used = false; return 0; }
@@ -397,11 +397,11 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
       if (!c->k.ready) { if (c->k.printed ? !secret::same(f, c->k.print, 16) : c->state != ASKED) break; if (!agree(*c, b + 1)) break; memcpy(c->k.print, f, 16); c->k.printed = true; c->state = FRIENDS; drop(REQUEST, from); new_ = true; }
       else if (!secret::same(f, c->k.print, 16)) break;                       // the first key counts
       if (!b[0]) queue(ACCEPT, from);                                         // they do not have ours yet
-      else { drop(ACCEPT, from); if (openTag(b + 33, *c) && !c->k.knowsMe) queue(KEY, from); }
+      else { drop(ACCEPT, from); if (openTag(b + 33, *c)) { nameNears(); if (!c->k.knowsMe) queue(KEY, from); } }
       if (new_) theirName(c); touch(); break;
     }
     case KEY: if (c && c->state == FRIENDS) {
-        memcpy(c->k.tag, b + 1, 16); c->k.tagged = true; c->labels.ok = false; if (b[0] & 1) queue(KEY, from); else c->k.knowsMe = true; theirName(c); touch();
+        memcpy(c->k.tag, b + 1, 16); c->k.tagged = true; c->labels.ok = false; nameNears(); if (b[0] & 1) queue(KEY, from); else c->k.knowsMe = true; theirName(c); touch();
       } break;
     case REMOVE: if (c) { drop(TEXT, from); drop(ACCEPT, from); drop(STOP, from); drop(REQUEST, from); c->state = NONE; drop(KEY, from); if (c->sharing) { c->sharing = false; if (sharingWith()) newPosKey(); } c->live = false; c->pos.ok = false;
         for (int i = 0; i < nMessages; i++) if (messages[i].number == from && messages[i].state == WAITING) { memmove(&messages[i], &messages[i + 1], (nMessages - i - 1) * sizeof(Message)); nMessages--; i--; }
@@ -520,6 +520,16 @@ void Node::heardFrom(uint32_t n, int rssi, uint8_t ch, bool night, uint32_t real
   if (night) return;                                                           // someone we called is awake: go on at once
   for (Out& o : out) if (o.used && o.mesh && o.called && o.next == n) o.at = now + 100; for (Pass& q : pass) if (q.used && q.called && q.next == n) q.at = now + 100;
 }
+// Someone we heard under a label has become a friend, so we know now who that was. Without this they would look like somebody else nearby who could pass on a text to them.
+void Node::nameNears() {
+  for (Near& x : nears) {
+    if (x.number <= NUMBER_MAX) continue; uint32_t old = x.number, w = fromWire(old); if (w == old && x.real) if (Contact* c = findReal(x.real)) if (c->k.tagged && !twin(*c)) w = c->number;      // a label from before their clock was right
+    if (w == old) continue;
+    for (Path& r : paths) { if (r.via == old) r.via = w; if (r.dest == old) r = Path(); }
+    Near* y = nullptr; for (Near& z : nears) if (z.number == w) y = &z;
+    if (w == number) x = Near(); else if (!y) x.number = w; else { if ((int32_t)(x.at - y->at) > 0) { *y = x; y->number = w; } x = Near(); }
+  }
+}
 void Node::learn(uint32_t dest, uint32_t via, uint8_t hops) {
   if (dest == number || !dest || dest == ANYONE) return; uint32_t now = t(); Path* x = nullptr; for (Path& r : paths) if (r.dest == dest) x = &r;
   if (x && x->via != via && x->hops < hops && now - x->at < 60000) return;       // the shorter one, unless it is old
@@ -528,7 +538,7 @@ void Node::learn(uint32_t dest, uint32_t via, uint8_t hops) {
 }
 bool Node::company(uint32_t except, uint32_t within) { for (Near& x : nears) if (x.number && x.number != except && t() - x.at < within) return true; return false; }
 bool Node::mustCall(uint32_t n) { Near* x = n == ANYONE ? nullptr : nearOf(n); return x && (x->asleep || t() - x->at > 170000); }
-void Node::silent(uint32_t n) { Near* x = n == ANYONE ? nullptr : nearOf(n); if (!x || ++x->missed < 2) return; x->missed = 2; for (Path& r : paths) if (r.via == n) r = Path(); }     // twice: forget the paths through them
+void Node::silent(uint32_t n) { Near* x = n == ANYONE ? nullptr : nearOf(n); if (!x || (x->missed < 9 && ++x->missed < 2)) return; for (Path& r : paths) if (r.via == n) r = Path(); }     // twice: forget the paths through them
 size_t Node::callNear(uint8_t* o, uint32_t n) {
   Near* x = nearOf(n); callCh = x && x->wakeCh < WAKE_CHANNELS && (n > NUMBER_MAX || x->calls % 3 == 0) ? x->wakeCh : homeChannel(realOf(n)); if (x) x->calls++; mode = M_CALL; sentPackets++; return head(o, WAKE, n, next());
 }
@@ -537,7 +547,7 @@ uint32_t Node::nextHop(uint32_t dest, uint32_t not1, uint32_t not2, int tries, b
   uint32_t now = t(); known = true; Near* d = nearOf(dest); if (d && not1 && now - d->at < 600000 && d->missed < 2) return dest;       // we hear them ourselves
   if (tries % 3 != 2) for (Path& r : paths) if (r.dest == dest && now - r.at < 900000 && r.via != not1 && r.via != not2 && nearOf(r.via) && nearOf(r.via)->missed < 2) return r.via;
   known = false; bool awake = false; for (Near& x : nears) awake |= x.number && x.missed < 2 && x.number != not1 && x.number != not2 && x.number != dest && !x.asleep && now - x.at < 170000; if (awake) return ANYONE;
-  Near* a[24]; int k = 0; for (Near& x : nears) if (x.number && x.number != not1 && x.number != not2 && x.number != dest && now - x.at < 6 * 3600000u) a[k++] = &x;      // all asleep: call them one by one
+  Near* a[24]; int k = 0; for (Near& x : nears) if (x.number && x.number != not1 && x.number != not2 && x.number != dest && x.missed < 4 && now - x.at < 6 * 3600000u) a[k++] = &x;      // all asleep: call them one by one
   if (!k) return ANYONE; known = true; return a[turn++ % k]->number;
 }
 Node::Seen* Node::seenId(uint32_t from, uint32_t to, uint16_t s, uint8_t ty, bool make) {
@@ -623,7 +633,8 @@ void Node::wokeUp(bool byPerson) {
   uint32_t now = t(); saidNight = false; if (byPerson) usedAt = now; else usedAt = now - STANDBY_AFTER + 40000;     // only here to try again: back to sleep soon
   newWakeChannel(); helloAt = now + 2500 + hal.rnd() % 1500; for (Out& o : out) if (o.used) { o.at = now + 500; o.called = false; if (o.tries > 7) o.tries = 7; }
 }
-bool Node::wakesMe(const uint8_t* p, size_t n) {
+bool Node::wakesMe(const uint8_t* p, size_t n, uint32_t sentAt) {
+  if (sentAt && sentAt / LABEL_SECONDS != period()) { atTime = sentAt; bool yes = wakesMe(p, n); atTime = 0; if (yes) return true; }
   if (n < HEAD || p[0] != 'M' || p[1] != 'z' || (p[2] & 15) != WAKE) return false; uint32_t to = g24(p + 3), from = fromWire(g24(p + 6)); bool sealed = p[2] >> 4 == SEALED;
   if (fromWire(to) != number) return false;
   if (sealed) { uint8_t x[1]; size_t l = n - HEAD; uint32_t ctr = (uint32_t)g16(p + 9) << 16 | g16(p + 11); if (g24(p + 6) <= NUMBER_MAX) if (uint32_t w = opener(from, [&](uint32_t who) { size_t j = n - HEAD; return unseal(WAKE, who, ctr, p + HEAD, j, x); })) from = w; Contact* c = find(from); return c && c->state != NONE && (!c->wakeCtr || (int32_t)(ctr - c->wakeCtr) > 0) && unseal(WAKE, from, ctr, p + HEAD, l, x) && !l; }

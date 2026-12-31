@@ -58,6 +58,7 @@ class Link {
   bool offer(const uint8_t* p, size_t n, Speed sp = FAR, bool answer = true, bool twice = false);   // false: the last one is still waiting
   bool wakeCall(int wakeChannel, const uint8_t* p, size_t n);   // burst, then this packet
   size_t receivedCall(uint32_t ms, uint8_t* p, size_t n);       // a call that woke us: take over the caller's time
+  static uint32_t stamped(const uint8_t* p) { uint64_t t = 0; for (int i = 4; i >= 0; i--) t = t << 8 | p[i]; return (uint32_t)(t / 100); }      // the sender's time in a packet as it came in, in seconds
   void slept(uint32_t ms);                     // after standby: our time is only a guess again
   bool busy() const { return sending || callStage || outN || repN || fixN || hurtN; }
   int hopChannel(int k) { return pieceChannel(baseSlot, k, baseSp); }   // where the packet in the air goes for its k-th piece
@@ -96,7 +97,7 @@ class Link {
   bool mayStart(Speed sp, uint64_t slot, int phase);
   uint8_t out[256]; size_t outN = 0; Speed outSp = FAR, baseSp = FAR; bool fast = false, sharedOnly = false;
   int startAt = 150; uint64_t startSlot = ~0ull;   // a fresh random starting moment every second, so two units rarely begin together
-  int callStage = 0, callCh = 0; bool calling = false; uint64_t callAt = 0, expectUntil = 0; uint8_t callP[64]; size_t callN = 0;
+  int callStage = 0, callCh = 0; struct Called { int ch = -1; uint64_t at = 0; } called[6]; int calledN = 0; bool calling = false; uint64_t callAt = 0, expectUntil = 0; uint8_t callP[64]; size_t callN = 0;
   uint64_t longBlock = ~0ull; uint8_t longPerm[CHANNELS]; bool repAgain = false; uint64_t heldRep = 0;     // a LONG answer goes out a second time in the next LONG second
   int longChannel(uint64_t slot, int k);
   int pieceChannel(uint64_t slot, int k, Speed sp) { return calling ? callChannel(callCh, k) : sp == LONG ? longChannel(slot, k) : sp == CLEAR ? walkChannel(slot, turn + k, TURNS) : sp == FAST ? walkChannel(slot, k, 5) : channel(slot, k); }
@@ -118,6 +119,6 @@ class Link {
   uint16_t answerSeen = 0; uint8_t lastId[10] = {0};      // which bytes of the answer we wait for have been seen
   uint32_t doneSum = 0; uint64_t doneUntil = 0;  // this text is already in: its second copy needs no second answer
   size_t join(uint8_t* p, size_t n); size_t whole(uint8_t* p, size_t n); void awaitSecond(size_t n); uint64_t nextLong() const;
-  void call(); void adopt(int64_t off, uint8_t r); static int64_t dist(int64_t a) { return a < 0 ? -a : a; }
+  bool call(); void adopt(int64_t off, uint8_t r); static int64_t dist(int64_t a) { return a < 0 ? -a : a; }
 };
 }  // namespace hop
