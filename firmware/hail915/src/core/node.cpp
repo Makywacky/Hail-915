@@ -233,7 +233,7 @@ size_t Node::makePacket(uint8_t* o) {
   if (talking != SILENT || talkFrom) return 0;                                    // texts wait until the talking is over
   if (trial.who && past(now, trial.at)) {
     if (trial.wait) trialDone(false, 0); Contact* c = find(trial.who); if (!c || c->state != FRIENDS || now - trial.startAt > 3600000) trialStop();
-    else if (c->k.ready) { trial.longer = !trial.longer; mode = trial.longer ? M_LONG : M_FAR; trial.seq = next(); trial.wait = answer = true; trial.sent[trial.longer]++; trial.at = now + 9000 + hal.rnd() % 1500; used(); Out x; x.type = KEY; x.to = trial.who; x.seq = trial.seq; n = contents(o, head(o, KEY, x.to, x.seq), x); o[HEAD] |= 2; sentPackets++; return n; }
+    else if (c->k.ready) { trial.longer = !trial.longer; mode = trial.longer ? M_LONG : M_FAR; trial.seq = next(); trial.wait = answer = true; trial.sent[trial.longer]++; trial.at = now + 13500 + hal.rnd() % 1500; used(); Out x; x.type = KEY; x.to = trial.who; x.seq = trial.seq; n = contents(o, head(o, KEY, x.to, x.seq), x); o[HEAD] |= 2; sentPackets++; return n; }
   }
   bool text = false; if (clipState == SENDING_FAR && clipWent) for (Out& x : out) if (x.used && x.type == TEXT && past(now, x.at) && canSend(x)) { Contact* c = find(x.to); text |= c && c->heard && !c->asleep && now - c->heardAt < 120000; }
   clipWent = false; if (!text && (n = clipPacket(o, now))) { clipWent = true; sentPackets++; return n; }      // a voice message can take minutes: a text may go between two of its parts
@@ -293,7 +293,7 @@ size_t Node::makePacket(uint8_t* o) {
     if (!posAtMs || gap > 60000 || (gap > posGap && moved > 15)) {
       uint16_t q = next(); n = whereAmI(o, head(o, POSITION, ANYONE, q), q);
       bool lost = false; for (int i = 0; i < nContacts; i++) lost |= contacts[i].sharing && (!contacts[i].heard || now - contacts[i].heardAt > 90000);
-      mode = lost && ++broadcasts % 3 == 0 ? M_LONG : M_FAR; posAtMs = now; int around = 1; for (Near& r : nears) around += r.number && now - r.at < 180000; if (around < 2) around = 2; posGap = (9000 + hal.rnd() % 5000) * around / 2;      // more Hails around: less often, so that texts get their turn
+      mode = lost && ++broadcasts % 3 == 0 ? M_LONG : M_FAR; posAtMs = now; int around = 1; for (Near& r : nears) around += r.number && now - r.at < 180000; around = around < 2 ? 2 : around > 5 ? 5 : around; posGap = (9000 + hal.rnd() % 5000) * around / 2;      // more Hails around: less often, so that texts get their turn
       lastSent = fix; sentPackets++; return n;
     }
   }
@@ -387,7 +387,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
     left &= ~(uint32_t)g32(b + 2); rounds = 0; gotAny = true; clipAt = now; startRound(); if (!left) { clipState = ARRIVED; if (fastOn) fastUntil = now + 20000; } touch(false); return;
   }
   if (ty == ACK) {
-    if (trial.wait && sealed && from == trial.who && s == trial.seq) { trialDone(true, rssi); return; }
+    if (trial.wait && sealed && from == trial.who && s == trial.seq) { trialDone(true, rssi); trial.at -= 4500; return; }      // the next one after about ten seconds, but an answer may take longer
     if (talking == REACHING && sealed && from == talkTo && s == (uint16_t)talkSeq) { talking = LIVE; fastOn = true; fastUntil = now + 60000; talkAt = reportAt = now; talkWait = 0; touch(false); return; }
     if (clipState == CALLING && sealed && from == clipTo && s == clipId) { clipState = SENDING_FAST; fastOn = true; fastUntil = now + 45000; clipAt = now + 200; rounds = 0; startRound(); touch(false); return; }
     for (Out& o : out) if (o.used && (sealed ? o.to == from : realOf(o.to) == from) && o.seq == s && (sealed || o.type == REQUEST || o.type == ACCEPT || o.type == REMOVE)) {

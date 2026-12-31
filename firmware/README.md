@@ -9,7 +9,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - A number you pick is checked over the radio for 3 minutes: a Hail in range that has it says so, without giving its name. **Nobody can check the ones out of range**, because there is no central list. A duplicate elsewhere cannot read your messages: a friend is whoever has the key, the number is only bound to it. You can even have two friends with the same number, as separate contacts. The second one has to ask you.
 - Add someone by number, or from Nearby. They accept or decline. Only friends can write to you.
 - A tick means the text arrived. Without one it is still waiting, and goes out when the friend is heard again.
-- Positions go out every 9 to 14 s while moving with one other Hail around, less often with more of them (every 35 to 55 s with eight), and every minute while still, only to the friends you pick (up to 8), for the time you pick.
+- Positions go out every 9 to 14 s while moving with one other Hail around, less often with more of them (every 22 to 35 s with five or more), and every minute while still, only to the friends you pick (up to 8), for the time you pick.
 - Up to 32 contacts. The last 150 messages are kept.
 - **Left or right hand:** Settings (on the Me page) swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
 
@@ -117,12 +117,12 @@ Simulated hunting groups in forest: 1 W, full whips, everyone walking around in 
 
 | Group | Area | Texts arrive, direct only | With the mesh | Half of all texts there within | Friends live on the map, direct / mesh |
 | --- | --- | --- | --- | --- | --- |
-| 5 people | 2.5 x 2.5 km | 92% | 100% | 10 s | 89% / 98% |
-| 5 people | 4 x 4 km | 72% | 95% | 22 s | 64% / 83% |
-| 5 people | 5.5 x 5.5 km | 52% | 72% | 54 s | 43% / 53% |
-| 8 people | 2.5 x 2.5 km | 94% | 100% | 19 s | 88% / 93% |
-| 8 people | 4 x 4 km | 77% | 97% | 31 s | 64% / 79% |
-| 8 people | 5.5 x 5.5 km | 56% | 83% | 70 s | 44% / 57% |
+| 5 people | 2.5 x 2.5 km | 92% | 100% | 11 s | 89% / 98% |
+| 5 people | 4 x 4 km | 71% | 94% | 23 s | 63% / 82% |
+| 5 people | 5.5 x 5.5 km | 50% | 69% | 62 s | 43% / 52% |
+| 8 people | 2.5 x 2.5 km | 94% | 100% | 21 s | 89% / 93% |
+| 8 people | 4 x 4 km | 77% | 97% | 36 s | 65% / 80% |
+| 8 people | 5.5 x 5.5 km | 57% | 82% | 71 s | 44% / 59% |
 
 More people means more traffic on the same channels, so it gets slower. This has never run on real radios.
 
@@ -214,7 +214,7 @@ That is worth about 1 dB, so a little more range, and far fewer texts that hang 
 | Two friends, time until the tick, average | 2.4 s | 2.0 s |
 | Five friends, a text every 6 s, average | 4.0 s | 2.3 s |
 | The same without GPS | 9.2 s | 3.0 s |
-| Five Hails switched on without GPS, friends within, 9 of 10 | 276 s | 120 s |
+| Five Hails switched on without GPS, friends within, 9 of 10 | 276 s | 134 s |
 
 **City range stays about the same.** Simulated downtown at 1 W, street to street: 92% of texts arrive at 0.6 km, 74% at 0.8 km and 50% at 1 km. Over open ground 94% arrive at 9 km and 87% at 10 km. With a clean signal the tick comes 3 to 4 s later than in v4, because the answer waits for the second copy. The text does not.
 
