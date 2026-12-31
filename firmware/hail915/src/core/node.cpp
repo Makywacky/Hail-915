@@ -586,8 +586,8 @@ uint8_t Node::modeTo(uint32_t n, int tries) { Near* x = n == ANYONE ? nullptr : 
 uint32_t Node::nextHop(uint32_t dest, uint32_t not1, uint32_t not2, int tries, bool& known) {
   uint32_t now = t(); known = true; Near* d = nearOf(dest); if (d && not1 && now - d->at < (d->asleep ? 6 * 3600000u : 600000u) && d->missed < 2) return dest;       // we hear them ourselves
   if (tries % 3 != 2) for (Path& r : paths) if (r.dest == dest && now - r.at < 900000 && r.via != not1 && r.via != not2 && nearOf(r.via) && nearOf(r.via)->missed < 2 && !ghost(nearOf(r.via))) return r.via;
-  known = false; bool awake = false; for (Near& x : nears) awake |= x.number && x.missed < 2 && x.number != not1 && x.number != not2 && x.number != dest && !x.asleep && now - x.at < 170000; if (awake) return ANYONE;
-  Near* a[24]; int k = 0; for (int last = 0; last < 2 && !k; last++) for (Near& x : nears) if (ghost(&x) == last && x.number && x.number != not1 && x.number != not2 && (not1 || x.number != dest) && x.missed < 4 && now - x.at < 6 * 3600000u) a[k++] = &x;      // all asleep: call them one by one
+  known = false; bool awake = false; for (Near& x : nears) awake |= x.number && x.missed < 2 && x.number != not1 && x.number != not2 && x.number != dest && !x.asleep && now - x.at < 170000; if (awake && tries % 3 != 1) return ANYONE;      // nobody took it on: next call one who sleeps
+  Near* a[24]; int k = 0; for (int last = 0; last < 2 && !k; last++) for (Near& x : nears) if (ghost(&x) == last && x.number && (!awake || x.asleep) && x.number != not1 && x.number != not2 && (not1 || x.number != dest) && x.missed < 4 && now - x.at < 6 * 3600000u) a[k++] = &x;      // all asleep: call them one by one
   if (!k) return ANYONE; known = true; return a[turn++ % k]->number;
 }
 Node::Seen* Node::seenId(uint32_t from, uint32_t to, uint16_t s, uint8_t ty, bool make) {

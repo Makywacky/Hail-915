@@ -118,7 +118,7 @@ Every Hail passes on texts, friend requests and live positions for others, up to
 - **Direct first:** a friend who was heard in the last 2 minutes gets four direct tries before others are asked.
 - **Paths:** each Hail remembers whom it hears, and through whom it heard others. A known path is used first. Whoever misses twice is dropped, and then everyone who hears the text passes it on, holding back when somebody else already did.
 - **Answers** go back the same way. A Hail that knows a text has arrived answers for the receiver, so it is not carried twice.
-- **Sleeping Hails** in between are called awake one by one.
+- **Sleeping Hails** in between are called awake one by one, also when others are awake but did not take the text on. Through one or two sleeping Hails a text takes 44 s on average (was 48), simulated.
 - **Live positions** go through others about every 75 seconds or slower, only when a friend is out of direct reach. Voice clips are never passed on.
 - **Private:** those in between cannot read what they carry, and do not learn who it is from or for.
 
