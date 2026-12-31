@@ -58,13 +58,15 @@ r('R9','100k','5V_EN','GND',(60.0,10.6,0),G)
 ss34('D2','+5V','SYS',(47.5,5.8,90),G)
 # ---------------------------------------------------------------- radio
 G='RADIO'
-add('U6','Local','E32-900M30S','E32-900M30S','Local:E32-900M30S',{**{i:'GND' for i in(1,2,3,4,5,11,12,17,18,26,28)},6:'LORA_RXEN',7:'LORA_TXEN',8:None,9:'+5V',10:'+5V',13:None,14:None,15:None,16:None,19:'LORA_DIO1',20:'LORA_DIO0',21:None,22:'LORA_MISO',23:'LORA_MOSI',24:'LORA_SCK',25:'LORA_NSS',27:'RF_ANT'},(20,67.7,270),G)
+add('U6','Local','E32-900M30S','E32-900M30S','Local:E32-900M30S',{**{i:'GND' for i in(1,2,3,4,5,11,12,17,18,26,28)},6:'LORA_RXEN',7:'LORA_TXEN',8:None,9:'+5V',10:'+5V',13:None,14:None,15:None,16:None,19:'LORA_DIO1',20:'LORA_DIO0',21:None,22:'LORA_MISO',23:'LORA_MOSI',24:'LORA_SCK',25:'LORA_NSS',27:'RF_PAD'},(20,67.7,270),G)
 add('J3','Connector','Conn_Coaxial','COAX (only if the radio socket is dead)','Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical',{1:'RF_ANT',2:'GND'},(11.2,50.8,90),G)
+# joins the radio's antenna pad to J3. Left open, so the wire to J3 does not load the radio's own antenna socket
+add('JP1','Connector_Generic','Conn_01x02','SOLDER LINK, open','Local:SOLDER_LINK_RF',{1:'RF_PAD',2:'RF_ANT'},(0,0,0),G)
 c('C12',u10,'+5V',(42.6,75.4,0),G); c('C13',u10,'+5V',(42.6,77.2,0),G); c('C14',n100,'+5V',(42.6,79.0,0),G)
 r('R10','10k','LORA_TXEN','GND',(29.6,32.4,180),G); r('R11','10k','LORA_RXEN','GND',(29.6,30.4,180),G)
 # ---------------------------------------------------------------- MCU
 G='ESP32-S3'
-e={1:'GND',2:'+3V3',3:'ESP_EN',4:'PWR_BTN',5:'5V_EN',6:'PER_EN',7:'BAT_SENSE',8:'TOUCH_INT',9:'I2S_DOUT',10:'I2S_BCLK',11:'I2S_WS',12:'AMP_EN',13:'USB_DN',14:'USB_DP',15:'GPS_TX',16:'VIB',17:'LORA_RXEN',18:'LORA_TXEN',19:'LORA_NSS',20:'LORA_SCK',21:'LCD_CS',22:'LORA_MOSI',23:'LORA_MISO',24:'LCD_DC',25:'LCD_MOSI',26:'LCD_SCK',27:'TALK',28:None,29:None,30:None,31:'LORA_DIO0',32:'LCD_BL',33:'LORA_DIO1',34:'LCD_MISO',35:'I2C_SCL',36:'I2C_SDA',37:'SD_CS',38:'VBUS_SENSE',39:'I2S_DIN',40:'GND',41:'GND'}
+e={1:'GND',2:'+3V3',3:'ESP_EN',4:'PWR_BTN',5:'5V_EN',6:'PER_EN',7:'BAT_SENSE',8:'TOUCH_INT',9:'I2S_DOUT',10:'I2S_BCLK',11:'I2S_WS',12:'AMP_EN',13:'USB_DN',14:'USB_DP',15:'GPS_TX',16:'VIB',17:'LORA_RXEN',18:'LORA_TXEN',19:'LORA_NSS',20:'LORA_SCK',21:'LCD_CS',22:'LORA_MOSI',23:'LORA_MISO',24:'LCD_DC',25:'MOSI_R',26:'SCK_R',27:'TALK',28:None,29:None,30:None,31:'LORA_DIO0',32:'LCD_BL',33:'LORA_DIO1',34:'LCD_MISO',35:'I2C_SCL',36:'I2C_SDA',37:'SD_CS',38:'VBUS_SENSE',39:'I2S_DIN',40:'GND',41:'GND'}
 add('U1','RF_Module','ESP32-S3-WROOM-1','ESP32-S3-WROOM-1-N16R8','RF_Module:ESP32-S3-WROOM-1',e,(53.1,38.5,270),G)
 c('C15',n100,'+3V3',(57.6,24.2,90),G)
 r('R12','10k','+3V3','ESP_EN',(55.8,24.2,270),G); c('C16',n100,'ESP_EN',(54.0,24.2,90),G)
@@ -85,6 +87,7 @@ c('C30',n100,'3V3P',(0,0,0),G)
 for k,n in enumerate(('TP_XL','TP_YU','TP_XR','TP_YD')): c(f'C{31+k}','1n 50V',n,(0,0,0),G)      # quiet the noise of the screen light and the SPI lines
 r('R26','2R2','3V3P','LED_AN',(0,0,0),G); add('Q3','Transistor_FET','AO3400A','AO3400A',S23,{1:'LCD_BL',2:'GND',3:'LED_K'},(0,0,0),G); r('R27','100k','LCD_BL','GND',(0,0,0),G)
 c('C29',n100,'3V3P',(0,0,0),G)
+for q,a,b in(('R37','SCK_R','LCD_SCK'),('R38','MOSI_R','LCD_MOSI')): add(q,'Device','R','33R','Resistor_SMD:R_0402_1005Metric',{1:a,2:b},(0,0,0),G)     # slower edges on the screen wires: less noise in the radio band
 G='MAP CARD'
 add('J9','Connector_Generic','Conn_01x11','microSD DM3AT push-push','Connector_Card:microSD_HC_Hirose_DM3AT-SF-PEJM5',{1:None,2:'SD_CS',3:'LCD_MOSI',4:'3V3P',5:'LCD_SCK',6:'GND',7:'LCD_MISO',8:None,9:None,10:None,11:'GND'},(0,0,0),G)
 r('R28','10k','3V3P','SD_CS',(0,0,0),G); c('C21',n100,'3V3P',(0,0,0),G); c('C22',u10,'3V3P',(0,0,0),G)

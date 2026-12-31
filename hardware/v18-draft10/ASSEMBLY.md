@@ -1,4 +1,4 @@
-# Hail 915 v18 draft 8: putting it together, 31 December 2026
+# Hail 915 v18 draft 10: putting it together, 31 December 2026
 Never built. For case v10. Practise the soldering on a spare blank board first.
 
 ## 1. Check the battery's polarity first
@@ -11,7 +11,7 @@ The BL-5C has three contacts at one short end. The outer two are used. Its label
 ## 2. Solder on the back of the board
 1. USB-C socket, ESP32-S3, radio.
 2. The USB-C legs end flush with the front, under the glass. Do not trim them. Solder from the back, no bump over 0.2 mm on the front, and cover the spots with heat-proof tape.
-3. First power-up from USB with a current limit, before anything else goes on.
+3. First power-up, before anything else goes on: steps 1 to 5 of FIRST-POWER-UP.md.
 4. GPS module flat on the board, its five pads to J7. GPS antenna glued beside it, ceramic side toward the back cover, below the row of J7 joints. It should end at least 1 mm before the radio's solder joints.
 5. Speaker wires to J6, motor wires to J5. They pass over the top edge of the board.
 

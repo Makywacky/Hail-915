@@ -20,6 +20,7 @@ for fp in b.GetFootprints():
         o=z.Outline().Outline(0); pts=[(o.CPoint(k).x/m-OX,o.CPoint(k).y/m-OY) for k in range(o.PointCount())]; print(fp.GetReference(),'keepout',z.GetLayerSet().FmtHex()[-8:],pts)
         polys.append((-3,1 if fp.GetReference()=='J9' else 7,0,fp.GetReference()+'.k',0,0,pts))
 a,c,d,e=SLOT; g=.18; polys.append((-3,7,0,'slot',0,0,[(a-g,c-g),(d+g,c-g),(d+g,e+g),(a-g,e+g)]))
+polys.append((-3,1,0,'gps',0,0,[(50.0,37.0),(61.2,37.0),(61.2,52.2),(50.0,52.2)]))   # whole front ground under the GPS antenna
 with open(sys.argv[2],'w') as o:
     o.write(f'{len(nets)}\n'); [o.write(f"{n} {3 if n in P5 else 2 if n in P2 else 1 if n=='RF_ANT' else 0}\n") for n in nets]
     o.write(f'{len(polys)}\n')

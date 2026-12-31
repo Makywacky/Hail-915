@@ -1,5 +1,11 @@
-# Hail 915 board v18 draft 8 with case v10, 31 December 2026
-Not ordered, not built. Replaces draft 7 and case v9. Outside size 65 x 111.6 x 11.1 mm (0.7 mm thicker than before).
+# Hail 915 board v18 draft 10 with case v10, 31 December 2026
+Not ordered, not built. Replaces drafts 8 and 9. The case is the same, v10. Outside size 65 x 111.6 x 11.1 mm (0.7 mm thicker than before).
+
+## Changed since draft 8
+- **Quieter screen wires:** 33 ohm resistors (R37, R38) at the ESP32 on the screen's clock and data lines. They slow the edges, because a harmonic of a 40 MHz clock lands at 920 MHz, inside the radio's band.
+- **Cleaner antenna path:** the wire to the spare antenna socket J3 used to hang on the radio's antenna pad all the time. It now ends at an open solder link (JP1). Calculated, that wire could cost roughly 0.15 dB. Only if the radio's own socket turns out dead: fit J3 and close JP1 with a drop of solder.
+- **GPS:** no wire crosses the ground copper right under the GPS antenna.
+- No pin of the processor changed.
 
 ## Changed since draft 7
 - **Swappable BL-5C battery** instead of a soldered 504050. Two spring contacts (YZF0027-21070-01, LCSC C5203985) on the board press on the battery's two outer contacts. The factory can fit them.
@@ -29,9 +35,14 @@ Behind the GPS antenna there is only 0.8 mm of air and the plastic back. It look
 - Messages stay saved during a swap. The clock comes back from GPS or from the other messenger. With USB plugged in it should stay on during a swap, which is not tested.
 
 ## Checked by computer
-- All 383 pads match the circuit, no open connection, no spacing fault. Five courtyard overlaps are left on purpose.
-- Narrowest line 0.15 mm, smallest hole 0.3 mm, copper 0.3 mm from the edge. 95 parts are placed by the factory.
+- All 389 pads match the circuit, no open connection, no spacing fault. Four courtyard overlaps are left on purpose.
+- Narrowest line 0.15 mm, smallest hole 0.3 mm, copper 0.3 mm from the edge. 97 parts are placed by the factory.
 - Case v10, closed and with card opening: no collisions. Door and battery movement: free.
+
+## Calculated losses and heat
+- Copper between the battery and the radio, with the wide areas: about 20 milliohm. The battery itself has about 150, the three transistor stages about 100 together, so better copper would gain almost nothing.
+- Charging from USB for a long time: the area around the charger gets about 37 C warmer than the air in the case, the 3.3 V chip about 18 C. Long talking: the 5 V chip about 30 C.
+- Out of 100 other layouts tried, none was better by more than about 1 C or 5 milliohm.
 
 ## Not proven yet
 1. Which outer contact of the BL-5C is plus.
@@ -40,4 +51,4 @@ Behind the GPS antenna there is only 0.8 mm of air and the plastic back. It look
 4. Speaker loudness, antenna details of the set that arrives.
 
 ## Files
-PARTS.md, QUOTE.md, ASSEMBLY.md, kicad/, factory-files/, tools/. The case is in ../case-v10/: hail-915-case-v10.step to edit, NEW-CASE-RULES.md, and the print files (.stl).
+PARTS.md, QUOTE.md, ASSEMBLY.md, FIRST-POWER-UP.md, kicad/, factory-files/, tools/. The case is in ../case-v10/: hail-915-case-v10.step to edit, NEW-CASE-RULES.md, and the print files (.stl).

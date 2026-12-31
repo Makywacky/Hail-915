@@ -1,6 +1,6 @@
 # Hail 915 hardware: board v18 and case v10
 
-**Current design:** board v18 draft 8 and case v10. Checked by computer, **never built**. Order the smallest batch first.
+**Current design:** board v18 draft 10 and case v10. Checked by computer, **never built**. Order the smallest batch first.
 
 ![Case v10: front, back, battery bay, inside](case-v10/hail-915-case-v10.png)
 
@@ -8,12 +8,12 @@
 
 | Folder or file | For |
 | --- | --- |
-| [`v18-draft8/`](v18-draft8/) | the board: overview, KiCad files, circuit as PDF, 3D model |
-| [`v18-draft8/factory-files/`](v18-draft8/factory-files/) | gerbers, parts list and placement for JLCPCB |
-| [`v18-draft8/PARTS.md`](v18-draft8/PARTS.md), [`QUOTE.md`](v18-draft8/QUOTE.md), [`ASSEMBLY.md`](v18-draft8/ASSEMBLY.md) | what to buy, what the board costs, how to put it together |
+| [`v18-draft10/`](v18-draft10/) | the board: overview, KiCad files, circuit as PDF, 3D model |
+| [`v18-draft10/factory-files/`](v18-draft10/factory-files/) | gerbers, parts list and placement for JLCPCB |
+| [`v18-draft10/PARTS.md`](v18-draft10/PARTS.md), [`QUOTE.md`](v18-draft10/QUOTE.md), [`ASSEMBLY.md`](v18-draft10/ASSEMBLY.md), [`FIRST-POWER-UP.md`](v18-draft10/FIRST-POWER-UP.md) | what to buy, what the board costs, how to put it together and test it |
 | [`case-v10/`](case-v10/) | the case: STEP to edit, print files, and [what a new case must respect](case-v10/NEW-CASE-RULES.md) |
 
-The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft8/README.md#measured-gaps).
+The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft10/README.md#measured-gaps).
 
 **Older, replaced:** board v17 (files in this folder and `order/`, [its build guide](README-v17.md)), `v18-draft7/` and `case-v9-draft/`.
 
