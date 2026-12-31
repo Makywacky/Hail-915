@@ -56,7 +56,7 @@ uint32_t Node::toWire(uint32_t n, bool removed) {
   if (c && k == &c->k) { c->labels.update(k->tag, period()); return c->labels.v[1]; } Labels l; l.update(k->tag, period()); return l.v[1];
 }
 uint32_t Node::fromWire(uint32_t v) {
-  if (v <= NUMBER_MAX || v == ANYONE) return v; if (nightLabel && v == nightLabel) return number;      // a neighbour may only know the label we had when we said good night
+  if (v <= NUMBER_MAX || v == ANYONE) return v; for (uint32_t x : nightLabel) if (x == v) return number;      // a neighbour may only know the label we had when we said good night, or missed that and knows an earlier one
   uint32_t p = period(); mine.update(tag, p); for (uint32_t x : mine.v) if (x == v) return number;
   for (int i = 0; i < nContacts; i++) { Contact& c = contacts[i]; if (!c.k.ready || !c.k.tagged) continue; c.labels.update(c.k.tag, p); for (uint32_t x : c.labels.v) if (x == v) return c.number; }
   for (Gone& g : gone) if (g.number && g.k.tagged) { Labels l; l.update(g.k.tag, p); for (uint32_t x : l.v) if (x == v) return g.number; } return v;
@@ -103,7 +103,7 @@ size_t Node::wire(uint8_t* o, size_t n) {
   if (sealed) { if (ty != ACK) { o[9] = ctr >> 16; o[10] = ctr >> 24; } me = wiring ? wiring->wFrom : meFor(to, ty == REMOVE); p24(o + 3, wiring ? wiring->wTo : toWire(to, ty == REMOVE)); }
   else p24(o + 3, real);
   if (!sealed && (ty == WHO || ty == SLEEPING || ((ty == WAKE || ty == ACK) && to > NUMBER_MAX))) me = label();
-  if (ty == SLEEPING) nightLabel = label();
+  if (ty == SLEEPING) { nightLabel[0] = label(); Labels l; l.update(tag, period() - 1); nightLabel[1] = l.v[1]; nightLabel[2] = l.v[0]; }
   if (ty == ACK) { p24(o + 3, replyTo); me = replyFrom; }        // the same names as in the packet we answer: whoever carried it knows the way back
   p24(o + 6, me); if (mesh) { p24(o + HEAD + 1, me); p24(o + HEAD + 4, toWire(g24(o + HEAD + 4))); }
   o[2] = (sealed ? SEALED : OPEN) << 4 | nib; return n;
