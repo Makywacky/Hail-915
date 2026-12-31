@@ -646,7 +646,8 @@ bool Node::wakesMe(const uint8_t* p, size_t n, uint32_t sentAt) {
   if (sentAt && sentAt / LABEL_SECONDS != period()) { atTime = sentAt; bool yes = wakesMe(p, n); atTime = 0; if (yes) return true; }
   if (n < HEAD || p[0] != 'M' || p[1] != 'z' || (p[2] & 15) != WAKE) return false; uint32_t to = g24(p + 3), from = fromWire(g24(p + 6)); bool sealed = p[2] >> 4 == SEALED;
   if (fromWire(to) != number) return false;
-  if (sealed) { uint8_t x[1]; size_t l = n - HEAD; uint32_t ctr = (uint32_t)g16(p + 9) << 16 | g16(p + 11); if (g24(p + 6) <= NUMBER_MAX) if (uint32_t w = opener(from, [&](uint32_t who) { size_t j = n - HEAD; return unseal(WAKE, who, ctr, p + HEAD, j, x); })) from = w; Contact* c = find(from); return c && c->state != NONE && (!c->wakeCtr || (int32_t)(ctr - c->wakeCtr) > 0) && unseal(WAKE, from, ctr, p + HEAD, l, x) && !l; }
+  if (sealed) { uint8_t x[MAX_PACKET]; size_t l = n - HEAD;      // room for whatever comes in: a forged call may be longer than ours
+    uint32_t ctr = (uint32_t)g16(p + 9) << 16 | g16(p + 11); if (g24(p + 6) <= NUMBER_MAX) if (uint32_t w = opener(from, [&](uint32_t who) { size_t j = n - HEAD; return unseal(WAKE, who, ctr, p + HEAD, j, x); })) from = w; Contact* c = find(from); return c && c->state != NONE && (!c->wakeCtr || (int32_t)(ctr - c->wakeCtr) > 0) && unseal(WAKE, from, ctr, p + HEAD, l, x) && !l; }
   if (p[2] >> 4 != OPEN) return false;
   uint32_t now = t(); if (strangerAt && now - strangerAt >= 600000) strangers = 0;
   if (strangerAt && now - strangerAt < (relay && strangers < 8 && (nearOf(from) || to > NUMBER_MAX) ? 30000u : 600000u)) return false; strangerAt = now; if (strangers < 8) strangers++; return true;   // someone new, at most every 10 minutes. A neighbour who has something to pass on a little more often: they know our label
