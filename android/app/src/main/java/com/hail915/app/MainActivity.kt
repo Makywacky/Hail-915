@@ -51,17 +51,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
-val Ink = Color(0xFF121514); val Card = Color(0xFF1F2423); val Card2 = Color(0xFF2D3432); val Paper = Color(0xFFF2F4F1); val Dim = Color(0xFFA3ADA8); val Hot = Color(0xFFFF8348); val OnHot = Color(0xFF1E0D04); val Good = Color(0xFF5BD18B); val Bad = Color(0xFFFF6B62)
-private val colors = darkColorScheme(primary = Hot, onPrimary = OnHot, background = Ink, onBackground = Paper, surface = Ink, onSurface = Paper, surfaceVariant = Card, onSurfaceVariant = Dim, surfaceContainer = Card, surfaceContainerHigh = Card, surfaceContainerHighest = Card2, secondaryContainer = Card2, onSecondaryContainer = Paper, outline = Dim, outlineVariant = Card2, error = Bad)
-
 enum class Tab(val title: String) { CHATS("Chats"), MAP("Map"), FRIENDS("Friends"), HAIL("Hail") }
 
 class MainActivity : ComponentActivity(), LocationListener {
     private var goTo by mutableIntStateOf(0)
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (b == null) goTo = intent.getIntExtra("chat", 0)      // not again after the phone is turned
+        super.onCreate(b); Look.begin(this, resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (b == null) goTo = intent.getIntExtra("chat", 0)      // not again after the phone is turned
         if (BuildConfig.DEBUG) intent.getStringExtra("test")?.let { Hail.choose(it) }
-        setContent { MaterialTheme(colorScheme = colors) { Surface(Modifier.fillMaxSize()) { Root(goTo, { goTo = 0 }, ::lend) } } }
+        setContent { Themed { Surface(Modifier.fillMaxSize()) { Root(goTo, { goTo = 0 }, ::lend) } } }
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); i.getIntExtra("chat", 0).let { if (it != 0) goTo = it } }
     override fun onStart() { super.onStart(); Hail.visible = true; if (Hail.chosen != null) LinkService.start(this); lend() }
@@ -86,7 +83,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     if (Hail.chosen == null) { Scaffold(snackbarHost = { SnackbarHost(snack) }) { Setup(Modifier.padding(it)) }; return }
     val info = Hail.info
     if (Hail.connected && info != null && info.name.isEmpty()) NameDialog("What should others call you?", "", null) { Hail.name(it) }
-    val c = Hail.find(chat); if (chat != 0 && c != null) { BackHandler { chat = 0 }; Chat(c, snack) { chat = 0 }; return }
+    val c = Hail.find(chat); if (chat != 0 && c != null) { BackHandler { chat = 0 }; Chat(c, snack, { tab = Tab.MAP; chat = 0 }) { chat = 0 }; return }
     Scaffold(snackbarHost = { SnackbarHost(snack) }, bottomBar = {
         NavigationBar(containerColor = Card) { for (t in Tab.entries) NavigationBarItem(tab == t, { tab = t }, modifier = Modifier.testTag(t.name), label = { Text(t.title) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Hot, selectedIconColor = OnHot, selectedTextColor = Paper), icon = {
             val n = when (t) { Tab.CHATS -> Hail.contacts.sumOf { it.unread }; Tab.FRIENDS -> Hail.contacts.count { it.state == Friendship.ASKS_ME }; else -> 0 }
@@ -145,7 +142,7 @@ class MainActivity : ComponentActivity(), LocationListener {
 // ---------------------------------------------------------------- chats
 @Composable private fun Title(s: String, extra: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(20.dp, 16.dp, 12.dp, 8.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) { Text(s, Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.SemiBold); extra() }
 @Composable private fun Empty(a: String, b: String, button: String? = null, on: () -> Unit = {}) = Column(Modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) { Text(a, fontSize = 18.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center); Spacer(Modifier.height(8.dp)); Text(b, color = Dim, textAlign = TextAlign.Center); if (button != null) { Spacer(Modifier.height(20.dp)); Button(on) { Text(button) } } }
-@Composable fun Face(c: Contact, size: Int = 46) = Box(Modifier.size(size.dp).clip(CircleShape).background(faceColor(c.number)), Alignment.Center) { Text(initial(c.title), color = Ink, fontWeight = FontWeight.Bold, fontSize = (size * .42).sp) }
+@Composable fun Face(c: Contact, size: Int = 46) = Box(Modifier.size(size.dp).clip(CircleShape).background(faceColor(c.number)), Alignment.Center) { Text(initial(c.title), color = Color(0xFF121514), fontWeight = FontWeight.Bold, fontSize = (size * .42).sp) }
 fun faceColor(n: Int) = listOf(0xFFFFB38A, 0xFF9FD8C0, 0xFFA9C7F5, 0xFFE8C46C, 0xFFD9B3E8, 0xFFB9D67A).let { Color(it[n % it.size]) }
 fun ago(s: Long) = when { s < 60 -> "just now"; s < 3600 -> "${s / 60} min ago"; s < 86400 -> "${s / 3600} h ago"; else -> "${s / 86400} d ago" }
 fun state(c: Contact) = when { c.state == Friendship.ASKED -> "Waiting for them to accept"; c.state == Friendship.ASKS_ME -> "Wants to be friends"; c.calling -> "Waking their Hail"; c.asleep -> "On standby"; c.heardAgo == null -> "Not heard yet"; else -> "Heard ${ago(c.heardAgo)}" + over(c) }
@@ -163,7 +160,7 @@ fun over(c: Contact) = when (c.hops) { 0 -> ""; 1 -> ", through 1 Hail"; 2 -> ",
 
 private val QUICK = listOf("OK", "Yes", "No", "On my way", "Where are you?", "Wait for me", "I made it", "Heading back", "I need help")
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun Chat(c: Contact, snack: SnackbarHostState, back: () -> Unit) {
+@Composable private fun Chat(c: Contact, snack: SnackbarHostState, toMap: () -> Unit, back: () -> Unit) {
     val x = LocalContext.current; val all = remember(Hail.texts, c.number) { Hail.store.chat(Hail.me, c.number).asReversed() }; val draft = Hail.draft(c.number); var more by remember { mutableStateOf(false) }; val list = rememberLazyListState()
     DisposableEffect(c.number) { Hail.openChat = c.number; Hail.read(c.number); LinkService.clear(x, c.number); onDispose { Hail.openChat = null } }
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -184,6 +181,7 @@ private val QUICK = listOf("OK", "Yes", "No", "On my way", "Where are you?", "Wa
         LazyColumn(Modifier.padding(p).consumeWindowInsets(p).fillMaxSize(), list, reverseLayout = true, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) { items(all, { it.id }) { t ->
             val mine = t.state != Sent.INCOMING; Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 Text(t.text, Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp)).background(if (mine) Hot else Card).padding(14.dp, 9.dp), color = if (mine) OnHot else Paper, fontSize = 16.sp)
+                placeIn(t.text)?.let { TextButton({ Hail.pin = it; toMap() }) { Text("Show on the map", color = Hot) } }
                 Text(time(t.at) + when (t.state) { Sent.INCOMING -> ""; Sent.WAITING -> ", waiting"; Sent.DELIVERED -> ", delivered" }, Modifier.padding(8.dp, 2.dp, 8.dp, 6.dp), color = Dim, fontSize = 12.sp)
             } } }
     }
@@ -252,6 +250,7 @@ fun where(c: Contact): String? { val p = c.place ?: return null; if (!c.live) re
             Toggle("Always awake for others", "No standby, so the battery lasts much shorter", i.relay == 2, Hail.connected && i.relay > 0) { Hail.relay(if (it) 2 else 1) }
             Toggle("Use this phone's location", "For a Hail without GPS, while this app is open", lending, true) { v -> if (v && ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) permit.launch(Manifest.permission.ACCESS_FINE_LOCATION) else { lending = v; Hail.lending = v; lend() } }
         }
+        ThemePicker()
         TextButton({ if (sure) Hail.forget() else sure = true }, Modifier.padding(horizontal = 8.dp)) { Text(if (sure) "Tap again to disconnect" else "Use another Hail", color = if (sure) Bad else Hot) }
         Text("From software 13 on, texts and positions are encrypted between friends. Compare the six-digit code on both Hails: open the friend there.", Modifier.padding(20.dp, 8.dp), color = Dim, fontSize = 13.sp)
     }

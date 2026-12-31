@@ -34,6 +34,7 @@ object Hail : LinkEvents {
     var problem by mutableStateOf<String?>(null)
     var chosen by mutableStateOf<String?>(null); private set
     var visible = false                                                  // the app is on screen
+    var pin by mutableStateOf<Place?>(null)                              // a place marked on the map
     var openChat: Int? = null                                            // on screen now, so no notification
     var arrived: (Contact?, Wired) -> Unit = { _, _ -> }
     var asked: (Contact) -> Unit = {}                                    // someone new wants to be friends

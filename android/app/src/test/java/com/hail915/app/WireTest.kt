@@ -13,5 +13,6 @@ class WireTest {
     @Test fun unknownIsIgnored() = assertNull(decode(byteArrayOf(99, 1, 2)))
     @Test fun fitting() { assertEquals("a".repeat(15), fit("a".repeat(15) + "ë", 16)); assertEquals("👍", fit("👍👍", 7)) }
     @Test fun numbers() { assertEquals("595-0122", pretty(5950122)); assertEquals(5950122, parseNumber("595-0122")); assertNull(parseNumber("595012")); assertNull(parseNumber("001-2345")); assertEquals("Same number as another friend", pretty(12345)) }
+    @Test fun places() { val p = Place(43.6205, -79.5132); assertEquals("Meet here: 43.62050, -79.51320", meetHere(p)); assertEquals(p, placeIn(meetHere(p))); assertEquals(p, placeIn("at 43.62050,-79.51320!")); for (s in listOf("", "at 5.30, 6.15", "99.12345, 10.12345", "1.2.34567, 8.1234", "43.62050")) assertNull(s, placeIn(s)) }
     @Test fun letters() { assertEquals("Z", initial("zoë")); assertEquals("👍", initial("👍 Bob")); assertEquals("?", initial("")); assertEquals("a b", plain("a\nb")) }
 }

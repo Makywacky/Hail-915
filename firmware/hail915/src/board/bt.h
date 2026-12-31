@@ -67,6 +67,7 @@ struct Bt {
   bool begin(const char* n) {
     if (up) return true; self() = this; strlcpy(name, n, sizeof name); if (!in) in = xStreamBufferCreate(4096, 1); if (!in || !radioOn()) return false;
     if (esp_bluedroid_init() != ESP_OK || esp_bluedroid_enable() != ESP_OK) return false;
+    for (auto t : {ESP_BLE_PWR_TYPE_DEFAULT, ESP_BLE_PWR_TYPE_ADV, ESP_BLE_PWR_TYPE_CONN_HDL0}) esp_ble_tx_power_set(t, ESP_PWR_LVL_P15);      // four times the usual: the antenna sits close behind the screen
     esp_ble_gap_register_callback(gap); esp_ble_gatts_register_callback(gatt); esp_ble_gatt_set_local_mtu(517); esp_ble_gap_set_device_name(name);
     uint8_t auth = ESP_LE_AUTH_REQ_SC_MITM_BOND, io = ESP_IO_CAP_OUT, size = 16, keys = ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK, only = ESP_BLE_ONLY_ACCEPT_SPECIFIED_AUTH_ENABLE;
     esp_ble_gap_set_security_param(ESP_BLE_SM_AUTHEN_REQ_MODE, &auth, 1); esp_ble_gap_set_security_param(ESP_BLE_SM_IOCAP_MODE, &io, 1); esp_ble_gap_set_security_param(ESP_BLE_SM_MAX_KEY_SIZE, &size, 1);

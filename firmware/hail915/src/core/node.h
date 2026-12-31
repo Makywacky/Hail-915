@@ -36,6 +36,7 @@ struct Hal {                                  // what the protocol needs from th
   virtual void hear(uint32_t from) {}         // a friend starts to talk
   virtual void sound(Quality, uint16_t at, const uint8_t*) {}      // one frame of it, at in units of 20 ms
   virtual void hearEnd() {}
+  virtual void tried(bool far, bool ok, int rssi) {}            // one packet of the range test: which mode, whether the answer came, and how strong it was
   virtual ~Hal() {}
 };
 
@@ -89,7 +90,7 @@ class Node {
   size_t nextPacket(uint8_t* out);            // 0 = nothing to send. Call only when the channel is quiet
   void received(const uint8_t* p, size_t n, int rssi, uint8_t mode = M_FAR);
 
-  static constexpr int MAX_TWICE = 130;        // longer texts (over 116 letters) go out once: two copies would need too many channels
+  static constexpr int MAX_TWICE = 130, MAX_CODED = 220;        // longer texts (over 116 letters) go out once a round: two copies would need too many channels. The same as in link.h
   static constexpr size_t SEAL = TAG; bool answer = false; bool twice = false;                        // the packet nextPacket just made is for one person, who will answer
   uint8_t mode = M_FAR, callCh = 0;           // how to send the packet nextPacket just made, and for M_CALL on which wake channel
   bool voiceMode();                           // true: use the fast mode now
@@ -123,6 +124,7 @@ class Node {
   void remove(uint32_t number);               // also declines a request
   void rename(uint32_t number, const char* called);
   bool sendText(uint32_t number, const char* text);
+  void forget(int i);                         // delete a message on this Hail. One that still waits is not sent any more
   bool share(uint32_t number, uint32_t seconds);   // 0 = until stopped
   void stopSharing(uint32_t number);
   bool sendClip(uint32_t number, const uint8_t* p, size_t n);   // tries the fast mode, falls back to the far one
@@ -138,6 +140,10 @@ class Node {
   int sharingWith() const;
   void setFix(const Fix& f) { fix = f; }
   void lookNearby();
+  // Range test: a small packet to one friend every few seconds, in FAR and LONG by turns, and what comes back. Walk away and see how far it goes
+  struct Trial { uint32_t who = 0, at = 0, startAt = 0; uint16_t seq = 0, sent[2] = {0}, got[2] = {0}; bool wait = false, longer = false, last = false; uint8_t row = 0; int16_t rssi = 0; } trial;      // [0] FAR, [1] LONG. row: how many were lost one after the other
+  struct Dot { int32_t lat, lon; uint8_t far, lng; } dots[150]; int nDots = 0;                    // where it worked. 0 not tried there, 1 lost, 2 arrived
+  bool trialStart(uint32_t number); void trialStop(); void trialDone(bool ok, int rssi);
   Contact* find(uint32_t number);             // by what they are filed under
   Contact* findReal(uint32_t n) { Contact* best = nullptr; for (int i = 0; i < nContacts; i++) if (contacts[i].real == n && (!best || contacts[i].state > best->state)) best = &contacts[i]; return best; }      // by the number they have
   bool twin(const Contact& c) const { for (int i = 0; i < nContacts; i++) if (&contacts[i] != &c && contacts[i].real == c.real) return true; return false; }
@@ -190,7 +196,7 @@ class Node {
   bool ghost(const Near* x) { return x->number > NUMBER_MAX && !x->asleep && t() - x->at > 170000; }      // no sign and no good night: left, or they go by another label now
   template <class X> void unanswered(X& x, uint32_t not1, uint32_t not2); void silent(uint32_t n);                    // they were asked to pass something on, and nothing was heard
   size_t callNear(uint8_t* o, uint32_t n);
-  struct Out { uint32_t next = 0; uint32_t callAt = 0; uint8_t calls = 0; bool mesh = false, carried = false; bool called = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; uint32_t wTo = 0, wFrom = 0, per = 0; };       // wTo, wFrom: the labels it went out with, kept for as long as they are good
+  struct Out { uint32_t next = 0; uint32_t callAt = 0; uint8_t calls = 0; bool mesh = false, carried = false; bool called = false, close = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; uint32_t wTo = 0, wFrom = 0, per = 0; };       // wTo, wFrom: the labels it went out with, kept for as long as they are good
   static constexpr int OUT = 24;
   Hal& hal; Out out[OUT]; uint32_t metAt = 0;
   // Every packet we make has its own number, never used twice, also not after a restart: seqLimit is saved ahead of time
