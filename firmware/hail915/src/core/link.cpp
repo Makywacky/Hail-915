@@ -98,7 +98,7 @@ void Link::tick(uint32_t ms) {
   int h = phy.hearing();
   if (h) { if (!holdSince) holdSince = now; if (now - holdSince < (h == 2 ? airMs(255, baseSp) : baseSp == FAST ? 80u : baseSp == CLEAR ? 15u : baseSp == LONG ? 750u : 260u)) return; }   // let the packet finish
   else holdSince = 0;
-  if (callStage == 1 && !h && now >= waitUntil) { call(); return; }
+  if (callStage == 1 && !h && now >= waitUntil && call()) return;
   uint64_t slot = net() / SLOT_MS; int phase = net() % SLOT_MS;
   if (replies && !leaving && now >= replyAt) {                                 // someone with another rhythm called: answer where they are listening
     int64_t theirs = now + replyOff; int ph = theirs % SLOT_MS;
@@ -280,11 +280,15 @@ size_t Link::join(uint8_t* p, size_t n) {
 
 // Standby and waking someone
 bool Link::wakeCall(int ch, const uint8_t* p, size_t n) { if (callStage || outN || n + STAMP > sizeof callP) return false; memcpy(callP + STAMP, p, n); callN = n + STAMP; callCh = ch % CHANNELS; callStage = 1; callAt = now; return true; }
-void Link::call() {
+bool Link::call() {
+  // A sleeper listens on its spare channel every SPARE_EVERY sniffs, and a burst covers only one sniff. So each burst on the same channel starts one sniff later
+  // in that rhythm than the one before: after SPARE_EVERY bursts one of them must have met it, instead of leaving that to luck.
+  Called* mark = nullptr; for (Called& c : called) if (c.ch == callCh && now - c.at < 600000) mark = &c;
+  constexpr int ROUND = SNIFF_EVERY_MS * SPARE_EVERY; if (mark && (now - mark->at) % ROUND - SNIFF_EVERY_MS >= 8u) return false;      // not yet: go on listening
   int used20 = 0; for (Use& u : used) if (u.ms && u.ch == callCh && now < u.at + DWELL_WINDOW_MS + 500) used20 += u.ms;
   calling = true; bool ok = used20 + BURST_MS + 8 <= DWELL_MS && allowed(0, callN, LONG); calling = false;
-  if (!ok) { deferred++; if (now - callAt > 25000) callStage = 0; else waitUntil = now + 200; return; }
-  used[usedN].at = now + BURST_MS; used[usedN].ms = BURST_MS + 8; used[usedN].ch = callCh; usedN = (usedN + 1) % 96; calls++; callStage = 2; callAt = now; phy.burst(callCh);
+  if (!ok) { deferred++; if (now - callAt > 25000) callStage = 0; else waitUntil = now + 200; return true; }
+  used[usedN].at = now + BURST_MS; used[usedN].ms = BURST_MS + 8; used[usedN].ch = callCh; usedN = (usedN + 1) % 96; if (!mark) { mark = &called[calledN]; calledN = (calledN + 1) % 6; mark->ch = callCh; } mark->at = now; calls++; callStage = 2; callAt = now; phy.burst(callCh); return true;
 }
 size_t Link::receivedCall(uint32_t ms, uint8_t* p, size_t n) {
   clock(ms); if (n < STAMP) return 0; uint64_t t = 0; for (int i = 4; i >= 0; i--) t = t << 8 | p[i];

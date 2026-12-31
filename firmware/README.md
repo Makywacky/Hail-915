@@ -1,4 +1,4 @@
-# Hail 915, software v16 (proof of concept)
+# Hail 915, software v17 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. Encrypted between friends, see [Encryption](#encryption). Friends from v12 or older connect again by themselves, once both have v13.
 
@@ -172,7 +172,8 @@ The text itself arrives before the tick: in a separate run half of them were in 
 **City range stays about the same.** Simulated downtown at 1 W, street to street: 92% of texts arrive at 0.6 km, 74% at 0.8 km and 50% at 1 km. Over open ground 94% arrive at 9 km and 87% at 10 km. With a clean signal the tick comes 3 to 4 s later than in v4, because the answer waits for the second copy. The text does not.
 
 - **Standby:** after 3 minutes without use, the screen, GPS and SD card lose power and the radio and ESP32 sleep. Every 0.3 s the radio listens for 66 ms on the wake channel this unit chose and told its friends about in every packet.
-- **Waking someone:** one 0.385 s burst of plain chirps on their wake channel, then a call packet that also sets their clock. If they missed the last wake channel, a fixed spare channel per radio number works too, but takes minutes. Standby does not start while charging or sharing a live position.
+- **Waking someone:** one 0.385 s burst of plain chirps on their wake channel, then a call packet that also sets their clock. If you missed their last wake channel, or it is jammed, a fixed spare channel per radio number works too. That took half of them about 1.5 minutes in simulation, at worst 7. Standby does not start while charging or sharing a live position.
+- **After a long standby** the sleeper's own clock can be far off. It checks a call against the time in the call itself, so it still knows the label its friend uses for it.
 - **Battery in standby (calculated, never measured):** about 6 mA, so about 9 days on 1500 mAh.
 - **The channel order is not secret.** It protects against interference and simple jammers, not against someone who has this code.
 - **Power:** `chipDbm` is 2 (lowest) for desk testing. Never transmit without the antenna. Nothing here has been certified: check the ISED rules (RSS-247) before using full power.

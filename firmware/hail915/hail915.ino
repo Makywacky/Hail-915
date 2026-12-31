@@ -109,7 +109,7 @@ void setup() {
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
   machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
-  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "15"; phone->radioOk = r; startBt();
+  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "17"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 
@@ -134,7 +134,8 @@ void standby() {
   radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
   bt.end(); phone->closed(); ui->phone = false;                                                                                   // it cannot run while the ESP32 sleeps
   if (partsOn) { parts(false); node->fix.ok = false; gps.ok = false; }
-  static Radio::Packet in; auto why = radio.standby(node->wakeCh, msg::Node::homeChannel(node->number), node->sleepFor(), in, [](const uint8_t* p, size_t n) { return node->wakesMe(p, n); });
+  static Radio::Packet in; auto why = radio.standby(node->wakeCh, msg::Node::homeChannel(node->number), node->sleepFor(), in, [](const uint8_t* p, size_t n, uint32_t sentAt) { return node->wakesMe(p, n, sentAt); });
+  radio.with([&](hop::Link& l) { machine.netAt = millis(); machine.netSeconds = l.net() / 1000; });                  // a call has set our clock
   node->wokeUp(why != Radio::TIME_UP); if (why == Radio::TIME_UP) return;                                            // only a retry: leave the screen and GPS off
   parts(true);
   if (why == Radio::CALL) node->received(in.d, in.n, in.rssi, in.mode); else { while (!digitalRead(powerPin())) delay(10); wake(true); }

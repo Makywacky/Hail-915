@@ -45,7 +45,7 @@ void Node::befriend_(Node& a, Node& b) {
 void Node::newPosKey() { random(posKey, 16); do posKeyId = hal.rnd(); while (!posKeyId); for (int i = 0; i < nContacts; i++) contacts[i].hasMine = false; wrapFast = sharingWith(); }
 
 // ---- labels
-uint32_t Node::period() { return hal.radioTime() / LABEL_SECONDS; }
+uint32_t Node::period() { return (atTime ? atTime : hal.radioTime()) / LABEL_SECONDS; }
 void Labels::update(const uint8_t* tag, uint32_t p) {
   if (ok && per == p) return; ok = true; per = p; uint8_t key[32] = {0}, h[16] = {'l', 'a', 'b', 'e', 'l'}, o[16]; memcpy(key, tag, 16);
   for (int i = 0; i < 3; i++) { w32(h + 8, p - 1 + i); cmac(key, h, nullptr, 0, o); v[i] = NUMBER_MAX + 1 + (o[0] | o[1] << 8 | o[2] << 16 | (uint32_t)o[3] << 24) % (ANYONE - NUMBER_MAX - 1); }
