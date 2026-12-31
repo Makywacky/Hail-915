@@ -231,7 +231,7 @@ size_t Node::makePacket(uint8_t* o) {
     // Through others: when they are known to be there, or every second try when the friend is silent, or after four tries to one who was here a moment ago
     if (x.to != ANYONE && !x.called && x.mesh && x.tries && !x.carried) silent(x.next);
     bool route = c && c->meshAt && now - c->meshAt < 1800000 && company(x.to, 170000); for (Path& r : paths) route |= r.dest == x.to && now - r.at < 900000; bool here = c && c->heard && now - c->heardAt < 120000 && !c->asleep;
-    if (x.to != ANYONE && !x.called) { x.mesh = here ? x.tries >= 4 && x.tries & 1 : route ? x.tries % 3 != 2 : x.tries & 1; if (x.type == WHO || x.type == SLEEPING || (!company(x.to, 6 * 3600000u) && (here || x.tries % 4 != 3))) x.mesh = false; }     // nobody else known: only now and then
+    if (x.to != ANYONE && !x.called) { x.mesh = here ? x.tries >= 4 && x.tries & 1 : route ? x.tries % 6 != 5 : x.tries & 1; if (x.type == WHO || x.type == SLEEPING || (!company(x.to, 6 * 3600000u) && (here || x.tries % 4 != 3))) x.mesh = false; }     // nobody else known: only now and then
     if (x.to != ANYONE && x.mesh) {
       unanswered(x, 0, 0);
       bool known = false; if (!x.called) x.next = nextHop(x.to, 0, 0, x.tries, known); else known = x.next != ANYONE;
@@ -619,8 +619,8 @@ size_t Node::passPacket(uint8_t* o, Pass& x, uint32_t now) {
   if (!x.called && mustCall(x.next)) { x.called = true; x.callAt = now; x.at = now + 9000; lastPass = &x - pass; lastWait = 6500; return callNear(o, x.next); }
   known = x.next != ANYONE; x.called = false; size_t n = rawMesh(o, x.sealed, x.type, x.hops, x.wTo, x.wFrom, x.dev, x.seq, x.next); memcpy(o + n, x.d, x.n); n += x.n;
   mode = x.type == POSITION ? x.how : modeTo(x.next, x.tries); twice = x.type != POSITION && mode == M_LONG && n <= (size_t)MAX_TWICE; answer = x.type != POSITION; x.tries++; sentPackets++; passedOn++;
-  if (x.type == POSITION || x.tries >= 3) { x.used = false; return n; }
-  uint32_t w = (mode == M_LONG ? 5500 + 33 * (uint32_t)n : 1500) + (known ? 6000 : 15000) + hal.rnd() % 4000; x.at = now + w; lastPass = &x - pass; lastWait = w; return n;
+  if (x.type == POSITION || x.tries >= 4) { x.used = false; return n; }
+  uint32_t w = (mode == M_LONG ? 5500 + 33 * (uint32_t)n : 1500) + (known ? 3000 : 15000) + hal.rnd() % 4000; x.at = now + w; lastPass = &x - pass; lastWait = w; return n;
 }
 
 // Standby
