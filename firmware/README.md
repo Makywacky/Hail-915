@@ -149,8 +149,8 @@ If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing
 Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, and all need v17: since then the far mode has another channel order, so v16 and older are not heard.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
-- **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation half of them needed under 25 s, 9 of 10 about a minute, and a rare one 8 minutes.
-- **Kept over a restart:** the shared time stays in the memory that survives a restart and being switched off, and the search starts around it. Simulated first text without GPS: after 1 minute off half are there within 3 s, after 5 minutes 18 s, after hours about 1 to 1.5 minutes. To be checked on a real board.
+- **Shared time:** from GPS. Without GPS, units call until they find each other: on random channels, and every 21 s on a meeting channel of their own that follows from their number. A unit that has lost the time listens on its friends' meeting channels. In simulation half of them needed under 25 s, 9 of 10 about a minute, and a rare one 8 minutes.
+- **Kept over a restart:** the shared time stays in the memory that survives a restart and being switched off, and the search starts around it. Simulated first text without GPS: after 1 minute off half are there within 3 s, after 5 minutes 24 s, after 15 minutes to hours about 35 s (9 of 10 within 1.5 minutes). To be checked on a real board.
 - **Far mode order:** a packet walks through a shuffled list, and the next one starts 47 places further. So long packets can follow each other every 3 s without waiting for the 0.4 s limit. A 39 s voice message out of fast range takes about 2 minutes this way.
 
 | Mode | Used for | Settings | A 45-letter text |
