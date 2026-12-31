@@ -103,7 +103,7 @@ class Link {
   int replies = 0; int64_t replyOff = 0;
   bool leaving = false; int64_t newOffset = 0; uint8_t newRank = 0; uint64_t leaveBy = 0;
   uint8_t outAck[3] = {0}, lastAck[3] = {0}, rep[48], aside[48]; size_t asideN = 0; Speed asideSp = FAR; size_t repN = 0; Speed repSp = FAR; uint64_t longUntil = 0, answerUntil = 0; bool outAnswer = true, wantAnswer = false;   // after a LONG packet we keep listening LONG a moment (longUntil), and the answer may start at once (answerUntil)
-  bool mayStart(Speed sp, uint64_t slot, int phase);
+  bool mayStart(Speed sp, uint64_t slot, int phase, bool reply = false); uint64_t quickUntil = 0;
   uint8_t out[256]; size_t outN = 0; Speed outSp = FAR, baseSp = FAR; bool fast = false, sharedOnly = false;
   int startAt = 150; uint64_t startSlot = ~0ull;   // a fresh random starting moment every second, so two units rarely begin together
   int callStage = 0, callCh = 0; struct Called { int ch = -1; uint64_t at = 0; } called[6]; int calledN = 0; bool calling = false; uint64_t callAt = 0, expectUntil = 0; uint8_t callP[64]; size_t callN = 0;

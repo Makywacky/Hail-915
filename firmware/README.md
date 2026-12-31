@@ -97,7 +97,7 @@ What it does not hide or stop:
 
 How: X25519 for a fresh key pair per friendship, with a fingerprint sent first so that six digits are enough; the private halves are erased afterwards. AES-256 in counter mode with a CMAC check value, which also gives the start value (like SIV), 48 bits. Ticks have 16 bits, to stay short. Live speech has 24 or 48 bits per packet, and 8 bits for each 0.16 s, so damaged packets stay useful. See `hail915/src/core/seal.cpp`. The mathematics is compared with a well-known library, and `test/secret_attacks.cpp` tries to break in. That is no replacement for an expert looking at it.
 
-It costs 6 bytes per text and more for positions. In the simulations a nearby text takes about 3.5 s instead of 3 s until the tick. At the very edge of the range, where a tenth of all pieces is lost, about a third longer.
+It costs 6 bytes per text and more for positions. At the very edge of the range, where a tenth of all pieces is lost, about a third longer.
 
 ## Mesh
 Every Hail passes on texts, friend requests and live positions for others, up to 6 times. It needs no setup, and it also helps people who are not your friends. Turn it off, or keep a Hail always awake for it, in Settings or in the app.
@@ -202,6 +202,15 @@ With noise instead of lost pieces, v18 against v17. Texts whose tick came within
 That is worth about 1 dB, so a little more range, and far fewer texts that hang at the edge of it.
 
 **Tuning.** The receiver measures how far a friend's radio is off in frequency and corrects its own for it. It also measures the noise on every channel, also while the screen is being sent, for the signal page and the serial log.
+
+**Close by.** The answer to a packet in far mode may start at once, before anyone else's turn. Without GPS, Hails that have found company still look for other groups every 1 to 2 s during the first five minutes. Simulated (`tools/sim/near.sh` and `first.sh`):
+
+| | v17 | v18 |
+| --- | --- | --- |
+| Two friends, time until the tick, average | 2.4 s | 2.0 s |
+| Five friends, a text every 6 s, average | 4.0 s | 2.3 s |
+| The same without GPS | 9.2 s | 3.0 s |
+| Five Hails switched on without GPS, friends within, 9 of 10 | 276 s | 120 s |
 
 **City range stays about the same.** Simulated downtown at 1 W, street to street: 92% of texts arrive at 0.6 km, 74% at 0.8 km and 50% at 1 km. Over open ground 94% arrive at 9 km and 87% at 10 km. With a clean signal the tick comes 3 to 4 s later than in v4, because the answer waits for the second copy. The text does not.
 

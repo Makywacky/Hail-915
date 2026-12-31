@@ -63,10 +63,11 @@ void Link::carryOn(uint32_t sum) {
 }
 bool Link::offer(const uint8_t* p, size_t n, Speed sp, bool answer, bool twice) { if (outN || !n || n + STAMP > 255) return false; memcpy(out + STAMP, p, n); outN = n + STAMP; outSp = sp; outAnswer = answer; outAck[2] = ackSealed; memcpy(outAck, ackTag, 2); copy = !twice || sp != LONG || n > MAX_TEXT_PACKET ? 0 : n > MAX_TWICE ? 3 : 1; if (copy) { uint32_t c = sum32(p, n); for (int i = 0; i < 4; i++) out[outN++] = c >> 8 * i; carryOn(c); } return true; }
 bool Link::offerReply(const uint8_t* p, size_t n, Speed sp) { if (repN || !n || n + STAMP > sizeof rep) return false; memcpy(rep + STAMP, p, n); repN = n + STAMP; repSp = sp; repAgain = sp == LONG; return true; }
-bool Link::mayStart(Speed sp, uint64_t slot, int phase) {
+bool Link::mayStart(Speed sp, uint64_t slot, int phase, bool reply) {
   if (now < waitUntil) return false;
   if (sp == FAST) return speedAt(slot) == FAST && phase >= 40 && phase <= 900;
   if (sp == LONG && !fast && now < answerUntil) return phase >= 120 && phase <= 600;
+  if (reply && sp == FAR && !fast && now < quickUntil) return plan(slot) == FAR && phase >= 60 && phase <= 800;
   return plan(slot) == sp && phase >= startAt && phase <= (sp == LONG ? 600 : 750) && (!sharedOnly || sp == LONG || slot % SHARED == 0);
 }
 void Link::listenNow() { tuned = net() / SLOT_MS; baseSlot = tuned; holdSince = 0; baseSp = speedAt(tuned); turn = tunedTurn = turnAt(net() % SLOT_MS); if (int c = waitingAt(); c >= 0) { baseSlot = FIXED + c; baseSp = FAR; } phy.listen(pieceChannel(baseSlot, 0, baseSp), baseSp); }
@@ -109,7 +110,7 @@ void Link::tick(uint32_t ms) {
     if (ph >= 250 && ph <= 650 && theirs / SLOT_MS % LONG_EVERY && now >= waitUntil) { replies--; replyAt = now + 900; uint64_t sl = theirs / SLOT_MS; uint8_t e[STAMP]; if (allowed(sl, STAMP)) { transmit(sl, FAR, e, STAMP); return; } }
   }
   if (slot != tuned || h || baseSp != speedAt(slot) || (baseSp == CLEAR && turnAt(phase) != tunedTurn)) listenNow();
-  if (slot != startSlot) { startSlot = slot; startAt = 150 + phy.rnd() % 400; }
+  if (slot != startSlot) { startSlot = slot; startAt = 80 + phy.rnd() % 400; }
   bool window = phase >= 150 && phase <= 700 && now >= waitUntil;
   if (leaving) {
     uint8_t e[STAMP]; if (now >= leaveBy) { leaving = false; merges++; meets++; if (newRank == 0) { offset = newOffset; gps = true; syncAt = now; } else { adopt(newOffset, newRank); heardAt = now; } listenNow(); return; }
@@ -119,7 +120,7 @@ void Link::tick(uint32_t ms) {
   if (fixN && mayStart(fixSp, slot, phase)) { if (allowed(slot, fixN, fixSp)) { size_t n = fixN; fixN = 0; wantAnswer = fixAnswer; transmit(slot, fixSp, fix, n); return; } deferred++; waitUntil = now + 200; }
   if (repN && now >= heldRep) {
     if (repSp == FAST && !fast) repSp = FAR; if (repSp == LONG && fast) { repSp = FAR; repAgain = false; }      // there are no LONG seconds while voice is on: waiting for one would block everything else
-    if (mayStart(repSp, slot, phase)) { if (allowed(slot, repN, repSp)) { size_t n = repN; bool again = repAgain; repAgain = false; if (!again) repN = 0; transmit(slot, repSp, rep, n); if (!repN && asideN) { memcpy(rep, aside, asideN); repN = asideN; repSp = asideSp; asideN = 0; } if (again) { answerUntil = 0; heldRep = now + 1800; } return; } deferred++; waitUntil = now + (repSp == FAST ? 40 : 200); }
+    if (mayStart(repSp, slot, phase, true)) { if (allowed(slot, repN, repSp)) { size_t n = repN; bool again = repAgain; repAgain = false; if (!again) repN = 0; transmit(slot, repSp, rep, n); if (!repN && asideN) { memcpy(rep, aside, asideN); repN = asideN; repSp = asideSp; asideN = 0; } if (again) { answerUntil = 0; heldRep = now + 1800; } return; } deferred++; waitUntil = now + (repSp == FAST ? 40 : 200); }
   }
   if (copy && fast) { outN = 0; copy = 0; }                                 // voice started: no second copy
   if (outN && copy == 2) {                                                       // the second copy: at the first moment that everyone listens LONG again
@@ -138,7 +139,7 @@ void Link::tick(uint32_t ms) {
   int r = rank(); if ((r >= 200 || r > 60) && waitingAt() < 0) {                                    // our time may be off: call on random channels
     bool lone = alone(), eager = lone && (now < seekUntil || (now < searchUntil && lost()));      // with company, only now and then and at a quiet moment
     if (!sharedOnly && !callStage && (!outN || (eager && outSp == LONG && plan(slot) != LONG)) && now >= probeAt && now >= waitUntil && (lone || (phase > 700 && phase < 740))) {
-      probeAt = now + (eager ? 380 + phy.rnd() % 150 : lone ? 5000 + phy.rnd() % 2000 : 9000 + phy.rnd() % 4000);
+      probeAt = now + (eager ? 380 + phy.rnd() % 150 : lone ? 5000 + phy.rnd() % 2000 : now < searchUntil + 120000 ? 1200 + phy.rnd() % 800 : 9000 + phy.rnd() % 4000);
       uint8_t e[STAMP]; uint64_t probeSlot = (slot - slot % 75 + phy.rnd() % 75); if (probeSlot % LONG_EVERY == 0) probeSlot++; if (int e = doubt / 1000 + 1; doubt && e <= NEARLY && (now - syncAt < 90000 || phy.rnd() % 4)) { if (phy.rnd() & 1) e = (e + 1) / 2; probeSlot = slot + phy.rnd() % (2 * e + 1) - e; }      // our time is nearly right: call around it
       bool taken = false; for (Called& c : called) taken |= now - c.at < 600000 && c.ch == channel(probeSlot, 0);      // keep the channels of our wake calls free
       if (!taken && (probeSlot != slot || doubt) && allowed(probeSlot, STAMP)) { probes++; if (eager) answersTill = now + 1800; transmit(probeSlot, FAR, e, STAMP); }
@@ -167,6 +168,7 @@ size_t Link::received(uint32_t ms, uint8_t* p, size_t n) {
   waitUntil = now + (baseSp == FAST || baseSp == CLEAR ? 15 : 20 + phy.rnd() % 120);
   if (n > STAMP) longUntil = 0;
   if (wasLong && n > STAMP) answerUntil = now + 1700;
+  if (!wasLong && n > STAMP) quickUntil = now + 1500;
   if (wasLong && n > STAMP + 4 && partIn(p, n) >= 0) { listenNow(); return whole(p, n); }
   Speed how = baseSp; if (size_t k = control(p, n, true)) { listenNow(); if (k == (size_t)-1) return 0; heardAs = how; return k; }
   listenNow();
