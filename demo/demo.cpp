@@ -34,7 +34,8 @@ struct Hail : Unit, UiHal {
   void take() { for (Frame& f : recorded) if (!asClip) n->talkFrame(Quality(f.q), f.d, f.quiet); else if (clip_.size() + 13 <= (size_t)MAX_CLIP) clip_.insert(clip_.end(), f.d, f.d + 13); recorded.clear(); }
   void talk() {
     uint32_t t = local(); if (down != was && (was = down, true)) {
-      if (down) {
+      if (down && ui->torchOff()) n->used();
+      else if (down) {
         to = ui->talkTo(); if (!to) for (int i = 0; i < n->nContacts; i++) if (n->contacts[i].state == FRIENDS) to = to ? 1 : n->contacts[i].number; Contact* c = to > 1 ? n->find(to) : nullptr; n->used();
         if (!c) tell("Open a chat first"); else if (c->state != FRIENDS) tell("Not friends yet"); else if (n->talkFrom) tell("Wait until they finish"); else if (n->busyTalking()) tell("Still sending the last one");
         else { asClip = n->clipMode; mine = asClip || n->talkStart(to); if (mine) { ui->lastTalk = to; clip_.clear(); recorded.clear(); mic.clear(); startAt = t; news[0] = 0; endWas = 0; quality = FARQ; doing = RECORD; coder.fresh(); } }

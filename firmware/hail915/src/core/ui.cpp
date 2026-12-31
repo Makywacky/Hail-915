@@ -13,7 +13,7 @@ void Ui::hit(int x, int y, int w, int h, Act a, int32_t arg) {
   if (nHits < 72 && x1 > x && y1 > y) hits[nHits++] = {(int16_t)x, (int16_t)y, (int16_t)(x1 - x), (int16_t)(y1 - y), (uint8_t)a, arg};
 }
 void Ui::touch(int kind, int x, int y) {
-  unseen = false; noticed(); const uint32_t now = hal.ms(); if (torch) { if (kind == 2) { torch = down = false; dirty = true; } return; }
+  unseen = false; noticed(); const uint32_t now = hal.ms(); if (torch) { if (kind == 2) torchOff(); return; }
   if (kind == 0) {
     if (sheet == GLIDE) { if (!edgeTo) return; edge = edgeTo; sheet = OPEN; }      // tapped before it had quite arrived
     down = true; drag = false; downX = lastX = x; downY = lastY = y; pressed = -1; speed = flick = 0; movedAt = now; pull = sheet == SHUT && pullZone(y); for (int i = nHits - 1; i >= 0; i--) { Hit& h = hits[i]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { pressed = i; break; } }
@@ -652,7 +652,9 @@ bool Ui::draw() {
   if (sure && now - sureAt > 4000) { sure = false; dirty = true; }
   if (speed != 0) { float dt = now - scrollAt; if (dt >= 5) { scrollAt = now; int to = scroll + (int)(speed * dt + (speed > 0 ? .5f : -.5f)); speed *= expf(-dt / 280); if (to < 0) to = 0; if (to > scrollMax) to = scrollMax; if (to == scroll || fabsf(speed) < .03f) speed = 0; if (to != scroll) { scroll = to; stick = scroll >= scrollMax; dirty = true; } } }
   bool news = me.changed != seen || now - drawnAt > 5000; if (me.changed != seen) seen = me.changed; if (news) { drawnAt = now; dirty = true; if (sheet == OPEN) sheetStale = true; }
-  if (torch) { if (!dirty) return false; dirty = false; g.unclip(); g.rect(0, 0, W, H, 0xFFFF); top = 0; bottom = H; return true; }
+  if (torch) { if (!dirty) return false; dirty = false; g.unclip(); g.rect(0, 0, W, H, 0xFFFF);
+    g.round(W - 168, 14, 154, 68, 20, rgb(0x141414)); mid(W - 164, 14, 146, 68, "Turn off", B22, 0xFFFF);      // for whoever sees it the first time. A tap anywhere does it, and so does Talk
+    top = 0; bottom = H; return true; }
   if (code >= 0 && sheet != SHUT) { sheet = SHUT; dirty = true; }
   if (sheet != SHUT) return drawSheet(now);
   if (mapMore && page == MAP) dirty = true;

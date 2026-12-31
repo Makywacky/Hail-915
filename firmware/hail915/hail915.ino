@@ -91,7 +91,8 @@ void talk(uint32_t now) {
   bool down = !digitalRead(talkPin()) && node->ready(); if (down && !awake) wake(true); Sound::Frame f;
   if (down != was && now - at > 30) {
     at = now; was = down;
-    if (down) {
+    if (down && ui->torchOff()) usedAt = now;
+    else if (down) {
       to = ui->talkTo(); if (!to) for (int i = 0; i < node->nContacts; i++) if (node->contacts[i].state == msg::FRIENDS) { to = to ? 1 : node->contacts[i].number; }      // only one friend: that one
       msg::Contact* c = to > 1 ? node->find(to) : nullptr; usedAt = now; node->used();
       if (!sound.ready) tellUser("The sound does not work"); else if (!c) tellUser("Open a chat first"); else if (c->state != msg::FRIENDS) tellUser("Not friends yet"); else if (node->talkFrom) tellUser("Wait until they finish"); else if (node->busyTalking()) tellUser("Still sending the last one");
