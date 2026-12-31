@@ -70,7 +70,7 @@ void Ui::doit(Act a, int32_t v) {
     case SAMECODE: me.checked(who); break;
     case REMOVEA: if (wasSure) { me.remove(who); open(FRIENDSP); } else { sure = true; sureAt = hal.ms(); } break;
     case OPENQUICK: open(QUICKP); break;
-    case QUICK: if (v >= 0 && v < NQUICK) me.sendText(who, QUICKS[v]); open(CHAT); break;
+    case QUICK: if (v >= 0 && v < NQUICK) me.sendText(who, QUICKS[v]); if (v == NQUICK - 1 && c && !c->sharing) me.share(who, 3600); open(CHAT); break;      // help is no use when they do not know where
     case SHAREA: open(SHARE); break;
     case SHAREFOR: me.share(who, v); open(CONTACT); break;
     case STOPA: me.stopSharing(v); break;
@@ -236,7 +236,7 @@ void Ui::sharePage() {
 }
 void Ui::quickPage() {                          // for gloves and in a hurry: one press sends it
   Contact* c = me.find(who); if (!c || c->state != FRIENDS) { open(c ? CHAT : CHATS); dirty = true; return; } char b[64]; snprintf(b, sizeof b, "Send to %s", titled(*c).s); header(b, true);
-  auto big = [&](int x, int y, int w, int i) { bool p = down && pressed >= 0 && hits[pressed].act == QUICK && hits[pressed].arg == i; g.round(x, y, w, 52, 12, p ? HOT : CARD2); g.text(x + (w - widthOf(QUICKS[i], B16)) / 2, y + 17, QUICKS[i], B16, p ? ONHOT : i == NQUICK - 1 ? BAD : INK); hit(x, y, w, 52, QUICK, i); };
+  auto big = [&](int x, int y, int w, int i) { bool p = down && pressed >= 0 && hits[pressed].act == QUICK && hits[pressed].arg == i; g.round(x, y, w, 52, 12, p ? HOT : CARD2); bool help = i == NQUICK - 1; g.text(x + (w - widthOf(QUICKS[i], B16)) / 2, y + (help ? 7 : 17), QUICKS[i], B16, p ? ONHOT : help ? BAD : INK); if (help) { const char* s = "and shares your location for 1 hour"; g.text(x + (w - widthOf(s, F13)) / 2, y + 29, s, F13, p ? ONHOT : DIM); } hit(x, y, w, 52, QUICK, i); };
   for (int i = 0; i < 3; i++) big(12 + i * 101, 62, 94, i); for (int i = 3; i < NQUICK; i++) big(12, 62 + (i - 2) * 59, 296, i);
 }
 bool Ui::gap(int i, char* o, size_t n) {
