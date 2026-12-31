@@ -77,5 +77,6 @@ Antenna on the proven connection, USB charger or port of at least 1.5 A.
 ## 7. The rest
 1. GPS, speaker and motor one at a time, power off before each. TP5 stays at 3.25 to 3.35 V.
 2. Screen: first check that pins 5, 16 and 37 of the ribbon are ground, then follow ASSEMBLY.md.
-3. Send a long voice message with a nearly full battery, then with a half-empty one. If the messenger switches off while sending, that battery is too weak for the peak. Try another brand.
-4. Bluetooth: walk away from the phone with the case closed and note where it drops.
+3. The radio starts at low power. Raise it one step at a time: Settings, Signal, then Middle, then Full. Repeat the battery test at each step. The serial parts check shows how often the software had to lower the power for a weak battery.
+4. Send a long text and a long voice message with a nearly full battery, then with a half-empty one. If the messenger switches off while sending, that battery is too weak for the peak. Try another brand.
+5. Bluetooth: walk away from the phone with the case closed and note where it drops.
