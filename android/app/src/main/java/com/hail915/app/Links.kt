@@ -47,7 +47,9 @@ class BleLink(private val c: Context, private val device: BluetoothDevice, patie
         if (!patient) main.postDelayed({ if (!up && device.bondState != BluetoothDevice.BOND_BONDING && !begun) end(Lost.GONE) }, 20000)
     }
     private var begun = false
-    private fun start(g: BluetoothGatt) { if (begun) return; begun = true; if (!g.requestMtu(517)) g.discoverServices() }
+    private fun start(g: BluetoothGatt) { if (begun) return; begun = true; if (!g.requestMtu(517)) g.discoverServices()
+        // some phones now and then never answer one of these steps: start over instead of waiting for ever
+        main.postDelayed({ onMain { if (!up && device.bondState != BluetoothDevice.BOND_BONDING) end(Lost.GONE) } }, 20000) }
     private fun end(why: Lost) { if (over) return; close(); on.lost(why) }
     private fun onMain(f: () -> Unit) { main.post { if (!over) try { f() } catch (e: SecurityException) { end(Lost.NO_PERMISSION) } } }
 
