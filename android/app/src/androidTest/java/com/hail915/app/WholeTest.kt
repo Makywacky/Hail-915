@@ -34,6 +34,7 @@ class WholeTest {
             see("Alex"); see("Meet at the pier at 5?"); shot("chats")
             ui.onNodeWithTag("chat Alex").performClick(); see("I see you on the map"); shot("chat")
             ui.onNodeWithTag("draft").performTextInput("On my way, 10 minutes"); ui.onNodeWithContentDescription("Send").performClick(); see("On my way, 10 minutes"); see("Copy: On my way", 30000); see("delivered"); shot("answered")
+            ui.onNodeWithText("OK").performClick(); see("Copy: OK", 30000)
             ui.onNodeWithTag("draft").performTextInput("x".repeat(161)); ui.onNodeWithContentDescription("Send").assertIsNotEnabled(); ui.onNodeWithTag("draft").performTextClearance()
             ui.onNodeWithContentDescription("More").performClick(); see("8 hours"); shot("friend"); ui.onNodeWithText("8 hours").performClick()
             ui.waitUntil(15000) { Hail.contacts.any { it.name == "Alex" && it.sharing } }
