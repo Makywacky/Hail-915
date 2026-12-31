@@ -79,6 +79,9 @@ void talk(uint32_t now) {
     usedAt = now; while (sound.get(f)) { if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } }
     sound.quality = asClip ? speech::FARQ : node->quality();
     if (down && now - startAt > (asClip ? 38000u : 300000u)) { sound.stop(); machine.buzz(); }
+    // sending pulls a nearly empty battery down, and at 3.45 V the board cuts the power: better stop just before that
+    static uint32_t lookAt = 0; static float mv = 0; if (now - lookAt > 50) { float v = analogReadMilliVolts(PIN_BAT) * 2; mv = now - lookAt > 1000 ? v : mv * .9f + v * .1f; lookAt = now;      // averaged over half a second, like the cut-off does
+      if (down && mv < 3500 && !digitalRead(PIN_VBUS) && sound.recording()) { sound.stop(); tellUser("Battery too low to talk"); } }
     if (!sound.recording()) { while (sound.get(f)) if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } mine = false; if (!asClip) node->talkStop(); else if (n < 6 * 13) tellUser("Hold Talk while you speak"); else if (!node->sendClip(to, kept, n)) tellUser("Could not send it"); }
   }
   if (node->talkEnd != endWas) { endWas = node->talkEnd; if (endWas == msg::Node::TOO_FAR) tellUser("They did not hear all of it"); }
@@ -190,7 +193,8 @@ void loop() {
   node->loop(); talk(now);
   static bool checked = false; if ((!checked && now > 10000) || Serial.available()) { checked = true; while (Serial.available()) Serial.read(); check(now); }
   static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); }
-  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); ui->charging = digitalRead(PIN_VBUS); }
+  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); ui->charging = digitalRead(PIN_VBUS);
+    static bool warned = false; if (ui->charging || ui->battery > 15) warned = false; else if (ui->battery <= 10 && !warned && awake && now > 15000) { warned = true; tellUser("Battery low, please charge"); } }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) { bool looking = awake && ui->unseen; ui->unseen = false; wake(looking || !awake); } }       // power button: screen on and off. When a text has just switched it on, the first press only says that you are there
