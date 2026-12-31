@@ -12,7 +12,7 @@ int main(int c, char** v) { int from = c > 1 ? atoi(v[1]) : 1, n = c > 2 ? atoi(
   std::string why; auto bad = [&](int k, const char* t) { cnt[k]++; why += t; why += "; "; };
   if (!say(a, b, 30000)) bad(0, "start refused"); if (b->wrongData) bad(1, "wrong data"); if (kind < 2 && a->n->talkEnd != Node::HEARD) bad(2, "not told heard");
   w.noClear = kind == 1; if (!say(b, a, 3000)) bad(0, "answer refused"); if (kind < 2 && a->heard[0] + a->heard[1] < 2600) { bad(3, "answer short"); char x[60]; snprintf(x, 60, "(%d ms) ", a->heard[0] + a->heard[1]); why += x; }
-  a->n->sendText(b->n->number, "over"); double t = T; while (T - t < 120000) w.run(100); int got = texts(b->n, a->n->number, INCOMING); if (got != 1) { bad(4, "text count"); why += std::to_string(got); } if (a->n->voiceMode() || b->n->voiceMode()) bad(5, "still voice mode");
+  a->n->sendText(b->n->number, "over"); double t = T; while (T - t < 120000) w.run(100); int got = 0; for (int i = 0; i < b->n->nMessages; i++) got += b->n->messages[i].state == INCOMING && !strcmp(b->n->messages[i].text, "over"); if (got != 1) { bad(4, "text count"); why += std::to_string(got); } if (a->n->voiceMode() || b->n->voiceMode()) bad(5, "still voice mode");
   if (w.worstDwell > 400) bad(6, "dwell");
   if (why.size()) printf("s%d k%d %s\n", s, kind, why.c_str()); }
  printf("runs %d refused %d wrong %d nothead %d short %d text %d voicemode %d dwell %d nofriends %d\n", runs, cnt[0], cnt[1], cnt[2], cnt[3], cnt[4], cnt[5], cnt[6], cnt[7]); }

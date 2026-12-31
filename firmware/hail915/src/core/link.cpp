@@ -9,17 +9,13 @@ int symbols(size_t n, Speed sp) { int bits = 8 * (int)n - 4 * SF[sp] + 28 + 16, 
 uint32_t airMs(size_t n, Speed sp) { return (uint32_t)((PREAMBLE[sp] + 4.25 + symbols(n, sp)) * SYMBOL_MS[sp] + 0.999); }
 static uint32_t mix(uint32_t h) { h ^= h >> 16; h *= 0x7feb352d; h ^= h >> 15; h *= 0x846ca68b; return h ^ h >> 16; }
 
-// Every 50 seconds the 50 channels are shuffled again. The later pieces of a packet use channels
-// whose own second is at least 20 seconds away.
 static void shuffle(uint8_t* perm, uint32_t s) { for (int i = 0; i < CHANNELS; i++) perm[i] = i; for (int i = CHANNELS - 1; i > 0; i--) { s = mix(s + 0x9E3779B9u); int j = s % (i + 1); uint8_t t = perm[i]; perm[i] = perm[j]; perm[j] = t; } }
+
+// FAR: an order that is shuffled every 10 minutes. The place where a packet starts moves 47 on with every FAR second, and the packet goes on from there.
+// Then the parts of a voice message follow each other every 3 s. With a random order most of them had to wait for the 0.4 s limit, 8 s each on average.
 int Link::channel(uint64_t slot, int k) {
-  uint64_t block = slot / CHANNELS;
-  if (block != permBlock) {
-    uint32_t s = mix(key ^ mix((uint32_t)block) ^ mix((uint32_t)(block >> 32) + 77)); for (int i = 0; i < CHANNELS; i++) perm[i] = i;
-    for (int i = CHANNELS - 1; i > 0; i--) { s = mix(s + 0x9E3779B9u); int j = s % (i + 1); uint8_t t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
-    permBlock = block;
-  }
-  int at = slot % CHANNELS; return perm[(at + (k ? k <= 11 ? 20 + (k - 1 + 4 * at) % 11 : k <= 22 ? k - 3 : k + 8 : 0)) % CHANNELS];
+  uint64_t f = slot - slot / LONG_EVERY, block = slot / 600; if (block != permBlock) { shuffle(perm, mix(key ^ mix((uint32_t)block) ^ 0x46415221u)); permBlock = block; }
+  return perm[(47 * (f % CHANNELS) + k) % CHANNELS];
 }
 
 // LONG has its own order, shuffled every 10 minutes. A packet walks through it from a place that moves 28 on with every LONG second.
@@ -82,7 +78,7 @@ void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n) {
   uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); uint64_t at = now; for (int i = 0; i < k; i++) { at += ms[i]; used[usedN].at = at; used[usedN].ms = ms[i]; used[usedN].ch = pieceChannel(slot, i, sp); usedN = (usedN + 1) % 96; }
   bool twin = n > STAMP && (b[STAMP] == FIRST || b[STAMP] == SECOND);
   if (wantAnswer && n > STAMP && ++silent >= 6) seekUntil = now + 60000;      // no answer six times: perhaps the other one restarted and has another rhythm now
-  if ((wantAnswer || twin) && !calling && sp != FAST && sp != CLEAR && (b[STAMP] == 'M' || twin) && n >= 20) { memcpy(last.d, b, n); last.d[STAMP] = 'M'; if (memcmp(lastId, b + STAMP + 3, 10)) { memcpy(lastId, b + STAMP + 3, 10); answerSeen = 0; } memcpy(lastAck, outAck, 3); last.n = n; last.sp = sp; last.id = (uint8_t)slot; last.at = now; }
+  if ((wantAnswer || twin || n > 100) && !calling && sp != FAST && sp != CLEAR && (b[STAMP] == 'M' || twin) && n >= 20) { memcpy(last.d, b, n); last.d[STAMP] = 'M'; if (memcmp(lastId, b + STAMP + 3, 10)) { memcpy(lastId, b + STAMP + 3, 10); answerSeen = 0; } memcpy(lastAck, outAck, 3); last.n = n; last.sp = sp; last.id = (uint8_t)slot; last.at = now; }
   baseSlot = slot; sending = true; sentAt = now; baseSp = sp; sendMs = airMs(n, sp); packets++; if (sp == LONG) expectUntil = now + sendMs + 30000; phy.send(pieceChannel(slot, 0, sp), sp, b, n);
 }
 void Link::sent(uint32_t ms) {
@@ -133,7 +129,7 @@ void Link::tick(uint32_t ms) {
     bool lone = alone(), eager = lone && (now < seekUntil || (now < searchUntil && lost()));      // with company, only now and then and at a quiet moment
     if (!sharedOnly && !callStage && (!outN || (eager && outSp == LONG && plan(slot) != LONG)) && now >= probeAt && now >= waitUntil && (lone || (phase > 700 && phase < 740))) {
       probeAt = now + (eager ? 550 + phy.rnd() % 200 : lone ? 5000 + phy.rnd() % 2000 : 9000 + phy.rnd() % 4000);
-      uint8_t e[STAMP]; uint64_t probeSlot = (slot - slot % CHANNELS + phy.rnd() % CHANNELS); if (probeSlot % LONG_EVERY == 0) probeSlot++; bool taken = false; for (Called& c : called) taken |= now - c.at < 600000 && c.ch == channel(probeSlot, 0);      // keep the channels of our wake calls free
+      uint8_t e[STAMP]; uint64_t probeSlot = (slot - slot % 75 + phy.rnd() % 75); if (probeSlot % LONG_EVERY == 0) probeSlot++; bool taken = false; for (Called& c : called) taken |= now - c.at < 600000 && c.ch == channel(probeSlot, 0);      // keep the channels of our wake calls free
       if (!taken && probeSlot != slot && allowed(probeSlot, STAMP)) { probes++; transmit(probeSlot, FAR, e, STAMP); }
     }
   }
@@ -141,6 +137,7 @@ void Link::tick(uint32_t ms) {
 
 size_t Link::received(uint32_t ms, uint8_t* p, size_t n) {
   clock(ms); holdSince = 0; 
+  if (hurtN && n >= STAMP + 26 && p[STAMP] == 'M' && !memcmp(p + STAMP + 6, hurt + STAMP + 6, 3)) hurtN = fixN = 0;      // they have moved on: too late for a repair
   heardAs = baseSp == CLEAR ? FAST : baseSp; bool wasLong = baseSp == LONG; if (n < STAMP) { listenNow(); return 0; }
   uint64_t t = 0; for (int i = 4; i >= 0; i--) t = t << 8 | p[i]; int theirs = p[5], mine = rank();
   int64_t off = (int64_t)(t * 10 + 5) - (int64_t)(now - airMs(n, baseSp)), diff = off - offset; bool same = dist(diff) < 400;
