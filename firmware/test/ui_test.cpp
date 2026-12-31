@@ -18,6 +18,10 @@ int main() {
   check(a.u.waiting() == 1, "it counts as waiting without drawing anything, so the main program can switch the screen on"); a.u.draw(); check(a.h.buzzes == was + 1, "drawing buzzes once"); a.u.draw(); check(a.h.buzzes == was + 1, "and not again");
   puts("the chat was left open"); tap(a, 100, 85); check(a.u.waiting() == 0, "opening the chat reads it"); b.n.sendText(a.n.number, "hello?"); go(a, b, 8000); a.u.unseen = true; a.n.changed++; a.u.draw(); check(a.u.waiting() == 1, "in a pocket it stays unread");
   tap(a, 160, 150); check(a.u.waiting() == 0, "once touched it is read");
+  puts("half-typed texts"); auto key = [&](int x, int y) { tap(a, x, y); };
+  key(16, 325); key(48, 325); key(80, 325); key(28, 25); tap(a, 100, 85); int had = a.n.nMessages; key(280, 455); check(a.n.nMessages == had + 1 && std::string(a.n.messages[had].shown()) == "Qwe", "leaving the chat keeps what you typed");
+  key(28, 25); tap(a, 100, 85); key(280, 455); check(a.n.nMessages == had + 1, "and once sent it is gone");
+  for (int i = 0; i < 9; i++) key(16, 325); a.u.touch(0, 297, 412); for (int i = 0; i < 9; i++) { now_ += 100; a.u.draw(); } a.u.touch(2, 297, 412); a.u.draw(); had = a.n.nMessages; key(280, 455); check(a.n.nMessages == had + 1 && strlen(a.n.messages[had].text) == 4, "holding \"del\" goes on deleting");
   puts("settings survive a restart"); a.n.setVisible(false); go(a, b, 100); a.n.flush(); static Dev c; c.h.disk = a.h.disk; c.n.begin(1); check(!c.n.visible, "\"Show me nearby\" off stays off"); check(c.n.nMessages == a.n.nMessages, "and saved at once, without waiting");
   printf(fails ? "%d FAILED\n" : "all passed\n", fails); return fails;
 }
