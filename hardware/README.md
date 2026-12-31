@@ -11,6 +11,7 @@
 | [`v18-draft11/`](v18-draft11/) | the board: overview, KiCad files, circuit as PDF, 3D model |
 | [`v18-draft11/factory-files/`](v18-draft11/factory-files/) | gerbers, parts list and placement for JLCPCB |
 | [`v18-draft11/PARTS.md`](v18-draft11/PARTS.md), [`QUOTE.md`](v18-draft11/QUOTE.md), [`ASSEMBLY.md`](v18-draft11/ASSEMBLY.md), [`FIRST-POWER-UP.md`](v18-draft11/FIRST-POWER-UP.md) | what to buy, what the board costs, how to put it together and test it |
+| [`v18-draft11-checks/`](v18-draft11-checks/CHECKS.md) | proof that the factory files match the circuit, and what only a real board can show |
 | [`case-v11/`](case-v11/) | the case: STEP to edit, print files, and [what a new case must respect](case-v11/NEW-CASE-RULES.md) |
 
 The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft11/README.md#measured-gaps).
