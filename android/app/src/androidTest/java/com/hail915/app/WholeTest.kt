@@ -38,6 +38,8 @@ class WholeTest {
             ui.onNodeWithContentDescription("More").performClick(); see("8 hours"); shot("friend"); ui.onNodeWithText("8 hours").performClick()
             ui.waitUntil(15000) { Hail.contacts.any { it.name == "Alex" && it.sharing } }
             ui.onNodeWithContentDescription("Back").performClick()
+            // what the app has to say stays readable for a while
+            inst.runOnMainSync { Hail.problem = "This line stays" }; see("This line stays"); Thread.sleep(2500); shot("message"); ui.onNodeWithText("This line stays").assertExists()
             ui.onNodeWithTag("FRIENDS").performClick(); see("Accept"); shot("friends"); ui.onNodeWithText("Accept").performClick(); ui.waitUntil(20000) { Hail.contacts.any { it.name == "Sam" && it.state == Friendship.FRIENDS } }
             ui.onAllNodesWithText("Ask").onFirst().performClick(); ui.waitUntil(20000) { Hail.contacts.any { it.name == "Kim" && it.state == Friendship.FRIENDS } }; shot("all-friends")
             ui.onNodeWithTag("MAP").performClick(); Thread.sleep(9000); shot("map")
