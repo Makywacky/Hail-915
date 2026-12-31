@@ -213,7 +213,7 @@ That is worth about 1 dB, so a little more range, and far fewer texts that hang 
 | --- | --- | --- |
 | Two friends, time until the tick, average | 2.4 s | 2.0 s |
 | Five friends, a text every 6 s, average | 4.0 s | 2.3 s |
-| The same without GPS | 9.2 s | 3.0 s |
+| The same without GPS | 9.2 s | 3.3 s |
 | Five Hails switched on without GPS, friends within, 9 of 10 | 276 s | 134 s |
 
 **City range stays about the same.** Simulated downtown at 1 W, street to street: 92% of texts arrive at 0.6 km, 74% at 0.8 km and 50% at 1 km. Over open ground 94% arrive at 9 km and 87% at 10 km. With a clean signal the tick comes 3 to 4 s later than in v4, because the answer waits for the second copy. The text does not.
