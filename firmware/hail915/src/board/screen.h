@@ -29,7 +29,6 @@ struct Screen {
     static const uint8_t A = 0xC3, B = 0x96, C = 0x3C, D = 0x69; cmd(0xF0, &A, 1); cmd(0xF0, &B, 1); cmd(0xB1, v, 2); cmd(0xF0, &C, 1); cmd(0xF0, &D, 1);
 #endif
   }
-  uint16_t* shown = nullptr; bool all = true;              // what the panel shows now. Only the lines that changed are sent
   void cmd(uint8_t c, const uint8_t* d = nullptr, size_t n = 0) { spi.beginTransaction(SPISettings(hz, MSBFIRST, SPI_MODE0)); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_LCD_DC, LOW); spi.transfer(c); digitalWrite(PIN_LCD_DC, HIGH); if (n) spi.writeBytes(d, n); digitalWrite(PIN_LCD_CS, HIGH); spi.endTransaction(); }
   void begin() {
     pinMode(PIN_LCD_CS, OUTPUT); digitalWrite(PIN_LCD_CS, HIGH); pinMode(PIN_LCD_DC, OUTPUT); delay(150);
@@ -45,32 +44,32 @@ struct Screen {
     cmd(0x21);                                             // some panels show every colour as its opposite: build with -DLCD_INVERT
 #endif
     delay(20); cmd(0x29);
-    ledcAttach(PIN_LCD_BL, 5000, 8); light(200); Wire.begin(PIN_SDA, PIN_SCL, 400000); all = true; was = false; rateNow = -1; if (!shown) shown = (uint16_t*)ps_malloc(W * H * 2);
+    ledcAttach(PIN_LCD_BL, 5000, 8); light(200); Wire.begin(PIN_SDA, PIN_SCL, 400000); mirror.all = true; mirror.a = mirror.v = 0; mirror.b = H; was = false; rateNow = -1; if (!mirror.mem) mirror.mem = (uint16_t*)ps_malloc(W * H * 2);
 #if BOARD >= 18
     press.reset();
 #endif
   }
   void light(int v) { ledcWrite(PIN_LCD_BL, v); }
   uint32_t sentBytes = 0;
-  void show(const uint16_t* px, int from = 0, int to = H) {      // only what changed, and only between these lines
-    if (all || !shown) { from = 0; to = H; } Patch q; Patches f(px, all ? nullptr : shown, from, to);
-    while (f.next(q)) {
-      uint8_t x[] = {(uint8_t)(q.x0 >> 8), (uint8_t)q.x0, (uint8_t)((q.x1 - 1) >> 8), (uint8_t)(q.x1 - 1)}, y[] = {(uint8_t)(q.y0 >> 8), (uint8_t)q.y0, (uint8_t)((q.y1 - 1) >> 8), (uint8_t)(q.y1 - 1)}; cmd(0x2A, x, 4); cmd(0x2B, y, 4);
-      spi.beginTransaction(SPISettings(hz, MSBFIRST, SPI_MODE0)); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_LCD_DC, LOW); spi.transfer(0x2C); digitalWrite(PIN_LCD_DC, HIGH);
-      int w = q.x1 - q.x0; static uint8_t b[W * 8 * 3]; size_t k = 0; sentBytes += w * (q.y1 - q.y0) * BYTES;      // collected in quick memory, and sent in large pieces
-      for (int r = q.y0; r < q.y1; r++) {
-        const uint16_t* p = px + r * W + q.x0; if (shown) memcpy(shown + r * W + q.x0, p, w * 2); if (k + w * BYTES > sizeof b) { spi.writeBytes(b, k); k = 0; }
-        for (int i = 0; i < w; i++) { uint16_t c = p[i];
+  Mirror mirror; bool rolls = true;                        // rolls: lists move inside the panel's memory. A key in the serial monitor turns it off, if a panel does it differently
+  void show(const uint16_t* px, int from = 0, int to = H, Roll r = Roll()) { if (!rolls) { if (mirror.v) r.fresh = true; r.by = 0; } mirror.show(*this, px, from, to, r); }      // only what changed, and only between these lines
+  void part(int a, int b) { int n = b - a, c = H - b; uint8_t v[] = {(uint8_t)(a >> 8), (uint8_t)a, (uint8_t)(n >> 8), (uint8_t)n, (uint8_t)(c >> 8), (uint8_t)c}; cmd(0x33, v, 6); }
+  void begin(int line) { uint8_t v[] = {(uint8_t)(line >> 8), (uint8_t)line}; cmd(0x37, v, 2); }
+  void send(int x0, int x1, int row, const uint16_t* px, int lines) {
+    uint8_t x[] = {(uint8_t)(x0 >> 8), (uint8_t)x0, (uint8_t)((x1 - 1) >> 8), (uint8_t)(x1 - 1)}, y[] = {(uint8_t)(row >> 8), (uint8_t)row, (uint8_t)((row + lines - 1) >> 8), (uint8_t)(row + lines - 1)}; cmd(0x2A, x, 4); cmd(0x2B, y, 4);
+    spi.beginTransaction(SPISettings(hz, MSBFIRST, SPI_MODE0)); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_LCD_DC, LOW); spi.transfer(0x2C); digitalWrite(PIN_LCD_DC, HIGH);
+    int w = x1 - x0; static uint8_t b[W * 8 * 3]; size_t k = 0; sentBytes += w * lines * BYTES;      // collected in quick memory, and sent in large pieces
+    for (int r = 0; r < lines; r++) {
+      const uint16_t* p = px + r * W; if (k + w * BYTES > sizeof b) { spi.writeBytes(b, k); k = 0; }
+      for (int i = 0; i < w; i++) { uint16_t c = p[i];
 #ifdef LCD_ILI9488
-          b[k++] = c >> 8 & 0xF8; b[k++] = c >> 3 & 0xFC; b[k++] = c << 3;
+        b[k++] = c >> 8 & 0xF8; b[k++] = c >> 3 & 0xFC; b[k++] = c << 3;
 #else
-          b[k++] = c >> 8; b[k++] = c;
+        b[k++] = c >> 8; b[k++] = c;
 #endif
-        }
       }
-      if (k) spi.writeBytes(b, k); digitalWrite(PIN_LCD_CS, HIGH); spi.endTransaction();
     }
-    all = false;
+    if (k) spi.writeBytes(b, k); digitalWrite(PIN_LCD_CS, HIGH); spi.endTransaction();
   }
   // -1 nothing, 0 down, 1 move, 2 up
 #if BOARD >= 18

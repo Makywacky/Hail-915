@@ -2,6 +2,7 @@
 #pragma once
 #include "gfx.h"
 #include "look.h"
+#include "lines.h"
 #include "node.h"
 #include "words.h"
 constexpr int TILE = 512 + 256 * 256;                    // a 256-colour palette (16-bit colours), then one byte per pixel
@@ -18,6 +19,7 @@ struct Ui {
   void letGo() { down = false; pressed = -1; dirty = true; }      // forget the press that is going on
   int zoom() const { return mz; }
   bool draw();                                           // true when the picture changed, and then only in the lines from top to bottom
+  Roll roll;                                             // a list has moved: the panel can do that by itself
   int top = 0, bottom = H; bool moving() const { return (sheet == PULL && edge != edgeTo) || sheet == GLIDE || speed != 0 || tilesMove; }      // moving: draw again as soon as possible
   Look look; bool torch = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // torch: a white screen at full power. applyLook_: after a change from outside
   void settle() { sheet = SHUT; torch = false; speed = 0; down = false; pressed = -1; dirty = true; }      // the screen went dark
@@ -50,6 +52,7 @@ struct Ui {
   void icon(int i, float x, float y, uint16_t c, uint16_t b); void slider(int y); void battIcon(int x, int y);
   bool folded = false;                                   // the keyboard of a chat is out of the way
   float speed = 0; uint32_t scrollAt = 0;                // a list goes on by itself for a moment after a push
+  int areaB = 0, rollAt = 0; uint32_t rollKey = 0; int rollPage = -1; void area(int h) { areaB = TOPH + h; g.clip(0, TOPH, W, h); }      // the part of the page that scrolls
   Page page = CHATS, tab = CHATS, backTo = CHATS; uint32_t who = 0;
   Hit hits[72]; int nHits = 0; int pressed = -1; int downX = 0, downY = 0, lastX = 0, lastY = 0; bool down = false, drag = false;
   int scroll = 0, scrollMax = 0; bool stick = true;
