@@ -22,6 +22,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - **Look:** themes, accent colours, button shapes and four fonts, in Settings.
 - **Easier to use:** bigger text, bold text, strong contrast, big keys, less movement, how long the screen stays on, and "Suggest words".
 - **Words over the keyboard:** three suggestions while you type, and a missed neighbouring key is corrected when you press the word. Two spaces make a full stop. The list is `core/words.h` and nothing you type is stored or learned.
+- **Time and sun:** a clock, sunrise and sunset where you are, and how long it stays light, worked out on the Hail itself (`core/sun.h`). "Dark after sunset" changes the theme by itself. The time zones know the changes of 2026 in British Columbia, Alberta, Manitoba and the Northwest Territories.
 - **Tips:** short explanations, in Settings.
 - **Pin:** hold the map for half a second to mark a place, then send it to a friend. It goes as the text "Meet here:" with the position, so it works with the phone app too. A press on such a text opens the map there.
 - **Trail:** the map draws the way you walked, 600 points at least 20 m apart, also after a restart. It never leaves your Hail. Off switch in Settings.
@@ -231,6 +232,7 @@ Compass, a PIN. Talking from the phone app, and to more than one friend at once.
     g++ -std=c++17 -O2 test/voice_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o v && ./v 1 200
     g++ -std=c++17 test/maps_test.cpp -o maps && ./maps
     g++ -std=c++17 test/parity_test.cpp -o y && ./y
+    g++ -std=c++17 test/sun_test.cpp -o n && python3 test/sun_test.py | ./n
     g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o m && ./m
 
 Fonts: Inter, Nunito, Atkinson Hyperlegible and Zilla Slab, SIL Open Font License 1.1.

@@ -123,6 +123,7 @@ void Ui::doit(Act a, int32_t v) {
     case OPENLOOK: open(LOOKP); break;
     case OPENEASY: open(EASY); break;
     case OPENAIR: open(AIR); break;
+    case OPENSUN: open(SUNP); break;
     case TRAIL: look.noTrail = !look.noTrail; lookDirty = true; lookAt = hal.ms(); if (look.noTrail) { track.n = 0; track.step = 20; lastFix.ok = false; trackDirty = true; } break;
     case PINCARD: pinOpen = !pinOpen; break;
     case DROPPIN: track.pin = 0; pinOpen = false; trackDirty = true; break;
@@ -149,7 +150,7 @@ void Ui::header(const char* title, bool back) {
   char b[16]; snprintf(b, 16, "%d%%", battery); int bw = battery ? widthOf(b, F13) : 0; { int w = W - x - 24 - bw - (back ? 0 : 30); const Font& f = fit(title, B22, w); g.text(x, (TOP - f.line) / 2 + 2, title, f, INK, w); }
   if (battery) g.text(W - 16 - bw, 28 - S() / 2, b, F13, charging ? GOOD : battery < 15 ? BAD : DIM);
   hit(W - 80, 0, 80, TOP, PANEL);
-  if (!back) { int gx = W - 28 - bw; uint16_t c = me.fix.ok ? GOOD : CARD2; g.disc(gx, 27, 5, c); g.disc(gx, 27, 2, BG); }     // GPS light
+  if (!back) { int gx = W - 28 - bw; char t[12]; if (clockText(hal.epoch(), t)) { int tw = widthOf(t, F13); if (16 + widthOf(title, B22) + 14 < gx - 14 - tw) g.text(gx - 14 - tw, 28 - S() / 2, t, F13, INK); } uint16_t c = me.fix.ok ? GOOD : CARD2; g.disc(gx, 27, 5, c); g.disc(gx, 27, 2, BG); }     // GPS light
 }
 void Ui::tabs() {
   static const char* n[] = {"Chats", "Friends", "Map", "Me"}; g.rect(0, H - BAR, W, BAR, CARD); int un = 0, rq = 0;
@@ -327,7 +328,7 @@ void Ui::settingsPage() {                       // one row for each setting, a t
   header("Settings", true); area(H - TOP); int y = TOP - scroll;
   auto row = [&](const char* name, const char* about, const char* value, Act a) {
     bool on = pressed >= 0 && hits[pressed].act == a; int hh = 26 + L() + wrap(0, 0, 288, about, F13, DIM, false); if (on) g.rect(0, y, W, hh - 1, CARD); int vw = widthOf(value, B16); const Font& f = fit(name, B16, 280 - vw); g.text(16, y + 11, name, f, INK, 280 - vw); g.text(W - 16 - vw, y + 11, value, B16, HOT); wrap(16, y + 13 + L(), 288, about, F13, DIM, true); g.rect(16, y + hh - 1, W - 32, 1, CARD); hit(0, y, W, hh, a); y += hh; };
-  y += entry(y, "Look", "Themes, colours, letters", OPENLOOK); y += entry(y, "Easier to use", "Bigger text, stronger colours, bigger keys", OPENEASY); y += entry(y, "Tips", "What it can do, in short", OPENTIPS); y += entry(y, "Signal", "How well you hear your friends, and how busy the air is", OPENAIR);
+  y += entry(y, "Look", "Themes, colours, letters", OPENLOOK); y += entry(y, "Easier to use", "Bigger text, stronger colours, bigger keys", OPENEASY); y += entry(y, "Tips", "What it can do, in short", OPENTIPS); y += entry(y, "Signal", "How well you hear your friends, and how busy the air is", OPENAIR); y += entry(y, "Time and sun", "Clock, sunrise and sunset, dark at night", OPENSUN);
   row("Talk button", me.clipMode ? "Records, then sends it when you let go" : "They hear you while you speak", me.clipMode ? "Voice message" : "Walkie-talkie", TALKMODE);
   row("Holding hand", me.rightHand ? "Talk is on the right, Power on the left" : "Talk is on the left, Power on the right", me.rightHand ? "Right" : "Left", HAND);
   row("Speaker", "For talking and voice messages", me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet", VOLUME);
@@ -401,13 +402,14 @@ void Ui::applyLook() {
   const Theme& t = THEMES[look.theme]; BG = rgb(t.bg); CARD = rgb(t.card); CARD2 = rgb(t.card2); INK = rgb(t.ink); DIM = rgb(t.dim); HOT = rgb(accentOf(look)); ONHOT = rgb(onAccent(look)); GOOD = rgb(t.good); BAD = rgb(t.bad); MINE = rgb(t.mine);
   const Family& f = FAMILIES[look.family]; const Font* r = look.bold ? f.b : f.r; int k = look.size; F13 = {r + k}; F16 = {r + 1 + k}; B16 = {f.b + 1 + k}; B22 = {f.b + (k == 2 ? 4 : 3)}; B34 = {f.b + 5}; BAR = 58 + k * 5; LISTH = H - TOP - BAR; dirty = sheetStale = true;
 }
-void Ui::begin() { Look l; if (io.lookKept(&l, sizeof l) == sizeof l && l.sane()) look = l; Track* t = new Track; if (io.trackKept(t, sizeof *t) == sizeof *t && t->magic == Track::MAGIC && t->n <= Track::SIZE && t->step >= 20 && abs(t->pinLat) <= 850000000 && abs(t->pinLon) <= 1800000000) track = *t; delete t; applyLook(); }
+void Ui::begin() { Look l; if (io.lookKept(&l, sizeof l) == sizeof l && l.sane()) { look = l; if (look.zone >= sun::NZONES) look.zone = 0; } Track* t = new Track; if (io.trackKept(t, sizeof *t) == sizeof *t && t->magic == Track::MAGIC && t->n <= Track::SIZE && t->step >= 20 && abs(t->pinLat) <= 850000000 && abs(t->pinLon) <= 1800000000) track = *t; delete t; applyLook(); }
 void Ui::keepNow() { if (trackDirty) { trackDirty = false; io.keepTrack(&track, sizeof track); } if (lookDirty) { lookDirty = false; io.keepLook(&look, sizeof look); } }
 void Ui::set(Field f, int v) {
   auto theme = [&](int t) { if (THEMES[t].dark != THEMES[look.theme].dark) look.other = look.theme; look.theme = t; };
   switch (f) {
     case F_THEME: theme(v % NTHEMES); break; case F_ACCENT: look.accent = v % NACCENTS; break; case F_FAMILY: look.family = v & 3; break; case F_SIZE: look.size = v % 3; break; case F_BOLD: look.bold = v; break; case F_SHAPE: look.shape = v % 3; break;
     case F_CALM: look.calm = v; break; case F_BIGKEYS: look.bigKeys = v; break; case F_KEYBUZZ: look.keyBuzz = v; if (v) io.click(); break; case F_STAY: look.stay = v & 3; break; case F_WORDS: look.noWords = !v; break;
+    case F_ZONE: look.zone = v % sun::NZONES; break; case F_SUMMER: look.summer = v % 3; break; case F_HOURS: look.hours24 = v; break; case F_DUSK: look.dusk = v; look.night = 0; duskAt = 0; break;
     case F_STRONG: { bool dark = THEMES[look.theme].dark; if (v) { look.before = look.theme; look.theme = dark ? STRONGDARK : STRONGLIGHT; } else look.theme = look.before < STRONGDARK && THEMES[look.before].dark == dark ? look.before : dark ? 0 : 4; break; }
   }
   applyLook(); lookDirty = true; lookAt = hal.ms();
@@ -446,6 +448,35 @@ void Ui::easyPage() {
   y += toggle(y, "Big keys", "Half as wide again, in the order of the alphabet", look.bigKeys, F_BIGKEYS); y += toggle(y, "Suggest words", "Tap a word over the keyboard to finish it", !look.noWords, F_WORDS); y += toggle(y, "Buzz when I press", "So you feel that it counted", look.keyBuzz, F_KEYBUZZ); y += toggle(y, "Less movement", "Menus appear at once, lists stop where you let go", look.calm, F_CALM);
   y += section(y, "Screen stays on"); segments(y, T, 4, look.stay, F_STAY); y += 58; scrollMax = y + scroll - H + 8; g.unclip();
 }
+// ------------------------------------------------------------------ the clock and the sun
+bool Ui::clockText(uint32_t utc, char* o) const {       // room for 9
+  if (!utc) return false; sun::Local l = sun::split((int64_t)utc + sun::shift(utc, look.zone, look.summer) * 60); if (look.hours24) snprintf(o, 9, "%d:%02d", l.hour % 24, l.minute % 60); else snprintf(o, 9, "%d:%02d %s", (l.hour + 11) % 12 + 1, l.minute % 60, l.hour < 12 ? "am" : "pm"); return true;
+}
+bool Ui::sunToday(sun::Day& d) const {                  // here, or where we were last
+  uint32_t t = hal.epoch(); if (!t) return false; double la, lo; if (me.fix.ok) { la = me.fix.lat / 1e7; lo = me.fix.lon / 1e7; } else if (track.n) { const Track::P& p = track.p[track.n - 1]; lo = p.x * (360 / 4294967296.0) - 180; la = atan(sinh(3.141592653589793 * (1 - p.y / 2147483648.0))) * 57.29577951308232; } else if (track.pin) { la = track.pinLat / 1e7; lo = track.pinLon / 1e7; } else return false;
+  int s = sun::shift(t, look.zone, look.summer) * 60; d = sun::day(la, lo, ((int64_t)t + s) / 86400 * 86400 - s); return true;
+}
+void Ui::daylight(uint32_t now) {                       // dark after sunset, light after sunrise. In between you may choose something else
+  if (!look.dusk || (duskAt && now - duskAt < 20000)) return; duskAt = now | 1; sun::Day d; if (!sunToday(d)) return; int64_t t = hal.epoch(); uint8_t is = (d.always ? d.always < 0 : t < d.rise || t >= d.set) ? 2 : 1; if (is == look.night) return;
+  look.night = is; lookDirty = true; lookAt = now; if (THEMES[look.theme].dark != (is == 2)) { uint8_t was = look.theme; look.theme = THEMES[look.other].dark == (is == 2) ? look.other : is == 2 ? 0 : 4; look.other = was; applyLook(); }
+}
+void Ui::sunPage() {
+  header("Time and sun", true); area(H - TOP); int y = TOP - scroll; char b[64], q[12], r[12]; uint32_t t = hal.epoch(); static const char *D[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}, *M[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+  if (!clockText(t, q)) y += wrap(16, y + 12, 288, "The time comes from GPS, or from a connected phone. Nothing yet.", F16, DIM, true) + 24;
+  else { g.text(16, y + 4, q, B34, INK); sun::Local l = sun::split((int64_t)t + sun::shift(t, look.zone, look.summer) * 60); snprintf(b, 64, "%s, %s %d", D[l.week % 7], M[(l.m + 11) % 12], l.d); y += 8 + B34.p->line; g.text(16, y, b, fit(b, F16, 288), DIM, 288); y += L() + 12;
+    sun::Day d; if (!sunToday(d)) y += wrap(16, y, 288, "Sunrise and sunset need a GPS position.", F16, DIM, true) + 14;
+    else if (d.always) y += wrap(16, y, 288, d.always > 0 ? "The sun does not go down today." : "The sun does not come up today.", F16, HOT, true) + 14;
+    else {                                              // the way of the sun over the horizon, from two hours before sunrise to two hours after sunset
+      int64_t from = d.rise - 7200, span = d.set - d.rise + 14400; int hy = y + 70; double w = 6.283185307179586 / 86400, c0 = cos((d.rise - d.noon) * w), k = 62 / (1 - c0); if (k > 90) k = 90; float px = 0, py = 0; auto high = [&](int64_t at) { return (float)(hy - (cos((at - d.noon) * w) - c0) * k); };
+      g.clip(0, y > TOP ? y : TOP, W, y + 96 > H ? H - (y > TOP ? y : TOP) : y + 96 - (y > TOP ? y : TOP)); g.rect(16, hy, 288, 1, DIM); for (int i = 0; i <= 48; i++) { float x = 16 + i * 6, v = high(from + span * i / 48); if (i) g.line(px, py, x, v, v > hy + 1 || py > hy + 1 ? 2.f : 3.4f, v > hy + 1 || py > hy + 1 ? CARD2 : HOT); px = x; py = v; }
+      bool up = (int64_t)t >= d.rise && (int64_t)t < d.set; if ((int64_t)t > from && (int64_t)t < from + span) { float x = 16 + 288.f * ((int64_t)t - from) / span, v = high(t); g.disc(x, v, 11, BG); g.disc(x, v, 8, up ? HOT : DIM); } g.clip(0, TOP, W, H - TOP); y += 100;
+      clockText((uint32_t)d.rise, q); clockText((uint32_t)d.set, r); g.text(16, y, "Sunrise", F13, DIM); g.text(16, y + S(), q, fit(q, B22, 140), INK); { const Font& f = fit(r, B22, 140); g.text(304 - widthOf("Sunset", F13), y, "Sunset", F13, DIM); g.text(304 - widthOf(r, f), y + S(), r, f, INK); } y += S() + B22.p->line + 10;
+      int m = (int)(((up ? d.set : (int64_t)t < d.rise ? d.rise : 0) - (int64_t)t) / 60); if (up) snprintf(b, 64, "%d h %02d min until sunset", m / 60, m % 60); else if ((int64_t)t < d.rise) snprintf(b, 64, "%d h %02d min until sunrise", m / 60, m % 60); else snprintf(b, 64, "The sun is down"); g.text(16, y, b, fit(b, B16, 288), up ? GOOD : DIM); y += L() + 8;
+      clockText((uint32_t)d.rise - 1800, q); clockText((uint32_t)d.set + 1800, r); snprintf(b, 64, "Half an hour before and after: %s and %s", q, r); y += wrap(16, y, 288, b, F13, DIM, true) + 10; } }
+  g.rect(16, y, W - 32, 1, CARD); y += toggle(y, "Dark after sunset", "Changes the theme by itself, and back at sunrise", look.dusk, F_DUSK); y += toggle(y, "24 hours", "17:30 instead of 5:30 pm", look.hours24, F_HOURS);
+  y += section(y, "Time zone"); g.round(16, y, 288, 44, rad(12), CARD2); chevron(32, y + 22, true, INK); chevron(284, y + 22, false, INK); mid(52, y, 216, 44, sun::ZONES[look.zone].name, B16, INK); hit(0, y, W / 2, 46, SET, F_ZONE << 8 | (look.zone + sun::NZONES - 1) % sun::NZONES); hit(W / 2, y, W / 2, 46, SET, F_ZONE << 8 | (look.zone + 1) % sun::NZONES); y += 48;
+  static const char* P[] = {"By itself", "Always", "Never"}; y += section(y, "Summer time"); segments(y, P, 3, look.summer, F_SUMMER); y += 58; scrollMax = y + scroll - H; g.unclip();
+}
 void Ui::airPage() {                            // what the radio hears
   header("Signal", true); area(H - TOP); int y = TOP - scroll; y += section(y, "The air around you"); int n = 0, loud = 0, sum = 0; for (int8_t v : noise) if (v) { n++; sum += v; loud += v > -105; }
   const char* how = !n ? "Listening..." : loud > 20 ? "Very busy" : loud > 6 || sum / n > -108 ? "Busy" : "Quiet"; g.text(16, y + 4, how, B22, !n ? DIM : loud > 20 ? BAD : loud > 6 || sum / n > -108 ? HOT : GOOD); y += B22.p->line + 8;
@@ -469,6 +500,7 @@ static const struct { const char *name, *text; } TIPS_[] = {
   {"Find people nearby", "Under Friends, tap Nearby to see who is in range and visible. Turn off \"Nearby\" in the quick settings to stay hidden yourself."},
   {"Mark a place", "On the map, hold your finger on a place until a pin drops. Tap Send to share it. A friend taps the text and sees the place on their map."},
   {"Find your way back", "The line on the map is the way you walked. Follow it back when the light goes. You can turn it off under Settings."},
+  {"How long is it light?", "Under Settings, \"Time and sun\" shows sunrise and sunset where you are, without internet. It can also make the screen dark by itself in the evening."},
   {"Type less", "Tap a word over the keyboard to finish it. If your finger landed beside the right key, the word you meant is mostly there too. Two spaces make a full stop."},
   {"Is it the radio or the place?", "Under Settings, Signal shows how well you hear each friend and how busy the air is. A few steps to the side can change a lot."},
   {"Make the battery last", "Lower the light, and let the screen go dark sooner. After three minutes without use the Hail sleeps, and a friend's text still wakes it."},
@@ -533,10 +565,10 @@ void Ui::slider(int y) {
 void Ui::slide(int x) { int v = 5 + (x - 33) * 95 / 254; v = v < 5 ? 5 : v > 100 ? 100 : v; if (v == look.light) return; look.light = v; lookDirty = true; lookAt = hal.ms(); sliderStale = true; }
 void Ui::battIcon(int x, int y) { uint16_t c = charging ? GOOD : battery < 15 ? BAD : INK; g.round(x, y, 26, 14, 3, c); g.rect(x + 26, y + 4, 2, 6, c); g.round(x + 2, y + 2, 22, 10, 1, CARD); int w = battery * 20 / 100; if (w > 20) w = 20; g.rect(x + 3, y + 3, w, 8, c); }
 void Ui::renderSheet() {
-  uint16_t* was = g.px; if (over) g.px = over; g.unclip(); g.rect(0, 0, W, SHEET, CARD); nHits = 0; char b[24]; const Family& f = FAMILIES[look.family]; const Font& bold = f.b[look.size ? 2 : 1]; int z = look.size ? 1 : 0;
+  uint16_t* was = g.px; if (over) g.px = over; g.unclip(); g.rect(0, 0, W, SHEET, CARD); nHits = 0; char b[24], tm[12]; const Family& f = FAMILIES[look.family]; const Font& bold = f.b[look.size ? 2 : 1]; int z = look.size ? 1 : 0; bool clock = clockText(hal.epoch(), tm);
   hit(0, SHEET, W, H - SHEET, SHUTSHEET); int x = W - 14; if (battery) { x -= 28; battIcon(x, 17); snprintf(b, 24, "%d%%", battery); x -= widthOf(b, f.r[z]) + 6; g.text(x, 25 - f.r[z].line / 2, b, f.r[z], charging ? GOOD : battery < 15 ? BAD : DIM); }
   x -= 18; g.disc(x + 5, 24, 5, me.fix.ok ? GOOD : CARD2); g.disc(x + 5, 24, 2, CARD); if (phone) { x -= 18; g.round(x, 15, 11, 18, 2, GOOD); g.rect(x + 2, 18, 7, 11, CARD); }
-  if (banner[0]) g.text(14, 25 - bold.line / 2, banner, bold, bannerKind == 1 ? GOOD : HOT, x - 22); else { int e = g.text(14, 25 - bold.line / 2, me.name[0] ? me.name : "Hail 915", bold, INK, x - 22); numberText(me.number, b); if (me.name[0] && e + 8 + widthOf(b, f.r[0]) < x - 8) g.text(e + 8, 25 - f.r[0].line / 2 + 1, b, f.r[0], DIM); }
+  if (banner[0]) g.text(14, 25 - bold.line / 2, banner, bold, bannerKind == 1 ? GOOD : HOT, x - 22); else { int e = g.text(14, 25 - bold.line / 2, clock ? tm : me.name[0] ? me.name : "Hail 915", bold, INK, x - 22); if (clock) strcpy(b, me.name[0] && widthOf(me.name, f.r[0]) < 100 ? me.name : ""); else numberText(me.number, b); if (*b && me.name[0] && e + 8 + widthOf(b, f.r[0]) < x - 8) g.text(e + 8, 25 - f.r[0].line / 2 + 1, b, f.r[0], DIM); }
   slider(48); hit(0, 46, W, 54, BRIGHT); for (int i = 0; i < NTILES; i++) { if (!tilesMove) lit[i] = tileOn(i); tileAtlas(i, false); hit(8 + (i & 1) * 152, 102 + i / 2 * 64, 152, 62, TILEA, i); }
   button(10, 361, 148, "Settings", OPENSET, 0, 1); button(162, 361, 148, "Tips", OPENTIPS, 0, 1); g.px = was;
 }
@@ -573,7 +605,7 @@ bool Ui::draw() {
   roll = Roll();
   uint32_t now = hal.ms(); if (!me.ready() && page != SETUP && page != OWNNUM && !(page >= SETTINGS && page != QUICKP)) { page = SETUP; edit[0] = 0; shift = true; dirty = true; } if (me.ready() && page == SETUP) { page = tab = CHATS; dirty = true; }     // named on the phone
   if (down && !drag && pressed >= 0 && pressed < nHits && hits[pressed].act == BACKSP && now - heldAt >= (held ? 80u : 500u)) { held = true; heldAt = now; doit(BACKSP, 0); }
-  int un = waiting(); if (un > unreadWas && !look.quiet) io.buzz(); unreadWas = un; if (lookDirty && now - lookAt > 1500) keepNow(); follows(); if (trackDirty && now - trackAt > 300000) keepNow();
+  int un = waiting(); if (un > unreadWas && !look.quiet) io.buzz(); unreadWas = un; if (lookDirty && now - lookAt > 1500) keepNow(); follows(); daylight(now); if (trackDirty && now - trackAt > 300000) keepNow();
   if (page == MAP && sheet == SHUT && down && !drag && !held && pressed < 0 && now - heldAt >= 600) { held = true; double kx = mx, ky = my, s = 256.0 * (1 << mz); mx += (downX - W / 2) / s; my += (downY - (H - BAR) / 2) / s; double n = 3.141592653589793 * (1 - 2 * my); track.pinLat = (int32_t)(atan(sinh(n)) * 57.29577951308232 * 1e7); track.pinLon = (int32_t)((mx - .5) * 3.6e9); mx = kx; my = ky; if (abs(track.pinLat) < 850000000 && abs(track.pinLon) < 1800000000) track.pin = pinOpen = true; pick = 0; trackDirty = true; trackAt = now; dirty = true; pull = false; if (!look.quiet) io.click(); }      // held on the map: a pin
   if (sure && now - sureAt > 4000) { sure = false; dirty = true; }
   if (speed != 0) { float dt = now - scrollAt; if (dt >= 5) { scrollAt = now; int to = scroll + (int)(speed * dt + (speed > 0 ? .5f : -.5f)); speed *= expf(-dt / 280); if (to < 0) to = 0; if (to > scrollMax) to = scrollMax; if (to == scroll || fabsf(speed) < .03f) speed = 0; if (to != scroll) { scroll = to; stick = scroll >= scrollMax; dirty = true; } } }
@@ -590,7 +622,7 @@ void Ui::renderPage() {
     wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return;
   }
   if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == QUICKP) scrollMax = 0;
-  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; case PINP: pinPage(); break; }
+  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; case SUNP: sunPage(); break; case PINP: pinPage(); break; }
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); mid(4, 0, W - 8, TOP - 4, banner, B16, bannerKind == 2 ? INK : bannerKind == 1 ? BG : ONHOT); }
   { uint32_t key = (uint32_t)page << 24 ^ who * 40503u ^ (uint32_t)scrollMax << 3 ^ areaB ^ tipN << 20; roll.fresh = page != rollPage; roll.a = TOP; roll.b = areaB; roll.by = areaB && key == rollKey ? scroll - rollAt : 0; rollKey = key; rollPage = page; rollAt = scroll; }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
