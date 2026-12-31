@@ -1,4 +1,4 @@
-# Hail 915, software v17 (proof of concept)
+# Hail 915, software v18 (proof of concept)
 
 Radio numbers, friends, texts and live positions on a map, with no internet. Encrypted between friends, see [Encryption](#encryption). Friends from v12 or older connect again by themselves, once both have v13.
 
@@ -15,16 +15,26 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 
 - **A text while the screen is off** buzzes and lights the screen for 20 s. It stays unread until you touch the Hail or press Power.
 - **Quick texts:** next to the message field, nine ready-made texts with big buttons, for gloves. One press sends it. "I need help" also shares your location with that friend for an hour. The list is `QUICKS` in `ui.cpp`.
-- **Battery:** 0% is 3.45 V, where the board (v15 and newer) cuts the power by itself.
+- **Battery:** boards v15 to v17 cut the power by themselves at 3.45 V, which is 0%. Board v18 with its swappable BL-5C goes down to 3.2 V.
+
+## Settings, looks and help
+- **Swipe down from the top edge** for quick settings: eight buttons (sound, quiet mode, torch, dark, talk, location, nearby, text size) and a slider for the light. The panel follows your finger. Swipe up or press below it to close.
+- **Look:** themes, accent colours, button shapes and four fonts, in Settings.
+- **Easier to use:** bigger text, bold text, strong contrast, big keys, less movement, how long the screen stays on, and "Suggest words".
+- **Words over the keyboard:** three suggestions while you type, and a missed neighbouring key is corrected when you press the word. Two spaces make a full stop. The list is `core/words.h` and nothing you type is stored or learned.
+- **Tips:** short explanations, in Settings.
+- **Pin:** hold the map for half a second to mark a place, then send it to a friend. It goes as the text "Meet here:" with the position, so it works with the phone app too. A press on such a text opens the map there.
+- **Trail:** the map draws the way you walked, 600 points at least 20 m apart, also after a restart. It never leaves your Hail. Off switch in Settings.
+- **Signal page**, in Settings: the noise on each of the 50 channels, how strong each friend comes in, and how many damaged packets were repaired. With it you can tell a noisy place from a bad antenna.
 
 ## Put it on an ESP32-S3
-**Ready-made file** (boards v12 to v17): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
+**Ready-made file** (boards v12 to v17, not v18): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
 
 **Board v18** (a draft, not final): the ready-made file does not fit it. Build with `-DBOARD=18`, for example `arduino-cli compile -b esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi --build-property "compiler.cpp.extra_flags=-DBOARD=18" hail915`. Add `-DLCD_ST7796` if the screen has that chip instead of the ILI9488, and `-DLCD_INVERT` if all colours come out as their opposites. At the first start it asks you to press four crosses, because resistive touch has to be adjusted once. To do that again, hold a finger still on the screen for 15 seconds. With the screen off only the buttons wake it, so a pocket cannot. The memory card may be taken out and put back while the Hail is on. None of this has been tried on a real panel.
 
 **Arduino IDE:** install "esp32 by Espressif" 3.2.0, open `hail915/hail915.ino`, choose ESP32S3 Dev Module and set: USB CDC On Boot = Enabled, Flash Size = 16MB, Partition Scheme = 16M Flash (3MB APP/9.9MB FATFS), PSRAM = OPI PSRAM. No other libraries needed.
 
-**Parts check:** open a serial monitor at 115200. Ten seconds after the start it lists what answers: radio, touch, compass, memory card, GPS, sound, Bluetooth, battery voltage and buttons. Type any key to see it again. The Hail transmits by itself a few seconds after the start, so connect the antenna first. Pins are in `hail915/src/board/pins.h`.
+**Parts check:** open a serial monitor at 115200. Ten seconds after the start it lists what answers: radio, touch, compass, memory card, GPS, sound, Bluetooth, battery voltage and buttons. Most keys show it again. For the bench: 1 to 4 set the speed of the screen's wire, 5 switches moving lists off and on. The Hail transmits by itself a few seconds after the start, so connect the antenna first. Pins are in `hail915/src/board/pins.h`.
 
 ## Maps
 In the phone app, on the Map page, tap **Maps for the Hail**. Move the map to the place you want, choose what to show, and download. Then **Send to Hail**: the Hail opens its own Wi-Fi network for that, the phone asks if it may join, and the tiles go to the SD card (FAT32). If the connection drops, it goes on where it was. Update and Remove work the same way.
@@ -59,6 +69,7 @@ The app is in `../android`. Its texts, friends, map and settings all go through 
 - **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The app does not show the code to compare with a friend yet, the Hail does.
 - **Standby:** a connected phone does not keep the Hail awake. After 2.5 minutes without use the app shows a warning with a "Stay connected" button, and 30 seconds later the Hail disconnects and sleeps. Typing counts as use, and unsent text is saved on the phone. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
 - **Without GPS:** the app can lend the phone's position while it is on screen.
+- **Places in texts:** "Show on the map" under a text with a position. Hold the map to mark a place and send it to a friend.
 - **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone. Maps for the Hail's own screen are separate, see Maps above.
 - **Asks and restarts:** a friend request shows a notification, and after the phone restarts it finds the Hail again by itself.
 - **Tested:** the app in an emulator against `test/fake_hail.cpp`, which runs this same code. Bluetooth itself has never been tried on real hardware.
@@ -134,6 +145,9 @@ Short talks of 2 to 5 s, simulated nearby: heard live 99.9% of the time, 97% aft
 
 `tools/get_codecs.py` makes `src/codec2` and `src/opus` from the original projects.
 
+## The screen's speed
+The display chip itself refreshes at up to about 112 pictures a second (ST7796S) or 117 (ILI9488), and that rate can change while it runs. The limit is the wire to it: a whole new picture takes about 61 ms at 40 MHz on the ST7796S, and about 138 ms at 26.67 MHz on the ILI9488, which needs three bytes for each dot. So only what changed is sent. Moving a list does not send the list again: the chip moves the picture in its own memory, and only the new lines go over the wire, about 1% of the dots. Calculated and checked against a simulated panel, not seen on a real one.
+
 ## Small test screen
 If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing code, your number and the last text. All on 3.3 V:
 
@@ -146,7 +160,7 @@ If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing
 | CS | GPIO13 | | | |
 
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, and all need v17: since then the far mode has another channel order, so v16 and older are not heard.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, and all need v18: v17 cannot read the new second copies, and v16 and older are not heard at all.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
 - **Shared time:** from GPS. Without GPS, units call until they find each other: on random channels, and every 21 s on a meeting channel of their own that follows from their number. A unit that has lost the time listens on its friends' meeting channels. In simulation half of them needed under 25 s, 9 of 10 about a minute, and a rare one 8 minutes.
@@ -162,7 +176,7 @@ Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers
 
 Long only fits the 0.4 s limit because the warm-up is as short as the chip allows. The chip can first hop after the first header symbol, so the opening lasts 0.37 s. Everyone listens in long mode every third second. To a friend who was clearly strong in the last 2 minutes, texts go in far mode, with every sixth try in long mode.
 
-**Texts go out twice.** In long mode the second copy follows the first directly, on other channels, without waiting for an answer. Each copy carries a 4-byte checksum. The receiver keeps up to four damaged copies and puts the good stretches together; the checksum decides which combination is right. If no answer comes, two more copies follow, so one round takes 12 s. The answer goes out twice too. Texts over 116 letters go once, because two copies would need too many channels within the 0.4 s limit.
+**Texts go out twice.** In long mode the second copy follows the first directly, on other channels, without waiting for an answer. The second one is not a repeat: it holds repair data calculated from the text (Reed-Solomon, `core/parity.h`). Either one alone gives the text, and so do two damaged ones together, as long as the good stretches of both add up to the length of the text. Later rounds send new repair data, so every packet that comes in adds something. The checksum decides whether the result is right. If no answer comes, two more copies follow, so one round takes 12 s. The answer goes out twice too. Texts over about 130 letters send one part each round, because two would need too many channels within the 0.4 s limit.
 
 **Repairs.** In far mode (nearby friends, and parts of voice messages) and for texts sent once, the receiver of a damaged packet sends back one fingerprint per chunk and gets only the wrong chunks again.
 
@@ -176,12 +190,24 @@ Simulated 45-letter texts in long mode, average time until the tick. v5 is the a
 
 The text itself arrives before the tick: in a separate run half of them were in within 5 s at 5% loss, 8 s at 10% and 22 s at 20%.
 
+With noise instead of lost pieces, v18 against v17. Texts whose tick came within 300 s, of 200:
+
+| Text | Damaged blocks | v17 | v18 |
+| --- | --- | --- | --- |
+| 30 letters | 30% | 158 | 200 |
+| 130 letters | 10% | 69 | 200 |
+| 130 letters | 20% | 0 | 200 |
+
+That is worth about 1 dB, so a little more range, and far fewer texts that hang at the edge of it.
+
+**Tuning.** The receiver measures how far a friend's radio is off in frequency and corrects its own for it. It also measures the noise on every channel, also while the screen is being sent, for the signal page and the serial log.
+
 **City range stays about the same.** Simulated downtown at 1 W, street to street: 92% of texts arrive at 0.6 km, 74% at 0.8 km and 50% at 1 km. Over open ground 94% arrive at 9 km and 87% at 10 km. With a clean signal the tick comes 3 to 4 s later than in v4, because the answer waits for the second copy. The text does not.
 
 - **Standby:** after 3 minutes without use, the screen, GPS and SD card lose power and the radio and ESP32 sleep. Every 0.3 s the radio listens for 66 ms on the wake channel this unit chose and told its friends about in every packet.
 - **Waking someone:** one 0.385 s burst of plain chirps on their wake channel, then a call packet that also sets their clock. If you missed their last wake channel, or it is jammed, a fixed spare channel per radio number works too. That took half of them about 1.5 minutes in simulation, at worst 7. Standby does not start while charging or sharing a live position.
 - **After a long standby** the sleeper's own clock can be far off. It checks a call against the time in the call itself, so it still knows the label its friend uses for it.
-- **Battery in standby (calculated, never measured):** about 6 mA, so about 9 days on 1500 mAh.
+- **Battery in standby (calculated, never measured):** about 6 mA, so about 9 days on 1500 mAh, or 6 on a BL-5C of 1000 mAh.
 - **The channel order is not secret.** It protects against interference and simple jammers, not against someone who has this code.
 - **Power:** `chipDbm` is 2 (lowest) for desk testing. Never transmit without the antenna. Nothing here has been certified: check the ISED rules (RSS-247) before using full power.
 
@@ -204,6 +230,7 @@ Compass, a PIN. Talking from the phone app, and to more than one friend at once.
     g++ -std=c++17 -O2 test/soak_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o s && ./s 1 30
     g++ -std=c++17 -O2 test/voice_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o v && ./v 1 200
     g++ -std=c++17 test/maps_test.cpp -o maps && ./maps
+    g++ -std=c++17 test/parity_test.cpp -o y && ./y
     g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o m && ./m
 
-Fonts: Inter, SIL Open Font License 1.1.
+Fonts: Inter, Nunito, Atkinson Hyperlegible and Zilla Slab, SIL Open Font License 1.1.
