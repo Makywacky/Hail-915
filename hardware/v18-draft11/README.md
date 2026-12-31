@@ -1,10 +1,12 @@
-# Hail 915 board v18 draft 11 with case v11, 31 December 2026
+# Hail 915 board v18 draft 11 with case v12, 31 December 2026
 Not ordered, not built. Replaces draft 10. Outside size 65 x 112.6 x 11.1 mm.
 
 ## Changed since draft 10
 - **Placement file corrected. Do not use the one of draft 10 or older.** Nine small parts were turned the wrong way in it: Q1, Q2, Q4, Q5, Q11, U3, the springs J2 and J8 (all by a quarter turn) and U4 (half a turn). The positions of J4, J9 and U8 are corrected by up to 0.26 mm. The rotations were checked against the pad data of the JLCEDA/EasyEDA Official Library (https://lceda.cn/, https://easyeda.com). The factory's own preview before ordering is still the last check.
 - The board itself, its wires, the parts and the gerbers are the same as in draft 10.
-- **Case v11:** 0.2 mm more depth in the door for thicker BL-5C copies (up to about 5.9 mm), a 1 mm collar and a saddle around the antenna socket, and a larger Talk button (11 mm long) for gloves.
+- **Case v12:** 0.2 mm more depth in the door for thicker BL-5C copies (up to about 5.9 mm), 1 mm more wall around the antenna socket, an 11 mm long Talk button for gloves, and a back cover that hooks in at the bottom and swings shut. It replaces v11, where the antenna socket could not be pushed in and the cover was hard to close.
+- **[BUILD-GUIDE.md](BUILD-GUIDE.md)** shows every step with a picture. **[PARTS.md](PARTS.md)** is the one shopping list, for 2 and for 5.
+- Checked against software v18: all 31 pins match, and it compiles for this board with both screen chips. The ready-made software file for older boards does not fit.
 - FIRST-POWER-UP.md now covers the bare board, the radio and the antenna, with a listen-only test program.
 
 ## Changed since draft 8
@@ -43,7 +45,8 @@ Behind the GPS antenna there is only 0.8 mm of air and the plastic back. It look
 ## Checked by computer
 - All 389 pads match the circuit, no open connection, no spacing fault. Four courtyard overlaps are left on purpose.
 - Narrowest line 0.15 mm, smallest hole 0.3 mm, copper 0.3 mm from the edge. 97 parts are placed by the factory.
-- Case v11, closed and with card opening: no collisions. Door and battery movement: free.
+- Every building step was tried in the 3D model, and an iron reaches every hand-made joint.
+- Case v12, closed and with card opening: no collisions. Door and battery movement: free.
 
 ## Worst cases, calculated
 | Battery, inside resistance | Open voltage at which full-power sending trips the 3.0 V cut-off |
@@ -81,4 +84,4 @@ Behind the GPS antenna there is only 0.8 mm of air and the plastic back. It look
 5. Speaker loudness, antenna details of the set that arrives.
 
 ## Files
-PARTS.md, QUOTE.md, ASSEMBLY.md, FIRST-POWER-UP.md, kicad/, factory-files/, tools/. The case is in ../case-v11/: hail-915-case-v11.step to edit, NEW-CASE-RULES.md, and the print files (.stl).
+PARTS.md, QUOTE.md, BUILD-GUIDE.md, FIRST-POWER-UP.md, kicad/, factory-files/, tools/. The case is in ../case-v12/: hail-915-case-v12.step to edit, NEW-CASE-RULES.md, and the print files (.stl).

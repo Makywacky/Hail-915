@@ -49,11 +49,11 @@ Encrypted between friends since v13, with labels on the air that change every 15
 
 Size: 65 x 112.6 x 11.1 mm. The board has four copper layers and is 1.0 mm thick.
 
-![Board v18 in case v11: front, back, battery bay, inside](docs/hail-915-v18.png)
+![Board v18 in case v12: front, back, battery bay, inside](docs/hail-915-v18.png)
 
 ## What is in here
 
-- [`hardware/`](hardware/): the current board v18 and case v11, with [parts and prices](hardware/v18-draft11/PARTS.md) and [assembly](hardware/v18-draft11/ASSEMBLY.md)
+- [`hardware/`](hardware/): the current board v18 and case v12, with [parts and prices](hardware/v18-draft11/PARTS.md) and a [build guide with pictures](hardware/v18-draft11/BUILD-GUIDE.md)
 - Board v17 is replaced. Its files are still in `hardware/`, with [`PARTS.md`](PARTS.md) and the [old build guide](hardware/README-v17.md)
 - `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md). Scripts that measure it on simulated radios are in [`firmware/tools/sim/`](firmware/tools/sim/)
 - `docs/`: the project page and browser demo
