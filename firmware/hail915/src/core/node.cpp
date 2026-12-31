@@ -260,7 +260,7 @@ size_t Node::makePacket(uint8_t* o) {
       x.at = now + w + hal.rnd() % 4000; answer = true; if (x.used) { lastOut = &x - out; lastWait = x.at - now; } sentPackets++; return n;
     }
     // asleep, or silent for so long that they must be in standby by now: wake them first
-    bool quick = x.type == TEXT && !x.called && !x.tries && maybeUp(c) && now - c->heardAt > 170000 && !(c->quickAt && now - c->quickAt < 60000); if (quick) c->quickAt = mark(now);
+    bool quick = x.type == TEXT && !x.called && !x.tries && maybeUp(c) && now - c->heardAt > 170000 && !(c->quickAt && now - c->quickAt < 60000 && now - c->quickAt > 9000); if (quick) c->quickAt = mark(now);
     if (c && !quick && (!x.called || (c->calling && c->calls % 2)) && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
       x.called = true; x.at = now + 9000; callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
       lastOut = &x - out; lastWait = 6500; mode = M_CALL; sentPackets++; return head(o, WAKE, x.to, next());
@@ -341,7 +341,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
     if (p[13] < WAKE_CHANNELS) c->wakeCh = p[13];
     bool night = ty == SLEEPING; c->asleep = night;
     if (!night && (c->calling || !c->heard || now - c->heardAt > 20000))  // back in range: send what is waiting now, not at the next retry
-      for (Out& o : out) if (o.used && o.to == from && (o.tries > 1 || o.called || c->calling)) { o.at = now + 100 + hal.rnd() % 700; o.tries = 0; o.called = false; }
+      for (Out& o : out) if (o.used && o.to == from && (o.tries > 1 || o.called || c->calling)) { o.at = now + 100 + hal.rnd() % 700; o.tries = 0; o.called = false; if (&o - out == lastOut) lastOut = -1; }
     if (!night) {
       if (c->calling && talking == REACHING && talkTo == from && !talkWait) talkAt = now + 100; if (c->calling && clipState == CALLING && clipTo == from) clipAt = now + 100;      // they are awake: go on at once
       dropCall |= c->calling; c->calling = false; c->calls = 0; }
