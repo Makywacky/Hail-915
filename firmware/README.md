@@ -21,7 +21,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 
 **Arduino IDE:** install "esp32 by Espressif" 3.2.0, open `hail915/hail915.ino`, choose ESP32S3 Dev Module and set: USB CDC On Boot = Enabled, Flash Size = 16MB, Partition Scheme = 16M Flash (3MB APP/9.9MB FATFS), PSRAM = OPI PSRAM. No other libraries needed.
 
-A bare ESP32-S3 shows its number and what it found over USB serial at 115200. Pins are in `hail915/src/board/pins.h`.
+**Parts check:** open a serial monitor at 115200. Ten seconds after the start it lists what answers: radio, touch, compass, memory card, GPS, sound, Bluetooth, battery voltage and buttons. Type any key to see it again. The Hail transmits by itself a few seconds after the start, so connect the antenna first. Pins are in `hail915/src/board/pins.h`.
 
 ## Maps
 In the phone app, on the Map page, tap **Maps for the Hail**. Move the map to the place you want, choose what to show, and download. Then **Send to Hail**: the Hail opens its own Wi-Fi network for that, the phone asks if it may join, and the tiles go to the SD card (FAT32). If the connection drops, it goes on where it was. Update and Remove work the same way.
