@@ -1,4 +1,4 @@
-# Hail 915 case v11 DRAFT for board v18 draft 8: swappable BL-5C behind a door that opens without tools. usage: python hail-915-case-v11.py board.step outdir [nocard]
+# Hail 915 case v12 DRAFT for board v18 draft 8: swappable BL-5C behind a door that opens without tools. usage: python hail-915-case-v12.py board.step outdir [nocard]
 # with "nocard" the wall has no opening for the memory card
 # x right, y down from the inside top (STEP y = -y), z to the viewer, front face of the board z=0, parts on the back (z<-1)
 import sys, os, itertools, cadquery as cq
@@ -9,7 +9,7 @@ def cylz(x,y,d,z0,z1): return cq.Workplane('XY').circle(d/2).extrude(z1-z0).tran
 def cylx(y,z,d,x0,x1): return cq.Workplane('YZ').circle(d/2).extrude(x1-x0).translate((x0,-y,z))
 def cyly(x,z,d,y0,y1): return cq.Workplane('XZ').circle(d/2).extrude(y1-y0).translate((x,-y0,z))
 def cone(d1,d2,h): return cq.Workplane(obj=cq.Solid.makeCone(d1/2,d2/2,h))
-S10='/tmp/stl11' if CARD else '/tmp/stl11n'
+S10='/tmp/stl12' if CARD else '/tmp/stl12n'
 T=3.9; TAPE=0.4; SY=11.35                    # screen with touch, tape under it, its top edge
 ZB,ZC=-6.75,-5.75; ZF=TAPE+T+0.05; ZL=ZF-1.0
 ZA=-0.85                                     # antenna axis
@@ -26,7 +26,6 @@ shell=shell.cut(box(3.3,5.5,106.85,107.45,-1,20).edges("|Z").fillet(0.28))      
 shell=shell.cut(box(0,1.2,0,1.2,-5.0,3.3))                                  # square corner for the antenna nut
 collar=cyly(4.9,ZA,9.6,-2.5,-1.4)
 shell=shell.union(collar)                                                   # 1 mm more wall around the socket, the 11 cm antenna is a long lever
-shell=shell.union(box(1.6,8.2,7.0,9.4,ZA+1,ZL+.1).cut(cyly(4.9,ZA,6.8,6,10)))        # and a saddle that holds the inner end of the socket
 shell=shell.cut(cyly(4.9,ZA,6.4,-3,1))
 for i in range(5): shell=shell.cut(box(39.5,50.5,2.0+i*1.8,2.8+i*1.8,ZL-1,20).edges('|Z').fillet(0.38))   # speaker
 shell=shell.cut(box(37.2,52.8,0,11.2,ZL-1,ZL+0.4))   # speaker sits 0.4 deeper in the front, so its back can breathe
@@ -41,9 +40,9 @@ shell=shell.cut(cylx(72.2,BZ,1.4,61,65)).cut(cylx(102.1,-1.45,1.6,-3,1))
 usbz=-2.64; UX=13.4
 def slot(w,h,y0,y1): return box(UX-w/2,UX+w/2,y0,y1,usbz-h/2,usbz+h/2).edges('|Y').fillet(h/2-0.05)
 shell=shell.cut(slot(9.6,3.9,108,111)).cut(box(UX-4.8,UX+4.8,108,111,ZC-1,usbz)).cut(slot(12.9,6.6,109.3,111))
-LUG=[('R',54.0,59.0),('R',76.9,80.1),('L',96.3,99.7)]
+LUG=[('R',54.0,59.0),('R',76.9,80.1)]
 for s,y0,y1 in LUG: shell=shell.cut(box(*((61.9,62.9) if s=='R' else (-0.9,0.1)),y0-.3,y1+.3,-4.05,-2.2))
-BL=(26.0,36.0); shell=shell.cut(box(BL[0]-1,BL[1]+1,108.5,109.5,-4.5,-3.2))      # bottom lug, behind the ribbon connector
+BL=(26.0,36.0); BL2=(1.8,6.0); shell=shell.cut(box(BL[0]-1,BL[1]+1,108.5,109.5,-4.5,-3.2)).cut(box(BL2[0]-.8,BL2[1]+.6,108.5,109.5,-4.5,-3.2))      # bottom lug, behind the ribbon connector
 if CARD:      # memory card: slot in the wall and a dip for the fingernail
     shell=shell.cut(box(-3,1,81.9,93.9,-2.75,-1.0).edges('|X').fillet(.5)).cut(box(-3,-.75,84.0,91.8,-3.6,-.2).edges('|X').fillet(1.2))
 else: shell=shell.cut(box(-.6,1,81.9,93.9,-2.75,-1.0))
@@ -65,13 +64,17 @@ shell=shell.cut(box(37.5,48.5,-2,0,ZC-1,ZC+2.4)); door=door.union(box(37.7,48.3,
 for y in LAT:   # a thin bar held at both ends, its middle bends 0.35 mm
     door=door.union(box(60.95,61.85,y-10,y+10,ZC-.2,-3.6)).cut(box(60.8,61.95,y-8.6,y+8.6,ZC,ZC+.45))
     bump=cq.Workplane('XZ').polyline([(61.7,-4.95),(61.85,-4.95),(62.35,-4.6),(62.35,-4.3),(61.85,-3.85),(61.7,-3.85)]).close().extrude(4).translate((0,-y+2,0)); door=door.union(bump)
+def lugb(s,y0,y1):    # sloped in front, so it slides over the edge of the wall
+    p=[(61.6,-3.8),(62.35,-3.8),(62.35,-3.3),(61.8,-2.5),(61.6,-2.5)] if s=='R' else [(.4,-3.75),(-.6,-3.75),(-.6,-3.3),(-.05,-2.5),(.4,-2.5)]
+    return cq.Workplane('XZ').polyline(p).close().extrude(y1-y0).translate((0,-y0,0))
 cover=cover.union(box(0.9,4.6,22.0,30.0,ZC-.2,-1.1)).cut(cylx(26.0,ZS,1.7,-3,4.7))
 cover=cover.union(box(12.4,18.9,0.3,8.8,ZC-.2,-0.2)).cut(cyly(15.7,ZS,1.7,-3,7.5))
 for s,y0,y1 in LUG:
     a=(59.2,61.7) if s=='R' else (0.3,2.8); b=(61.6,62.6) if s=='R' else (-.6,.4)
-    cover=cover.union(box(*a,y0,y1,ZC-.2,-1.1)).union(box(*b,y0,y1,-3.75,-2.5))
+    cover=cover.union(box(*a,y0,y1,ZC-.2,-1.1)).union(lugb(s,y0,y1))
 cover=cover.union(box(1.6,8.2,7.0,9.4,ZC-.2,ZA-1).cut(cyly(4.9,ZA,6.8,6,10)))
-cover=cover.union(box(*BL,106.7,108.3,ZC-.2,-3.4)).union(box(*BL,108.2,109.2,-4.25,-3.4))
+cover=cover.union(box(*BL,106.7,108.3,ZC-.2,-3.4)).union(box(*BL,108.2,109.2,-4.25,-3.4).faces('<Y').edges('>Z').chamfer(.4))
+cover=cover.union(box(*BL2,106.7,108.3,ZC-.2,-3.4)).union(box(*BL2,108.2,109.2,-4.25,-3.4).faces('<Y').edges('>Z').chamfer(.4))      # the bottom hooks in first, then the cover swings down and the right side snaps in
 door=door.cut(box(26.3,60.5,-.3,52.9,ZC-.2,ZC+.01))      # 0.2 deeper over the battery: copies up to about 5.9 mm
 cover=cover.cut(slot(12.9,6.6,109.3,111))
 talk=box(-0.25,0.35,63.3,75.5,BZ-1.52,BZ+1.52).union(box(-2.4,0,63.9,74.9,BZ-1.15,BZ+1.15).edges('<X').chamfer(.3))
@@ -129,9 +132,9 @@ def asm(parts,name):
     a=cq.Assembly(name=name)
     for n,(o,c) in parts.items(): a.add(o,name=n,color=Color(c))
     return a
-asm(case,'Hail 915 case v11').export(f'{out}/hail-915-case-v11.step')
+asm(case,'Hail 915 case v12').export(f'{out}/hail-915-case-v12.step')
 col=lambda n:{'screen':'black','battery':'khaki','plastic sheet':'white','spring 1':'gold','spring 2':'gold','radio':'lightsteelblue','GPS antenna':'tan','speaker':'gray20','antenna socket':'gold','motor':'gold'}.get(n,'green4')
-asm({**case,**{n:(s,col(n)) for n,s in elec.items()}},'Hail 915 case v11 with parts').export(f'{out}/hail-915-case-v11-with-parts.step')
+asm({**case,**{n:(s,col(n)) for n,s in elec.items()}},'Hail 915 case v12 with parts').export(f'{out}/hail-915-case-v12-with-parts.step')
 b=cq.Compound.makeCompound([shell.val(),cover.val()]).BoundingBox(); print('outside',round(b.xlen,2),round(b.ylen,2),round(b.zlen,2),'clashes',bad)
 os.makedirs(S10+'',exist_ok=True); cq.exporters.export(cq.Workplane(obj=cq.Compound.makeCompound([s for n,s in elec.items() if n.startswith('board')])),S10+'/small.stl',tolerance=.03)
 for k,(w,_) in {**case,**{n:(cq.Workplane(obj=s),0) for n,s in big}}.items(): cq.exporters.export(w,S10+f'/{k.replace(" ","_")}.stl',tolerance=.03)

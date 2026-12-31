@@ -1,8 +1,8 @@
-# Hail 915 hardware: board v18 and case v11
+# Hail 915 hardware: board v18 and case v12
 
-**Current design:** board v18 draft 11 and case v11. Checked by computer, **never built**. Order the smallest batch first.
+**Current design:** board v18 draft 11 and case v12. Checked by computer, **never built**. Order the smallest batch first.
 
-![Case v11: front, back, battery bay, inside](case-v11/hail-915-case-v11.png)
+![Case v12: front, back, battery bay, inside](case-v12/hail-915-case-v12.png)
 
 65 x 112.6 x 11.1 mm, with a swappable BL-5C battery behind a door that opens without tools.
 
@@ -10,9 +10,9 @@
 | --- | --- |
 | [`v18-draft11/`](v18-draft11/) | the board: overview, KiCad files, circuit as PDF, 3D model |
 | [`v18-draft11/factory-files/`](v18-draft11/factory-files/) | gerbers, parts list and placement for JLCPCB |
-| [`v18-draft11/PARTS.md`](v18-draft11/PARTS.md), [`QUOTE.md`](v18-draft11/QUOTE.md), [`ASSEMBLY.md`](v18-draft11/ASSEMBLY.md), [`FIRST-POWER-UP.md`](v18-draft11/FIRST-POWER-UP.md) | what to buy, what the board costs, how to put it together and test it |
+| [`v18-draft11/PARTS.md`](v18-draft11/PARTS.md), [`QUOTE.md`](v18-draft11/QUOTE.md), [`BUILD-GUIDE.md`](v18-draft11/BUILD-GUIDE.md), [`FIRST-POWER-UP.md`](v18-draft11/FIRST-POWER-UP.md) | what to buy, what the board costs, how to build it with a picture for each step, and how to test it |
 | [`v18-draft11-checks/`](v18-draft11-checks/CHECKS.md) | proof that the factory files match the circuit, and what only a real board can show |
-| [`case-v11/`](case-v11/) | the case: STEP to edit, print files, and [what a new case must respect](case-v11/NEW-CASE-RULES.md) |
+| [`case-v12/`](case-v12/) | the case: STEP to edit, print files, and [what a new case must respect](case-v12/NEW-CASE-RULES.md) |
 
 The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft11/README.md#measured-gaps).
 
