@@ -35,7 +35,7 @@ struct Ui {
   void ownNumber(); void keypad(); void goTo(double lat, double lon, int zoom);           // map start position
  private:
   enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP, AIR, PINP, SUNP, TRIALP };
-  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN, OPENSUN, OPENTRIAL, TRIALGO, TRIALMAP };
+  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN, OPENSUN, OPENTRIAL, TRIALGO, TRIALMAP, BUBBLE, PASSON, AGAIN, FORGET, SHUTMENU };
   enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG, F_WORDS, F_ZONE, F_SUMMER, F_HOURS, F_DUSK };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
@@ -51,6 +51,7 @@ struct Ui {
   static constexpr int SHEET = 432, CAP = 24, NTILES = 8; float lit[NTILES] = {0}; bool tilesMove = false, sliding = false; uint32_t tileAt = 0;
   bool pullZone(int y) const { return code < 0 && !torch && y < (page == MAP ? 44 : TOPH); } static constexpr int TOPH = 52; void startSheet(); void glide(int to); bool drawSheet(uint32_t now); void renderPage(); void renderSheet(); void tileAtlas(int i, bool animate); bool tileOn(int i) const; void tilePress(int i); void compose(int from, int to); void slide(int x);
   void icon(int i, float x, float y, uint16_t c, uint16_t b); void slider(int y); void battIcon(int x, int y);
+  struct { bool on = false; uint32_t number = 0; uint16_t seq = 0; msg::Sent state = msg::INCOMING; } menu; int menuAt() const; void menuCard(int i); char passOn[msg::TEXT_LEN + 1] = {0};      // what can be done with a message, after holding it
   bool folded = false;                                   // the keyboard of a chat is out of the way
   float speed = 0; uint32_t scrollAt = 0;                // a list goes on by itself for a moment after a push
   int areaB = 0, rollAt = 0; uint32_t rollKey = 0; int rollPage = -1; void area(int h) { areaB = TOPH + h; g.clip(0, TOPH, W, h); }      // the part of the page that scrolls

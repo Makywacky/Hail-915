@@ -124,6 +124,7 @@ class Node {
   void remove(uint32_t number);               // also declines a request
   void rename(uint32_t number, const char* called);
   bool sendText(uint32_t number, const char* text);
+  void forget(int i);                         // delete a message on this Hail. One that still waits is not sent any more
   bool share(uint32_t number, uint32_t seconds);   // 0 = until stopped
   void stopSharing(uint32_t number);
   bool sendClip(uint32_t number, const uint8_t* p, size_t n);   // tries the fast mode, falls back to the far one

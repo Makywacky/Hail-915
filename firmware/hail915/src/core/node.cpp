@@ -73,6 +73,10 @@ void Node::remove(uint32_t n) {
   if (shared && sharingWith()) newPosKey(); touch();
 }
 void Node::rename(uint32_t n, const char* s) { Contact* c = find(n); if (!c || !*s) return; copy(c->name, s, NAME_LEN); c->renamed = true; touch(); }
+void Node::forget(int i) {
+  if (i < 0 || i >= nMessages) return; Message& m = messages[i]; if (m.state == WAITING) for (Out& o : out) if (o.used && o.type == TEXT && o.to == m.number && o.seq == m.seq) { if (lastOut == &o - out) lastOut = -1; o.used = false; }
+  memmove(&messages[i], &messages[i + 1], (nMessages - i - 1) * sizeof(Message)); nMessages--; touch();
+}
 void Node::addMessage(uint32_t n, uint16_t s, Sent st, const char* txt) {
   if (nMessages == MAX_MESSAGES) {            // forget the oldest one that is not still waiting
     int k = 0; while (k < nMessages - 1 && messages[k].state == WAITING) k++;
