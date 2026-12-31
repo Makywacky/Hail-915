@@ -1,7 +1,7 @@
 name: Android app
 on:
   push:
-    branches: [android-app, main, improve-software]
+    branches: [android-app, main, improve-software, quick-settings]
     paths: ['android/**', 'firmware/hail915/src/core/**', 'firmware/test/**', '.github/workflows/android.yml']
 permissions:
   contents: read

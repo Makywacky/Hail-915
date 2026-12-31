@@ -15,6 +15,7 @@ First run `bash setup.sh`. It copies the scripts to `/tmp/w`. Then, from `/tmp/w
 | `bash aft.sh` | the first text after a Hail's own standby |
 | `bash chain.sh $F`, `bash loss.sh $F 4 .1` | texts over several Hails, with lost pieces |
 | `bash grp.sh $F` | groups of people |
+| `bash walk.sh NAME $F 20` | hunting groups that walk around |
 | `bash meet.sh` | two strangers finding each other |
 
 `bash mk2.sh base` and then `bash slr.sh sl_base` measure talking to a sleeping friend. The other `.cpp` files are built the same way as in the scripts. `setup-esp32-compiler.sh` and `build-firmware.sh` build the real ESP32 program without the Arduino app.

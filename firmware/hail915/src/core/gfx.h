@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "fonts.h"
 constexpr int W = 320, H = 480;
+static const Font &F13 = FAMILIES[0].r[0], &F16 = FAMILIES[0].r[1], &B16 = FAMILIES[0].b[1], &B22 = FAMILIES[0].b[3], &B34 = FAMILIES[0].b[5];      // for the small screen and before there is a choice
 constexpr uint16_t rgb(uint32_t c) { return (c >> 8 & 0xF800) | (c >> 5 & 0x07E0) | (c >> 3 & 0x1F); }
 struct Gfx {
   uint16_t* px; int cx0 = 0, cy0 = 0, cx1 = W, cy1 = H;
@@ -16,5 +17,8 @@ struct Gfx {
   void line(float x0, float y0, float x1, float y1, float w, uint16_t c);
   int text(int x, int y, const char* s, const Font& f, uint16_t c, int maxw = 9999);   // y = top. Returns the end x
 };
+inline uint16_t mix(uint16_t a, uint16_t b, int k) {      // k of 32 parts b
+  uint32_t A = (a | (uint32_t)a << 16) & 0x07E0F81F, B = (b | (uint32_t)b << 16) & 0x07E0F81F; A = (A + (((B - A) * k) >> 5)) & 0x07E0F81F; return A | A >> 16;
+}
 int widthOf(const char* s, const Font& f, int n = 9999);
 int nextChar(const char*& s);                           // UTF-8, anything not in the font becomes '?'

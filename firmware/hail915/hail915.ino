@@ -12,6 +12,7 @@
 #include "src/core/ui.h"
 #include "src/core/phone.h"
 #include "src/core/small.h"
+#include "src/core/squeeze.h"
 #include "src/board/bt.h"
 #include "src/board/oled.h"
 #include "src/board/sound.h"
@@ -34,21 +35,37 @@ struct Machine : msg::Hal, UiHal {
     if (!f) { static uint32_t at = 0; if (millis() - at > 1000) { File d = SD.open("/"); if (d) d.close(); else sdOk = false; at = millis(); } return false; }      // no such tile, or no card any more? Each question to a missing card takes half a second
 #endif
     if (!f) return false; bool ok = f.read(to, TILE) == TILE; f.close(); return ok; }
-  void buzz() override { digitalWrite(PIN_VIB, HIGH); vibOff = millis() + 140; }
+  void buzz() override; void click() override { digitalWrite(PIN_VIB, HIGH); if (!vibOff) vibOff = mark(millis() + 18); }
+  void keepLook(const void* p, size_t n) override { File f = LittleFS.open("/look.new", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/look.new", "/look.bin"); }
+  void keepTrack(const void* p, size_t n) override { File f = LittleFS.open("/track.new", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/track.new", "/track.bin"); }
+  size_t trackKept(void* p, size_t n) override { File f = LittleFS.open("/track.bin", "r"); if (!f) return 0; size_t k = f.read((uint8_t*)p, n); f.close(); return k; }
+  size_t lookKept(void* p, size_t n) override { File f = LittleFS.open("/look.bin", "r"); if (!f) return 0; size_t k = f.read((uint8_t*)p, n); f.close(); return k; }
   uint32_t vibOff = 0;
   void hear(uint32_t from) override; void sound(msg::Quality q, uint16_t at, const uint8_t* d) override { ::sound.add(q, at, d); } void hearEnd() override { ::sound.liveEnd(); }
+  void tried(bool far, bool ok, int rssi) override;      // the range test, for the table on the memory card
   void clip(uint32_t from, const uint8_t* p, size_t n) override; void play(uint32_t number, uint16_t seq) override;
 } machine;
 
 msg::Node* node; Ui* ui; uint16_t* pixels; bool awake = true; uint32_t usedAt = 0;
+void Machine::buzz() { if (ui && ui->look.quiet) return; digitalWrite(PIN_VIB, HIGH); vibOff = mark(millis() + 140); }
 
+void Machine::tried(bool far, bool ok, int rssi) {
+  msg::Contact* c = node->find(node->trial.who); const msg::Fix &f = node->fix; char b[160]; double m = c && c->pos.ok && f.ok ? msg::metres(f, c->pos) : -1;
+  snprintf(b, sizeof b, "%lu,%s,%s,%d,%.6f,%.6f,%.0f,%d", (unsigned long)epoch(), far ? "far" : "long", ok ? "yes" : "no", ok ? rssi : 0, f.ok ? f.lat / 1e7 : 0., f.ok ? f.lon / 1e7 : 0., m, radio.hz); Serial.printf("range: %s\n", b);
+  if (sdOk) { bool fresh = !SD.exists("/range.csv"); File o = SD.open("/range.csv", FILE_APPEND); if (o) { if (fresh) o.println("time,mode,answered,dBm,latitude,longitude,metres,Hz off"); o.println(b); o.close(); } }
+}
 static float volts = 0;
-int batteryPercent() {                                     // the board halves the voltage, and cuts the power at 3.45 V
-  float& v = volts; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; static const float P[][2] = {{3.45f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}};
-  if (v <= P[0][0]) return 1; for (int i = 1; i < 6; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
+#if BOARD >= 18                                            // BL-5C, cut off at 3.0 V: resting voltages of an ordinary lithium-ion cell
+static const float FULLNESS[][2] = {{3.2f, 0}, {3.45f, 5}, {3.68f, 10}, {3.74f, 20}, {3.77f, 30}, {3.79f, 40}, {3.82f, 50}, {3.87f, 60}, {3.93f, 70}, {4.0f, 80}, {4.08f, 90}, {4.17f, 100}}; constexpr int NOTALK_MV = 3150;
+#else                                                      // cut off at 3.45 V
+static const float FULLNESS[][2] = {{3.45f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}}; constexpr int NOTALK_MV = 3500;
+#endif
+int batteryPercent() {                                     // the board halves the voltage
+  float& v = volts; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; auto& P = FULLNESS; constexpr int N = sizeof FULLNESS / sizeof *FULLNESS;
+  if (v <= P[0][0]) return 1; for (int i = 1; i < N; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
 }
 bool partsOn = true; void parts(bool on); void wake(bool on); int talkPin();
-void wake(bool on) { if (on && !partsOn) parts(true); awake = on; usedAt = millis(); if (on && node) node->used(); screen.light(on ? 200 : 0); if (on && node) node->changed++; }
+void wake(bool on) { if (on && !partsOn) parts(true); awake = on; usedAt = millis(); if (on && node) node->used(); if (!on && ui) ui->settle(); screen.light(on ? ui ? ui->look.pwm() : 200 : 0); if (on && node) node->changed++; }
 
 int powerPin() { return node->rightHand ? PIN_TALK : PIN_POWER; }   // right hand mode swaps the two buttons
 int talkPin() { return node->rightHand ? PIN_POWER : PIN_TALK; }
@@ -84,9 +101,9 @@ void talk(uint32_t now) {
     usedAt = now; while (sound.get(f)) { if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } }
     sound.quality = asClip ? speech::FARQ : node->quality();
     if (down && now - startAt > (asClip ? 38000u : 300000u)) { sound.stop(); machine.buzz(); }
-    // sending pulls a nearly empty battery down, and at 3.45 V the board cuts the power: better stop just before that
+    // sending pulls a nearly empty battery down, and at some point the board cuts the power: better stop just before that
     static uint32_t lookAt = 0; static float mv = 0; if (now - lookAt > 50) { float v = analogReadMilliVolts(PIN_BAT) * 2; mv = now - lookAt > 1000 ? v : mv * .9f + v * .1f; lookAt = now;      // averaged over half a second, like the cut-off does
-      if (down && mv < 3500 && !digitalRead(PIN_VBUS) && sound.recording()) { sound.stop(); tellUser("Battery too low to talk"); } }
+      if (down && mv < NOTALK_MV && !digitalRead(PIN_VBUS) && sound.recording()) { sound.stop(); tellUser("Battery too low to talk"); } }
     if (!sound.recording()) { while (sound.get(f)) if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } mine = false; if (!asClip) node->talkStop(); else if (n < 6 * 13) tellUser("Hold Talk while you speak"); else if (!node->sendClip(to, kept, n)) tellUser("Could not send it"); }
   }
   if (node->talkEnd != endWas) { endWas = node->talkEnd; if (endWas == msg::Node::TOO_FAR) tellUser("They did not hear all of it"); }
@@ -101,7 +118,7 @@ void talk(uint32_t now) {
   else if (node->busyTalking()) snprintf(b, sizeof b, node->clipState >= msg::CALLING && node->clipState <= msg::SENDING_FAR ? "Sending voice message" : "Sending the last words");
   else if (news[0] && (int32_t)(now - newsAt) < 4000) strlcpy(b, news, sizeof b); else news[0] = 0;
   if (strcmp(b, ui->banner)) { strlcpy(ui->banner, b, sizeof ui->banner); ui->bannerKind = kind; node->changed++; }
-  sound.volume = node->volume; if (sound.playing()) usedAt = now;
+  sound.volume = ui->look.quiet ? 15 : node->volume; if (sound.playing()) usedAt = now;
 }
 
 #if BOARD >= 18
@@ -126,8 +143,8 @@ void startBt() { char s[24] = "Hail "; msg::numberText(node->number, s + 5); if 
 // For the first power-up: what answers and what does not, over USB. Ten seconds after the start, and again when a key is typed in the serial monitor.
 uint32_t gpsBytes = 0;
 void check(uint32_t now) {
-  auto there = [](uint8_t a) { Wire.beginTransmission(a); return !Wire.endTransmission(); }; auto say = [](const char* what, bool good, const char* more = "") { Serial.printf("  %-11s %s%s%s\n", what, good ? "ok" : "NOT FOUND", *more ? ", " : "", more); }; char s[64];
-  Serial.printf("Parts check, software %s\n", phone->version); snprintf(s, sizeof s, "%lu packets sent, %lu search calls", (unsigned long)radio.link.packets, (unsigned long)radio.link.probes); say("radio", radio.ok, radio.ok ? s : "");
+  auto there = [](uint8_t a) { Wire.beginTransmission(a); return !Wire.endTransmission(); }; auto say = [](const char* what, bool good, const char* more = "") { Serial.printf("  %-11s %s%s%s\n", what, good ? "ok" : "NOT FOUND", *more ? ", " : "", more); }; char s[180];
+  Serial.printf("Parts check, software %s\n", phone->version); snprintf(s, sizeof s, "%lu packets sent, %lu search calls, last one heard %d Hz off, receiver %s, power lowered %d times for the battery", (unsigned long)radio.link.packets, (unsigned long)radio.link.probes, radio.hz, radio.calibrated ? "calibrated" : "NOT calibrated", radio.ease.times); say("radio", radio.ok, radio.ok ? s : "");
   if (partsOn) {
     say("touch", there(Screen::TOUCH), bigScreen ? "4 inch screen in use" : "small test screen in use");
 #if BOARD < 18
@@ -159,16 +176,17 @@ void setup() {
 #endif
   pinMode(PIN_POWER, INPUT_PULLUP); pinMode(PIN_TALK, INPUT_PULLUP); pinMode(PIN_VBUS, INPUT); pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   if (!(pixels = (uint16_t*)ps_malloc(W * H * 2))) { while (true) { Serial.println("No PSRAM: choose PSRAM: OPI PSRAM in the Tools menu (N16R8 module)."); delay(2000); } }
+  xTaskCreatePinnedToCore([](void*) { uint32_t t = millis(); squeeze::learn(); Serial.printf("Learned to compress texts in %lu ms\n", (unsigned long)(millis() - t)); vTaskDelete(nullptr); }, "learn", 8192, nullptr, 1, nullptr, 0);
   sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat");
   if (!(bigScreen = screenThere())) oled.begin();
 #if BOARD >= 18
   if (bigScreen) loadTouch();
 #endif
-  Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin(); delay(30); keepTime(true);
+  analogReadMilliVolts(PIN_BAT); Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin(); delay(30); keepTime(true);
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
-  machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
-  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "17"; phone->radioOk = r; startBt();
+  machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); screen.light(ui->look.pwm());
+  phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "18"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
 
@@ -188,7 +206,7 @@ void parts(bool on) {
 }
 // After three minutes without use: tell friends the channel to wake us on, then sleep until a call, a button or the next retry.
 void standby() {
-  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || sound.playing() || sound.recording() || wifi.on || !radio.ok || digitalRead(PIN_VBUS);             // not while pairing or charging
+  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || sound.playing() || sound.recording() || wifi.on || !radio.ok || digitalRead(PIN_VBUS) || ui->look.noTrail == 2;             // not while pairing or charging
   if (!phone->mayStandby(busy) || busy) return;                                                                // a phone gets a warning 30 s before
   radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
   bt.end(); phone->closed(); ui->phone = false;                                                                                   // it cannot run while the ESP32 sleeps
@@ -233,15 +251,15 @@ void loop() {
   static bool asked = false; if (asked != phone->wifiAsked) { asked = phone->wifiAsked; if (asked) { char n[12]; msg::numberText(node->number, n); wifi.card = sdOk; phone->wifi = wifi.begin(n) ? 1 : 2; phone->cardFree = wifi.freeMB(); phone->wifiPort = maps::PORT; phone->wifiName = wifi.name; phone->wifiPass = wifi.pass; phone->wifiKey = wifi.key; } else wifi.end(); }
   if (wifi.on) { wifi.loop(); static uint32_t shownAt = 0; if (wifi.changed && (now - shownAt > 3000 || !wifi.on)) { shownAt = now; wifi.changed = false; ui->mapsChanged(); } }
   if (phone->wifi == 1 && !wifi.on) { phone->wifi = 0; phone->wifiAsked = asked = false; ui->mapsChanged(); }
-  node->loop(); talk(now);
-  static bool checked = false; if ((!checked && now > 10000) || Serial.available()) { checked = true; while (Serial.available()) Serial.read(); check(now); }
-  static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); }
-  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = mark(now); ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); ui->charging = digitalRead(PIN_VBUS);
+  radio.chipDbm = ui->look.drive(); node->loop(); talk(now);
+  static bool checked = false; if ((!checked && now > 10000) || Serial.available()) { checked = true; while (Serial.available()) { static const uint32_t S[] = {20000000, 26700000, 40000000, 80000000}; int c = Serial.read(); if (c >= '1' && c <= '4') { screen.hz = S[c - '1']; screen.mirror.all = true; uint32_t t = micros(); screen.show(pixels); Serial.printf("Screen wire at %lu MHz: a whole picture takes %lu ms. Look for wrong dots\n", (unsigned long)S[c - '1'] / 1000000, (unsigned long)(micros() - t) / 1000); } else if (c == '5') { screen.rolls = !screen.rolls; Serial.printf("Lists move %s\n", screen.rolls ? "inside the screen's memory" : "by sending them again"); } } check(now); }
+  static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); Serial.printf("       noise %.1f dBm with the screen at rest, %.1f while it gets a picture (%ld and %ld looks)\n", radio.looks[0] ? radio.loud[0] / (double)radio.looks[0] : 0., radio.looks[1] ? radio.loud[1] / (double)radio.looks[1] : 0., radio.looks[0], radio.looks[1]); }
+  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = mark(now); ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); memcpy(ui->noise, radio.noise, sizeof ui->noise); ui->mended = radio.link.rebuilt + radio.link.joined + radio.link.guessedAnswers; ui->charging = digitalRead(PIN_VBUS);
     static bool warned = false; if (ui->charging || ui->battery > 15) warned = false; else if (ui->battery <= 10 && !warned && awake && now > 15000) { warned = true; tellUser("Battery low, please charge"); } }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
-  if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) { bool looking = awake && ui->unseen; ui->unseen = false; wake(looking || !awake); } }       // power button: screen on and off. When a text has just switched it on, the first press only says that you are there
-  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); keepTime(false); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
+  if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) { bool looking = awake && ui->unseen; ui->unseen = false; ui->noticed(); wake(looking || !awake); } }       // power button: screen on and off. When a text has just switched it on, the first press only says that you are there
+  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); ui->keepNow(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); keepTime(false); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false;
 #if BOARD >= 18
     if (k >= 0 && !awake) { eat = k != 2; k = -1; }                                                                // a pocket presses on this kind of screen too: only the buttons switch it on
@@ -250,17 +268,19 @@ void loop() {
     static uint32_t heldAt = 0; static int hx = 0, hy = 0; if (k == 0) { heldAt = now; hx = x; hy = y; } if (k == 1 && !eat) { if (abs(x - hx) + abs(y - hy) > 40) { heldAt = now; hx = x; hy = y; } else if (now - heldAt > 15000) { ui->letGo(); learn.start(now); eat = true; k = -1; } }
 #endif
     if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
-  static int waited = 0; int waiting = ui->waiting(); if (waiting > waited && !awake) { wake(true); ui->unseen = true; usedAt = now - 40000; } if (waiting > waited && !bigScreen) machine.buzz(); waited = waiting;      // a text or a request: light the screen for 20 s, drawing it also buzzes
-  if (awake && (int32_t)(now - usedAt) > 60000) {      // signed: wake() may have set usedAt a millisecond after this round began
+  static int waited = 0; int waiting = ui->waiting(); if (waiting > waited && !awake) { wake(true); ui->unseen = true; usedAt = now + 20000 - STAYS[ui->look.stay] * 1000; } if (waiting > waited && !bigScreen) machine.buzz(); waited = waiting;      // a text or a request: light the screen for 20 s, drawing it also buzzes
+  static int lightNow = -1; const int stay = ui->torch ? 600000 : STAYS[ui->look.stay] * 1000, idle = (int32_t)(now - usedAt); int want = !awake ? -1 : ui->torch ? 255 : idle > stay - 6000 ? max(3, ui->look.pwm() / 3) : ui->look.pwm(); if (want != lightNow) { lightNow = want; if (want >= 0) screen.light(want); }      // it dims for a moment before it goes dark
+  if (awake && idle > stay) {      // signed: wake() may have set usedAt a millisecond after this round began
     wake(false); ui->unseen = false; }
   // nobody touches it and nothing plays or loads: the processor can take it easy, also while the screen is on. The radio has its own task and does not notice
-  static bool quick = true; bool hurry = (awake && (int32_t)(now - usedAt) < 2000) || wifi.on || sound.playing() || sound.recording(); if (hurry != quick) { quick = hurry; setCpuFrequencyMhz(quick ? 240 : 80); } if (!quick) delay(5); else if (!wifi.on) delay(1);
+  static bool quick = true; bool hurry = (awake && (int32_t)(now - usedAt) < 2000) || wifi.on || sound.playing() || sound.recording(); hurry |= awake && ui->moving(); if (hurry != quick) { quick = hurry; setCpuFrequencyMhz(quick ? 240 : 80); } if (!quick) delay(5); else if (!wifi.on) delay(1);
   standby();
   watchCard(now);
 #if BOARD >= 18
   if (bigScreen && learn.on) { if (awake && learn.changed) { learn.draw(pixels); screen.show(pixels); } return; }
 #endif
-  if (bigScreen) { if (awake && ui->draw()) screen.show(pixels); return; }
+  if (!awake) ui->behind();
+  if (bigScreen) { if (awake) { static uint32_t movedAt = 0; if (ui->moving()) movedAt = now; if (ui->draw()) { radio.busy = true; screen.show(pixels, ui->top, ui->bottom, ui->roll); radio.busy = false; } screen.rate(ui->moving() || now - movedAt < 1500 || (int32_t)(now - usedAt) < 1500); } return; }
   static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
   if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = mark(now); smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk, ui->banner); oled.show(pixels); }
 }

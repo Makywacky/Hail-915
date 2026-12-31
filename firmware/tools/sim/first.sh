@@ -1,0 +1,2 @@
+D=$2; g++ -std=c++17 -O2 -w -I$D first.cpp $D/hail915/src/core/{node,link,seal,secret}.cpp -o fi_$1 || exit 1
+for L in ${LL:-2 5}; do seq 1 ${3:-200} | xargs -P4 -I{} ./fi_$1 {} $L | grep ^G > of_$1; for k in 4 2 3; do awk -v k=$k '{print $k}' of_$1 | sort -n | awk -v n="$1 [$L units] $([ $k = 4 ] && echo same rhythm || { [ $k = 2 ] && echo request || echo friends; })" '{a[NR]=$1; s+=$1} END{printf "%s  half %.0f  90%% %.0f  97%% %.0f  worst %.0f  mean %.0f of %d\n",n,a[int(NR*.5)],a[int(NR*.9)],a[int(NR*.97)],a[NR],s/NR,NR}'; done; done

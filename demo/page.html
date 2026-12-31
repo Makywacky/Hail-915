@@ -16,7 +16,7 @@ nav{display:flex;gap:8px;margin:0 16px 8px}nav button{flex:1}nav button[aria-pre
 .case{position:relative;background:linear-gradient(100deg,var(--edge),var(--case) 9% 91%,var(--edge));border-radius:22px;padding:14px 9px 16px;width:min(100%,326px);box-shadow:0 18px 30px -14px #0009}
 .case::before{content:"";position:absolute;left:34px;top:-30px;width:11px;height:31px;border-radius:6px 6px 0 0;background:var(--case)}.case.tx::before{background:var(--hot)}
 .case::after{content:"";position:absolute;left:-4px;top:210px;width:4px;height:54px;border-radius:4px 0 0 4px;background:var(--edge)}
-canvas{display:block;width:100%;border-radius:7px;background:#121514;touch-action:none;cursor:pointer}
+canvas{display:block;transition:filter .12s;width:100%;border-radius:7px;background:#121514;touch-action:none;cursor:pointer}
 .case.off canvas{visibility:hidden}.case.off .dark{display:grid}.dark{display:none;position:absolute;inset:14px 9px 16px;border-radius:7px;background:#050706;color:#8b978f;place-items:center;text-align:center;font-size:14px;padding:24px}
 .sw{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100%,326px)}.sw .wide{grid-column:1/-1}.sw .talk{grid-column:1/-1;min-height:56px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.sw .talk.on{background:var(--hot);border-color:var(--hot);color:#fff}
 .set{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;border:0}.set legend{padding:0;color:var(--soft);margin-bottom:8px}button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
@@ -28,6 +28,7 @@ section{margin:26px 16px 0;max-width:62ch}.two{display:grid}h2{font-size:19px;ma
 <nav aria-label="Messenger"></nav><div id="err" role="alert"></div><div id="row"></div>
 <div class="two"><div>
 <section><h2>Try this</h2><ol>
+<li><b>Quick settings:</b> put your finger or mouse on the top edge of a screen and pull down. Alex and Sam have other themes and letters: pick your own under Settings, then Look.</li>
 <li><b>Talk:</b> on Max, open the chat with Alex and hold the Talk button for a few seconds. Alex hears it a few seconds later. Letting go lets him answer.</li>
 <li><b>Voice message:</b> on Max, open Me, then Settings, and change what the Talk button does.</li>
 <li><b>Mesh:</b> turn off "Max and Alex" under Radio, then text Alex from Max. Sam passes it on without being able to read it. The first time takes up to a minute.</li>
@@ -47,7 +48,7 @@ section{margin:26px 16px 0;max-width:62ch}.two{display:grid}h2{font-size:19px;ma
 const WASM="@@WASM@@";
 const VOICE="@@VOICE@@";
 {const $=s=>document.querySelector(s),row=$('#row'),nav=$('nav'),names=['Max','Alex','Sam'],W=320,H=480,cv=[],cx=[],im=[],walk=[0,0,0],bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const maps={12:[2105,1350,3,3],13:[4211,2701,3,3],14:[8423,5403,4,4],15:[16847,10808,6,5]},ctx={},home=[[52.0907,5.1214],[52.0951,5.1105],[52.0842,5.1290]];let ex,cur=0;
+const maps={12:[2105,1350,3,3],13:[4211,2701,3,3],14:[8423,5403,4,4],15:[16847,10808,6,5]},ctx={},home=[[52.0907,5.1214],[52.0951,5.1105],[52.0842,5.1290]];let ex,cur=0;const lamp=[85,85,85];
 // sound
 const voice=Float32Array.from(bytes(VOICE),v=>{v=~v&255;const t=(((v&15)<<3)+132<<(v>>4&7))-132;return(v&128?-t:t)/32768});
 let ac,buf,held=-1,spoken=0,mic=null,left=0,next=[0,0,0];
@@ -86,6 +87,7 @@ let ang=[0,0,0],last=0,rest=0;
 function frame(t){let dt=Math.min(250,t-last);last=t;rest+=dt;dt=rest-rest%5;rest-=dt;if(dt>0){sound(dt);ex.step(dt);air()}
  for(let i=0;i<3;i++){if(walk[i]){ang[i]+=dt/60000*2*Math.PI/1.6;ex.place(i,home[i][0]+.0042*Math.sin(ang[i]),home[i][1]+.007*(Math.cos(ang[i])-1))}
   const s=ex.state(i),k=cv[i].parentNode.classList;k.toggle('tx',!!(s&1));k.toggle('off',!!(s&2));const p=$('#power'+i),q=s&2?'Wake up':s&4?'Going to sleep':'Power';if(p.textContent!=q)p.textContent=q;
+  {const l=ex.light(i);if(l!=lamp[i]){lamp[i]=l;cv[i].style.filter=`brightness(${.3+.7*l/85})`}}
   if(!(s&2)&&ex.draw(i)){const s=new Uint16Array(ex.memory.buffer,ex.pixels(i),W*H),d=im[i].data;for(let k=0,j=0;k<s.length;k++,j+=4){const c=s[k];d[j]=(c>>11)*255/31;d[j+1]=(c>>5&63)*255/63;d[j+2]=(c&31)*255/31;d[j+3]=255}cx[i].putImageData(im[i],0,0)}}
  requestAnimationFrame(frame)}
 (async()=>{try{await Promise.all(Object.keys(maps).map(load));const mod=await WebAssembly.compile(bytes(WASM)),imp={env:{tile}};for(const q of WebAssembly.Module.imports(mod))if(q.module!='env')(imp[q.module]??={})[q.name]=()=>0;
