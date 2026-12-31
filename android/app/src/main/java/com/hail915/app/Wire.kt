@@ -11,6 +11,10 @@ const val TEXT_MAX = 160
 enum class Friendship { NONE, ASKED, ASKS_ME, FRIENDS }
 enum class Sent { INCOMING, WAITING, DELIVERED }
 data class Place(val lat: Double, val lon: Double)
+private val PLACE = Regex("""(?<![\d.\-])(-?\d{1,3}\.\d{3,}), *(-?\d{1,3}\.\d{3,})""")
+/** The first place in a text, written like 43.62050, -79.51320. The Hail reads the same. */
+fun placeIn(s: String): Place? { val m = PLACE.find(s) ?: return null; val p = Place(m.groupValues[1].toDouble(), m.groupValues[2].toDouble()); return if (p.lat in -85.0..85.0 && p.lon in -180.0..180.0) p else null }
+fun meetHere(p: Place) = "Meet here: %.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon)
 data class Info(
     val number: Int, val name: String, val battery: Int, val charging: Boolean, val radioOk: Boolean, val cardOk: Boolean, val visible: Boolean,
     val clash: Boolean, val satellites: Int, val place: Place?, val version: String,

@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity(), LocationListener {
     if (Hail.chosen == null) { Scaffold(snackbarHost = { SnackbarHost(snack) }) { Setup(Modifier.padding(it)) }; return }
     val info = Hail.info
     if (Hail.connected && info != null && info.name.isEmpty()) NameDialog("What should others call you?", "", null) { Hail.name(it) }
-    val c = Hail.find(chat); if (chat != 0 && c != null) { BackHandler { chat = 0 }; Chat(c, snack) { chat = 0 }; return }
+    val c = Hail.find(chat); if (chat != 0 && c != null) { BackHandler { chat = 0 }; Chat(c, snack, { tab = Tab.MAP; chat = 0 }) { chat = 0 }; return }
     Scaffold(snackbarHost = { SnackbarHost(snack) }, bottomBar = {
         NavigationBar(containerColor = Card) { for (t in Tab.entries) NavigationBarItem(tab == t, { tab = t }, modifier = Modifier.testTag(t.name), label = { Text(t.title) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Hot, selectedIconColor = OnHot, selectedTextColor = Paper), icon = {
             val n = when (t) { Tab.CHATS -> Hail.contacts.sumOf { it.unread }; Tab.FRIENDS -> Hail.contacts.count { it.state == Friendship.ASKS_ME }; else -> 0 }
@@ -163,7 +163,7 @@ fun over(c: Contact) = when (c.hops) { 0 -> ""; 1 -> ", through 1 Hail"; 2 -> ",
 
 private val QUICK = listOf("OK", "Yes", "No", "On my way", "Where are you?", "Wait for me", "I made it", "Heading back", "I need help")
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun Chat(c: Contact, snack: SnackbarHostState, back: () -> Unit) {
+@Composable private fun Chat(c: Contact, snack: SnackbarHostState, toMap: () -> Unit, back: () -> Unit) {
     val x = LocalContext.current; val all = remember(Hail.texts, c.number) { Hail.store.chat(Hail.me, c.number).asReversed() }; val draft = Hail.draft(c.number); var more by remember { mutableStateOf(false) }; val list = rememberLazyListState()
     DisposableEffect(c.number) { Hail.openChat = c.number; Hail.read(c.number); LinkService.clear(x, c.number); onDispose { Hail.openChat = null } }
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -184,6 +184,7 @@ private val QUICK = listOf("OK", "Yes", "No", "On my way", "Where are you?", "Wa
         LazyColumn(Modifier.padding(p).consumeWindowInsets(p).fillMaxSize(), list, reverseLayout = true, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) { items(all, { it.id }) { t ->
             val mine = t.state != Sent.INCOMING; Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 Text(t.text, Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp)).background(if (mine) Hot else Card).padding(14.dp, 9.dp), color = if (mine) OnHot else Paper, fontSize = 16.sp)
+                placeIn(t.text)?.let { TextButton({ Hail.pin = it; toMap() }) { Text("Show on the map", color = Hot) } }
                 Text(time(t.at) + when (t.state) { Sent.INCOMING -> ""; Sent.WAITING -> ", waiting"; Sent.DELIVERED -> ", delivered" }, Modifier.padding(8.dp, 2.dp, 8.dp, 6.dp), color = Dim, fontSize = 12.sp)
             } } }
     }
