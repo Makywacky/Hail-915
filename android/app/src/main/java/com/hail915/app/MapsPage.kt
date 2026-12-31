@@ -41,8 +41,8 @@ private fun size(tiles: Long) = (tiles * TILE_BYTES / 1_000_000).let { if (it < 
 @Composable private fun One(m: SavedMap) {
     var sure by remember { mutableStateOf(false) }; val free = Maps.work == null
     Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).padding(16.dp, 14.dp, 8.dp, 6.dp)) {
-        Text(m.name, fontSize = 18.sp, fontWeight = FontWeight.Medium); Text((if (m.done) "On your Hail" else if (m.sent > 0) "${m.sent * 100L / m.tiles}% sent" else "Only on this phone") + ", ${size(m.tiles.toLong())}, from ${ago((System.currentTimeMillis() - m.made) / 1000)}", color = if (m.done) Good else Dim, fontSize = 14.sp); Text(m.layers.sortedBy { it.ordinal }.joinToString(", ") { it.title }, Modifier.padding(end = 8.dp), color = Dim, fontSize = 13.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { TextButton({ Maps.send(m) }, enabled = free) { Text(if (m.done) "Send again" else if (m.sent > 0) "Go on sending" else "Send to Hail") }; TextButton({ Maps.renew(m) }, enabled = free) { Text("Update") }
+        Text(m.name, fontSize = 18.sp, fontWeight = FontWeight.Medium); Text((if (m.done) "On your Hail" else if (m.half) "Partly removed" else if (m.sent > 0) "${m.sent * 100L / m.tiles}% sent" else "Only on this phone") + ", ${size(m.tiles.toLong())}, from ${ago((System.currentTimeMillis() - m.made) / 1000)}", color = if (m.done) Good else Dim, fontSize = 14.sp); Text(m.layers.sortedBy { it.ordinal }.joinToString(", ") { it.title }, Modifier.padding(end = 8.dp), color = Dim, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { TextButton({ Maps.send(m) }, enabled = free) { Text(if (m.done || m.half) "Send again" else if (m.sent > 0) "Go on sending" else "Send to Hail") }; TextButton({ Maps.renew(m) }, enabled = free) { Text("Update") }
             TextButton({ if (!sure) sure = true else if (m.sent > 0) Maps.send(m, true) else Maps.forget(m) }, enabled = free) { Text(if (sure) "Tap again" else "Remove", color = Bad) } }
     }
 }
