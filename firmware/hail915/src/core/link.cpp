@@ -35,7 +35,7 @@ int Link::walkChannel(uint64_t slot, int k, int step) {
 void Link::clock(uint32_t ms) { now += (uint32_t)(ms - last32); last32 = ms; }
 void Link::begin(uint32_t ms) {
   last32 = ms; now = 1000000; offset = (int64_t)(phy.rnd() % 1000000) * 1000000 + phy.rnd() % 1000000;    // a guess, always below real UTC
-  syncAt = now; syncRank = 200; gps = false; search(); probeAt = now + 3000 + phy.rnd() % 1000; listenNow();
+  syncAt = lostFrom = now; syncRank = 200; gps = false; search(); probeAt = now + 3000 + phy.rnd() % 1000; listenNow();
 }
 static constexpr int NEARLY = 24;
 int Link::rank() const {
@@ -63,7 +63,7 @@ bool Link::mayStart(Speed sp, uint64_t slot, int phase) {
   if (sp == LONG && !fast && now < answerUntil) return phase >= 120 && phase <= 600;
   return plan(slot) == sp && phase >= startAt && phase <= (sp == LONG ? 600 : 750) && (!sharedOnly || sp == LONG || slot % SHARED == 0);
 }
-void Link::listenNow() { tuned = net() / SLOT_MS; baseSlot = tuned; holdSince = 0; baseSp = speedAt(tuned); turn = tunedTurn = turnAt(net() % SLOT_MS); phy.listen(pieceChannel(tuned, 0, baseSp), baseSp); }
+void Link::listenNow() { tuned = net() / SLOT_MS; baseSlot = tuned; holdSince = 0; baseSp = speedAt(tuned); turn = tunedTurn = turnAt(net() % SLOT_MS); if (int c = waitingAt(); c >= 0) { baseSlot = FIXED + c; baseSp = FAR; } phy.listen(pieceChannel(baseSlot, 0, baseSp), baseSp); }
 
 static constexpr int MAX_PIECES = 32;
 static int pieces(size_t n, Speed sp, uint16_t* ms) {                  // how long each piece of a packet stays on its channel, on the safe side
@@ -92,7 +92,7 @@ void Link::tick(uint32_t ms) {
   clock(ms);
   if (sending) { if (now - sentAt > sendMs + 1000) sent(ms); return; }         // the chip never said it was done
   if (callStage == 2) { if (now - callAt >= (uint64_t)BURST_MS) { phy.endBurst(); callStage = 3; callAt = now; } return; }
-  if (callStage == 3) { if (now - callAt >= (uint64_t)CALL_GAP_MS) { callStage = 0; calling = true; expectUntil = now + 12000; if (probeAt < now + 9000) probeAt = now + 9000; wantAnswer = true; transmit(0, LONG, callP, callN); } return; }
+  if (callStage == 3) { if (now - callAt >= (uint64_t)CALL_GAP_MS) { callStage = 0; calling = true; expectUntil = answersTill = now + 12000; if (probeAt < now + 9000) probeAt = now + 9000; wantAnswer = true; transmit(0, LONG, callP, callN); } return; }
   if (burstN && sendBurst(net() / SLOT_MS, net() % SLOT_MS)) return;
   int h = phy.hearing();
   if (h) { if (!holdSince) holdSince = now; if (now - holdSince < (h == 2 ? airMs(255, baseSp) + 40 : baseSp == FAST ? 80u : baseSp == CLEAR ? 15u : baseSp == LONG ? 750u : 260u)) return; }   // let the packet finish
@@ -107,7 +107,7 @@ void Link::tick(uint32_t ms) {
   if (slot != startSlot) { startSlot = slot; startAt = 150 + phy.rnd() % 400; }
   bool window = phase >= 150 && phase <= 700 && now >= waitUntil;
   if (leaving) {
-    uint8_t e[STAMP]; if (now >= leaveBy) { leaving = false; merges++; if (newRank == 0) { offset = newOffset; gps = true; syncAt = now; } else { adopt(newOffset, newRank); heardAt = now; } listenNow(); return; }
+    uint8_t e[STAMP]; if (now >= leaveBy) { leaving = false; merges++; meets++; if (newRank == 0) { offset = newOffset; gps = true; syncAt = now; } else { adopt(newOffset, newRank); heardAt = now; } listenNow(); return; }
     if (window && slot % LONG_EVERY && allowed(slot, STAMP)) { transmit(slot, FAR, e, STAMP); waitUntil = now + 900; } return;
   }
   if (hurtN && !fixN && now >= askAt) { if (hurtTries >= 5) hurtN = 0; else report(); }                      // no repair came: ask again
@@ -127,13 +127,16 @@ void Link::tick(uint32_t ms) {
       if (copy == 1) { transmit(slot, LONG, out, outN); copy = 2; copyFrom = now + sendMs + 50; out[STAMP] = SECOND; return; }
       size_t n = outN; outN = 0; wantAnswer = outAnswer; transmit(slot, outSp, out, n); return; } deferred++; waitUntil = now + (outSp == FAST ? 40 : 200); }
   }
-  int r = rank(); if (r >= 200 || r > 60) {                                    // our time may be off: call on random channels
+  if (home < CHANNELS && !sharedOnly && !callStage && !outN && (alone() || now < unsureTill) && now >= homeAt && now >= waitUntil) {
+    uint8_t e[STAMP]; bool may = allowed(FIXED + home, STAMP); homeAt = now + (may ? DWELL_WINDOW_MS + 700 + phy.rnd() % 1500 : 500); if (may) { probes++; answersTill = now + 1800; transmit(FIXED + home, FAR, e, STAMP); return; }
+  }
+  int r = rank(); if ((r >= 200 || r > 60) && waitingAt() < 0) {                                    // our time may be off: call on random channels
     bool lone = alone(), eager = lone && (now < seekUntil || (now < searchUntil && lost()));      // with company, only now and then and at a quiet moment
     if (!sharedOnly && !callStage && (!outN || (eager && outSp == LONG && plan(slot) != LONG)) && now >= probeAt && now >= waitUntil && (lone || (phase > 700 && phase < 740))) {
       probeAt = now + (eager ? 380 + phy.rnd() % 150 : lone ? 5000 + phy.rnd() % 2000 : 9000 + phy.rnd() % 4000);
       uint8_t e[STAMP]; uint64_t probeSlot = (slot - slot % 75 + phy.rnd() % 75); if (probeSlot % LONG_EVERY == 0) probeSlot++; if (int e = doubt / 1000 + 1; doubt && e <= NEARLY && (now - syncAt < 90000 || phy.rnd() % 4)) { if (phy.rnd() & 1) e = (e + 1) / 2; probeSlot = slot + phy.rnd() % (2 * e + 1) - e; }      // our time is nearly right: call around it
       bool taken = false; for (Called& c : called) taken |= now - c.at < 600000 && c.ch == channel(probeSlot, 0);      // keep the channels of our wake calls free
-      if (!taken && (probeSlot != slot || doubt) && allowed(probeSlot, STAMP)) { probes++; transmit(probeSlot, FAR, e, STAMP); }
+      if (!taken && (probeSlot != slot || doubt) && allowed(probeSlot, STAMP)) { probes++; if (eager) answersTill = now + 1800; transmit(probeSlot, FAR, e, STAMP); }
     }
   }
 }
@@ -144,13 +147,15 @@ size_t Link::received(uint32_t ms, uint8_t* p, size_t n) {
   heardAs = baseSp == CLEAR ? FAST : baseSp; bool wasLong = baseSp == LONG; if (n < STAMP) { listenNow(); return 0; }
   uint64_t t = 0; for (int i = 4; i >= 0; i--) t = t << 8 | p[i]; int theirs = p[5], mine = rank();
   int64_t off = (int64_t)(t * 10 + 5) - (int64_t)(now - airMs(n, baseSp)), diff = off - offset; bool same = dist(diff) < 400;
+  if (n > STAMP && same) unsureTill = 0;
+  if (same && n == STAMP && alone() && mine >= 200) meets++;      // they have come over to our rhythm
   if (n > STAMP || same) heardAt = now; silent = 0; seekUntil = 0;
   if (same) {
     if (!leaving) { if (theirs < mine) { if (gps) { if (mine > 1) adopt(off, theirs); } else adopt(off, theirs); } else if (theirs == 0 && mine == 0 && dist(diff) > 8) offset += diff / 4; }
   } else {
     bool follow = theirs < 200 ? theirs < mine : mine >= 200 && off > offset;            // GPS time wins, then the older rhythm
     if (outN && outSp == LONG && copy != 2 && baseSp == FAR) { if (copy) { out[STAMP] = 'M'; outN -= 4; copy = 0; } outSp = FAR; }      // the search calls have used up the airtime for a LONG packet, and FAR reaches them
-    if (!leaving) meets++; if (follow && !leaving) {
+    if (!leaving) { if (!(follow && heardAt && now - heardAt < 120000 && mine > 200)) meets++; unsureTill = now + 90000; answersTill = now + 15000; if (homeAt > now + 3000) homeAt = now + 3000; } if (follow && !leaving) {
       if (heardAt && now - heardAt < 120000 && mine > 200) { leaving = true; newOffset = off; newRank = theirs; leaveBy = now + 3000; } else { merges++; adopt(off, theirs); heardAt = now; replies = 3; replyOff = off; replyAt = now + phy.rnd() % 900; }      // and let them know, or a lone one goes on searching
     } else if (!follow && !leaving) { replies = 2; replyOff = off; replyAt = now + phy.rnd() % 900; }
   }
@@ -299,5 +304,5 @@ size_t Link::receivedCall(uint32_t ms, uint8_t* p, size_t n) {
 }
 static constexpr int SLOW_CLOCK = 64;           // the clock that runs during sleep is off by up to 1.5%
 void Link::resume(uint32_t ms, int64_t net, uint32_t offMs) { clock(ms); offset = net - (int64_t)now; doubt = 200 + offMs / SLOW_CLOCK; listenNow(); }
-void Link::slept(uint32_t ms) { uint64_t from = now; clock(ms); doubt += 200 + (now - from) / SLOW_CLOCK; sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = asideN = fixN = hurtN = 0; copy = keptN = 0; heldRep = 0; doneUntil = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; silent = 0; seekUntil = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
+void Link::slept(uint32_t ms) { uint64_t from = now; clock(ms); doubt += 200 + (now - from) / SLOW_CLOCK; lostFrom = now; homeAt = now + 6000; sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = asideN = fixN = hurtN = 0; copy = keptN = 0; heldRep = 0; doneUntil = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; silent = 0; seekUntil = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
 }  // namespace hop

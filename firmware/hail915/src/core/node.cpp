@@ -159,7 +159,7 @@ size_t Node::clipPacket(uint8_t* o, uint32_t now) {
 bool Node::near(const Contact* c) { return c && c->heard && t() - c->heardAt < 120000 && c->rssi > -112; }
 uint8_t Node::pick(const Contact* c, int tries) { if (near(c)) return tries % 6 == 5 ? M_LONG : M_FAR; return !tries && c && c->heard && t() - c->heardAt < 1800000 && c->rssi > -112 ? M_FAR : M_LONG; }      // close by half an hour ago: one quick try first
 void Node::met() { if (metAt && t() - metAt < 45000) return; metAt = mark(t()); if (visible) { helloAt = t() + 500 + hal.rnd() % 2500; broadcasts &= 0xFE; }      // someone new to our rhythm: say hello, then friends know that we are awake and need no wake-up call first
-  for (Out& o : out) if (o.used && o.tries > 1 && &o - out != lastOut && (int32_t)(o.at - t()) > 4000) { o.at = t() + 3000 + hal.rnd() % 1500; o.called = false; if (o.tries > 6) o.tries = 6; } }
+  for (Out& o : out) if (o.used && (o.tries > 1 || o.called) && &o - out != lastOut && (int32_t)(o.at - t()) > 4000) { o.at = t() + 3000 + hal.rnd() % 1500; o.called = false; if (o.tries > 6) o.tries = 6; } }
 void Node::beingRepaired() {
   if (clipState == SENDING_FAR && lastOut < 0) { uint32_t w = t() + 2500; if ((int32_t)(w - clipAt) > 0) clipAt = w; }      // a part of a voice message: the next one waits until it is whole
   int i = lastOut >= 0 ? lastOut : lastTry; if (i < 0 || !out[i].used) return; uint32_t w = t() + 11000; if (lastOut >= 0) { if (lastWait < 11000) lastWait = 11000; } else if ((int32_t)(w - out[i].at) > 0) out[i].at = w; }

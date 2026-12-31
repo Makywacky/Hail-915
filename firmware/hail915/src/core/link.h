@@ -79,6 +79,7 @@ class Link {
   void earClear(bool on) { if (on != clearEar) { clearEar = on; earFrom = net() / SLOT_MS + 1; } }      // from the next second on: listen for CLEAR packets in the FAST seconds
   bool torn = false;                           // the packet damaged() just returned still has wrong bytes in it (live speech)
   uint32_t burstsLost = 0, burstsLate = 0; bool clearOut = false;   // clearOut: the next burst will be CLEAR
+  uint8_t home = 255, friendAt[6] = {0}; int friendsN = 0;      // our own meeting channel and those of our friends
   void search() { searchUntil = now + 180000; }            // look for others with a different rhythm
 
   Speed heardAs = FAR;                         // mode of the last packet received
@@ -89,6 +90,10 @@ class Link {
  private:
   Phy& phy; uint32_t key, last32 = 0; uint64_t now = 0; int64_t offset = 0;
   bool gps = false; uint64_t syncAt = 0; uint8_t syncRank = 200;
+  // Meeting without a shared time: whoever hears nobody calls on a channel of their own, that their friends know, as often as the airtime limit lets them: every 21 s.
+  // Whoever is lost listens there, one friend after the other, in turn with calling around.
+  static constexpr uint64_t FIXED = 1ull << 60; uint64_t homeAt = 0, answersTill = 0, unsureTill = 0, lostFrom = 0;      // (after such a call the answers come in our own rhythm; having met someone, we go on calling there until they have been heard)
+  int waitingAt() const { if (!friendsN || fast || !lost() || rank() < 200 || callStage > 1 || now < answersTill || (doubt && doubt < 9000 && now - syncAt < 26000)) return -1; uint64_t w = now - lostFrom; return w % 32000 > 25000 ? -1 : friendAt[w / 32000 % friendsN]; }
   uint32_t doubt = 0; uint64_t tuned = ~0ull, baseSlot = 0, holdSince = 0, heardAt = 0, searchUntil = 0, seekUntil = 0, probeAt = 0, waitUntil = 0, replyAt = 0, sentAt = 0; uint32_t sendMs = 0; int silent = 0;
   struct Burst { uint8_t d[256]; size_t n; } burst_[TURNS]; int burstN = 0, burstI = 0; Speed burstSp = FAST; uint64_t burstSlot = 0, lastBurst = 0; bool clearEar = false; uint64_t earFrom = 0; int turn = 0, tunedTurn = 0;
   static int turnAt(int phase) { return phase / TURN_MS < TURNS ? phase / TURN_MS : TURNS - 1; }
@@ -102,7 +107,7 @@ class Link {
   int callStage = 0, callCh = 0; struct Called { int ch = -1; uint64_t at = 0; } called[6]; int calledN = 0; bool calling = false; uint64_t callAt = 0, expectUntil = 0; uint8_t callP[64]; size_t callN = 0;
   uint64_t longBlock = ~0ull; uint8_t longPerm[CHANNELS]; bool repAgain = false; uint64_t heldRep = 0;     // a LONG answer goes out a second time in the next LONG second
   int longChannel(uint64_t slot, int k);
-  int pieceChannel(uint64_t slot, int k, Speed sp) { return calling ? callChannel(callCh, k) : sp == LONG ? longChannel(slot, k) : sp == CLEAR ? walkChannel(slot, turn + k, TURNS) : sp == FAST ? walkChannel(slot, k, 5) : channel(slot, k); }
+  int pieceChannel(uint64_t slot, int k, Speed sp) { return slot >= FIXED ? (slot - FIXED + 7 * k) % CHANNELS : calling ? callChannel(callCh, k) : sp == LONG ? longChannel(slot, k) : sp == CLEAR ? walkChannel(slot, turn + k, TURNS) : sp == FAST ? walkChannel(slot, k, 5) : channel(slot, k); }
   Speed plan(uint64_t slot) const { return fast && slot % SHARED ? FAST : fast || slot % LONG_EVERY ? FAR : LONG; }
   bool lost() const { return !heardAt || now - heardAt > 1800000; }      // half an hour without company: the clocks may have drifted apart
   bool alone() const { return !heardAt || now - heardAt > 60000; }
