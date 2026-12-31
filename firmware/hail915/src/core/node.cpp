@@ -135,7 +135,7 @@ size_t Node::head(uint8_t* o, Type ty, uint32_t to, uint16_t s) {
 bool Node::voiceMode() { if (fastOn && past(t(), fastUntil)) fastOn = false; return fastOn; }
 bool Node::sendClip(uint32_t n, const uint8_t* p, size_t len) {
   Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready || !len || len > (size_t)MAX_CLIP || clipState == CALLING || clipState == SENDING_FAST || clipState == SENDING_FAR) return false;
-  if (p != clipOut) memcpy(clipOut, p, len); clipN = len; clipId = next(); int k = (len + CLIP_PART - 1) / CLIP_PART; left = k == 32 ? 0xFFFFFFFF : (1u << k) - 1; startRound(); rounds = callTries = 0; clipAt = t(); 
+  if (p != clipOut) memcpy(clipOut, p, len); clipN = len; clipId = next(); int k = (len + CLIP_PART - 1) / CLIP_PART; left = k == 32 ? 0xFFFFFFFF : (1u << k) - 1; startRound(); rounds = callTries = rang = 0; clipAt = t(); 
   if (fastOn && (int32_t)(fastUntil - t()) < 5000) fastOn = false;
   if (noFastTo == n && !past(t(), noFastUntil)) clipState = SENDING_FAR; else clipState = voiceMode() && clipTo == n ? SENDING_FAST : CALLING;
   if (clipState == SENDING_FAST) fastUntil = t() + 45000;
@@ -148,7 +148,7 @@ size_t Node::clipPacket(uint8_t* o, uint32_t now) {
   if (clipState == CALLING && callFirst(find(clipTo), now)) { callTries++; clipAt = now + 9000; return head(o, WAKE, clipTo, next()); }
   if (clipState == CALLING) {
     if (callTries >= 6) { clipState = SENDING_FAR; startRound(); touch(false); return 0; }
-    callTries++; clipAt = now + 3000 + hal.rnd() % 1000; mode = pick(find(clipTo), callTries - 1); answer = true; return head(o, VOICE_ON, clipTo, clipId);
+    callTries++; rang++; clipAt = now + 3000 + hal.rnd() % 1000; mode = pick(find(clipTo), callTries - 1); answer = true; return head(o, VOICE_ON, clipTo, clipId);
   }
   if (!round) {                               // no list came back
     if (++rounds >= (clipState == SENDING_FAST ? (gotAny ? 7 : 4) : 16)) { if (clipState == SENDING_FAST) { fastOn = false; noFastTo = clipTo; noFastUntil = now + 300000; return 0; } clipState = FAILED; touch(false); return 0; }
@@ -228,7 +228,7 @@ size_t Node::makePacket(uint8_t* o) {
   if (talking == REACHING && past(now, talkAt)) {
     if (callTries >= 6) { talking = SILENT; if (!pressed) toClip(); else talkAt = now; }
     else if (callFirst(find(talkTo), now)) { callTries++; talkAt = now + 9000; sentPackets++; return head(o, WAKE, talkTo, next()); }
-    else { callTries++; talkAt = now + 60000; clipWait = 0; talkWait = 2000 + hal.rnd() % 800; { Contact* c = find(talkTo); mode = c && c->heard && now - c->heardAt < 120000 && c->rssi > -124 && callTries % 3 ? M_FAR : pick(c, callTries - 1); } if (mode == M_LONG) talkWait += 1500; answer = true; n = head(o, VOICE_ON, talkTo, talkSeq); o[n++] = 1; sentPackets++; return n; }
+    else { callTries++; rang++; talkAt = now + 60000; clipWait = 0; talkWait = 2000 + hal.rnd() % 800; { Contact* c = find(talkTo); mode = c && c->heard && now - c->heardAt < 120000 && c->rssi > -124 && (callTries % 3 || now - c->heardAt < 6000) ? M_FAR : pick(c, callTries - 1); } if (mode == M_LONG) talkWait += 1500; answer = true; n = head(o, VOICE_ON, talkTo, talkSeq); o[n++] = 1; sentPackets++; return n; }
   }
   if (talkWait) { talkAt = now + talkWait; talkWait = 0; }
   if (talking != SILENT || talkFrom) return 0;                                    // texts wait until the talking is over
@@ -260,7 +260,7 @@ size_t Node::makePacket(uint8_t* o) {
       x.at = now + w + hal.rnd() % 4000; answer = true; if (x.used) { lastOut = &x - out; lastWait = x.at - now; } sentPackets++; return n;
     }
     // asleep, or silent for so long that they must be in standby by now: wake them first
-    bool quick = x.type == TEXT && !x.called && !x.tries && maybeUp(c) && now - c->heardAt > 170000 && !(c->quickAt && now - c->quickAt < 60000 && now - c->quickAt > 9000); if (quick) c->quickAt = mark(now);
+    bool quick = x.type == TEXT && !x.called && !x.tries && maybeUp(c) && now - c->heardAt > 170000 && !(c->quickAt && now - c->quickAt < 60000); if (quick) c->quickAt = mark(now);
     bool missed = c && !x.called && c->heard && !c->asleep && x.type != SLEEPING && x.tries % 5 == 4 && x.tries < 10 && now - c->heardAt > 20000;      // they were here a moment ago: perhaps we missed their good night
     if (c && !quick && (!x.called || (c->calling && c->calls % 2)) && (missed || c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
       x.called = true; x.at = now + 9000; if (helloLast && now - helloLast < 15000 && helloAt - now > 12000) { helloAt = now + 12000; helloLast = 0; }      // the call goes first; our name did not get out yet, perhaps
@@ -347,7 +347,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
     if (!night && (c->calling || !c->heard || now - c->heardAt > 20000))  // back in range: send what is waiting now, not at the next retry
       for (Out& o : out) if (o.used && o.to == from && (o.tries > 1 || o.called || c->calling)) { o.at = now + 100 + hal.rnd() % 700; o.tries = 0; o.called = false; if (&o - out == lastOut) lastOut = -1; }
     if (!night) {
-      if (c->calling && talking == REACHING && talkTo == from && !talkWait) talkAt = now + 100; if (c->calling && clipState == CALLING && clipTo == from) clipAt = now + 100;      // they are awake: go on at once
+      if (c->calling && talking == REACHING && talkTo == from && !talkWait) { talkAt = now + 100; if (how == M_LONG) rang = 0; } if (c->calling && clipState == CALLING && clipTo == from) clipAt = now + 100;      // they are awake: go on at once
       dropCall |= c->calling; c->calling = false; c->calls = 0; }
     if (c->state == FRIENDS && ty != HELLO && ty != POSITION && !night) used();
     c->heard = true; c->heardAt = now; c->rssi = rssi; if (!sealed) c->device = dev; c->hops = 0; changed++;
@@ -449,12 +449,13 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
 // flags: 1 clear, 2 the next burst is clear, 4 the end, 8 this packet repairs one lost other, 16.. which of the burst.
 // FAR frames are followed by one check for every two frames, so a damaged packet still gives what is good in it. The place of seq holds a part of the check value.
 bool Node::callFirst(const Contact* c, uint32_t now) {        // asleep, or silent for long: wake them
-  if (!c || (!callTries && maybeUp(c)) || (wakeAt_ && now - wakeAt_ < 25000) || !(c->asleep || (c->heard && now - c->heardAt > 170000))) return false; wakeAt_ = mark(now); Contact* k = find(c->number); callCh = k->wakeCh < WAKE_CHANNELS && k->calls % 3 == 0 ? k->wakeCh : homeChannel(k->real); k->calls++; k->calling = true; mode = M_CALL; return true;
+  if (!c || (!callTries && maybeUp(c)) || (wakeAt_ && now - wakeAt_ < 25000) || !(c->asleep || (c->heard && now - c->heardAt > (callTries == 3 ? 20000 : 170000)))) return false;      // three calls without an answer: perhaps we missed their good night
+  wakeAt_ = mark(now); if (c->asleep) rang = 0; Contact* k = find(c->number); callCh = k->wakeCh < WAKE_CHANNELS && k->calls % 3 == 0 ? k->wakeCh : homeChannel(k->real); k->calls++; k->calling = true; mode = M_CALL; return true;
 }
 bool Node::talkStart(uint32_t n) {
   Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready || busyTalking() || talkFrom) return false; uint32_t now = t(); used();
   if (tellTo) { tellTo = 0; tellAgain = 0; hurry = true; }
-  said.clear(); clipN = 0; pressed = true; saidEnd = false; keepable = true; liveFrames = 0; burstK = -1; talkTo = n; do talkSeq = full(next()); while (!(talkSeq & 255)); talkId = talkSeq; callTries = 0; talkAt = reportAt = now; talkEnd = NOT_YET; nextHow = 1; talkWait = 0; wakeAt_ = 0; clipState = NO_CLIP;
+  said.clear(); clipN = 0; pressed = true; saidEnd = false; keepable = true; liveFrames = 0; burstK = -1; talkTo = n; do talkSeq = full(next()); while (!(talkSeq & 255)); talkId = talkSeq; callTries = rang = 0; talkAt = reportAt = now; talkEnd = NOT_YET; nextHow = 1; talkWait = 0; wakeAt_ = 0; clipState = NO_CLIP;
   if (wantFrom != n || now - wantAt > 120000) wantClear = false;
   if (fastOn && (int32_t)(fastUntil - now) < 5000) fastOn = false;      // about to end, and theirs may have ended already: call them again
   talking = voiceMode() && (lastHearFrom == n || clipTo == n || lastTalkTo == n) ? LIVE : REACHING; if (talking == LIVE) fastUntil = now + 60000; lastTalkTo = n; touch(false); return true;

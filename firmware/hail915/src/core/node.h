@@ -84,9 +84,9 @@ class Node {
   void met();                                 // someone with another rhythm turned up, perhaps the one we are waiting for: soon try again what is waiting
   bool maybeUp(const Contact* c) { return c && c->heard && !c->asleep && t() - c->heardAt < 1800000; }       // quiet, but they did not say good night: one quick try before a wake-up call, which takes long
   bool dropCall = false;                      // the friend we are about to wake has just been heard: no need to call
-  int dozing(uint8_t* ch, int max) {       // where the friends who sleep now can be called, the ones heard last first
+  int dozing(uint8_t* ch, int max) {       // where the friends who sleep now can be called, the ones heard last first. + 128: only silent, perhaps asleep
     const Contact* got[4]; int k = 0; if (max > 4) max = 4;
-    while (k < max) { const Contact* b = nullptr; for (int i = 0; i < nContacts; i++) { const Contact& c = contacts[i]; bool taken = false; for (int j = 0; j < k; j++) taken |= got[j] == &c; if (!taken && c.state == FRIENDS && c.asleep && c.wakeCh < WAKE_CHANNELS && t() - c.heardAt < 3600000 && (!b || t() - c.heardAt < t() - b->heardAt)) b = &c; } if (!b) break; got[k] = b; ch[k++] = b->wakeCh; }
+    while (k < max) { const Contact* b = nullptr; for (int i = 0; i < nContacts; i++) { const Contact& c = contacts[i]; bool taken = false; for (int j = 0; j < k; j++) taken |= got[j] == &c; if (!taken && c.state == FRIENDS && c.heard && (c.asleep || t() - c.heardAt > 170000) && c.wakeCh < WAKE_CHANNELS && t() - c.heardAt < 3600000 && (!b || t() - c.heardAt < t() - b->heardAt)) b = &c; } if (!b) break; got[k] = b; ch[k++] = b->wakeCh | (b->asleep ? 0 : 128); }
     return k;
   }
   int homes(uint8_t* ch, int max) { int k = 0; for (int w = 1; w >= 0; w--) for (int i = 0; i < nContacts && k < max; i++) { bool waits = false; for (Out& o : out) waits |= o.used && o.to == contacts[i].number; if (contacts[i].state == FRIENDS && waits == w) ch[k++] = homeChannel(contacts[i].real); } return k; }      // the meeting channels of friends, first of those we have something for
@@ -99,7 +99,7 @@ class Node {
   static constexpr size_t SEAL = TAG; bool answer = false; bool twice = false;                        // the packet nextPacket just made is for one person, who will answer
   uint8_t mode = M_FAR, callCh = 0;           // how to send the packet nextPacket just made, and for M_CALL on which wake channel
   bool voiceMode();                           // true: use the fast mode now
-  bool voiceShared() const { return (clipState == CALLING || talking == REACHING) && callTries > 1; }
+  bool voiceShared() const { return (clipState == CALLING || talking == REACHING) && rang > 1; }
 
   // standby
   uint8_t wakeCh = 0;                         // where we can be woken. Told in every packet, new after each standby
@@ -221,7 +221,7 @@ class Node {
   struct Ack { uint32_t to, via; uint16_t seq, dev; uint8_t mode; bool sealed; uint32_t wTo, wFrom; bool voice; } ack[8]; int nAck = 0; uint8_t broadcasts = 0;
   uint32_t helloAt = 0, helloLast = 0, posAtMs = 0, posGap = 9000; Fix lastSent; bool dirty = false; uint32_t dirtyAt = 0;
   uint8_t clipOut[MAX_CLIP], clipIn[MAX_CLIP]; size_t clipN = 0, inN = 0; uint16_t clipId = 0, inId = 0; uint32_t left = 0, round = 0, inGot = 0, inFrom = 0, clipAt = 0, fastUntil = 0, gotFor = 0; uint16_t gotId = 0; uint32_t gotMap = 0;
-  uint8_t enterFast = 0, callTries = 0, rounds = 0, inParts = 0; bool fastOn = false,  inDone = false; uint32_t quietAt = 0;
+  uint8_t enterFast = 0, callTries = 0, rang = 0, rounds = 0, inParts = 0; bool fastOn = false,  inDone = false; uint32_t quietAt = 0;
   size_t clipPacket(uint8_t* o, uint32_t now); uint32_t noFastTo = 0, noFastUntil = 0; bool gotAny = false;
   void startRound() { round = 0; uint32_t l = left; for (int i = 0; i < 8 && l; i++) { round |= l & (0 - l); l &= l - 1; } }   // up to 8 parts, then wait for the list
   uint32_t t();

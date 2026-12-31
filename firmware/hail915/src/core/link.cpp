@@ -83,11 +83,12 @@ bool Link::allowed(uint64_t slot, size_t n, Speed sp) {
 }
 // A wake-up call needs nearly all the airtime we may use on its channels. A packet that can wait, such as our position, stays off those for a while.
 bool Link::inTheWay(uint64_t slot, size_t n, Speed sp) {
-  int type = out[STAMP + 2] & 15; if (!dozingN || out[STAMP] != 'M' || (type != 1 && type != 8) || now - outSince > 12000) return false;      // 1 and 8: who I am, where I am
-  return touches(slot, n, sp);
+  int type = out[STAMP + 2] & 15; if (!dozingN || out[STAMP] != 'M' || now - outSince > 12000) return false;      // 1 and 8: who I am, where I am
+  bool first = type == 6 && dozing[0] & 128 && now - outSince < 2500; // a text, tried once without waking them. A voice call cannot wait
+  return (type == 1 || type == 8 || first) && touches(slot, n, sp);
 }
 bool Link::touches(uint64_t slot, size_t n, Speed sp) {        // would this packet use a channel that a call to a sleeping friend needs?
-  uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); for (int i = 0; i < k; i++) { int c = pieceChannel(slot, i, sp); for (int d = 0; d < dozingN; d++) { if (c == dozing[d]) return true; for (int j = 0; j < 5; j++) if (c == callChannel(dozing[d], j)) return true; } } return false;
+  uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); for (int i = 0; i < k; i++) { int c = pieceChannel(slot, i, sp); for (int d = 0; d < dozingN; d++) { int w = dozing[d] & 127; if (c == w) return true; for (int j = 0; j < 5; j++) if (c == callChannel(w, j)) return true; } } return false;
 }
 void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n, int which) {
   uint8_t b[256]; bool twin = which >= 0; memcpy(b, p, n); if (twin) { if (which) parity::make(p + STAMP, n - STAMP, which, b + STAMP); b[STAMP] = 0x80 | which << 5 | textMark; b[n - 1] = (b[n - 1] & 15) | which << 4 | (textMark & 3) << 6; } uint64_t t = (leaving ? now + newOffset : net()) / 10; for (int i = 0; i < 5; i++) b[i] = t >> 8 * i; b[5] = leaving ? newRank : rank();
@@ -107,7 +108,7 @@ void Link::tick(uint32_t ms) {
   clock(ms);
   if (sending) { if (now - sentAt > sendMs + 1000) sent(ms); return; }         // the chip never said it was done
   if (callStage == 2) { if (now - callAt >= (uint64_t)BURST_MS) { phy.endBurst(); callStage = 3; callAt = now; } return; }
-  if (callStage == 3) { if (now - callAt >= (uint64_t)CALL_GAP_MS) { callStage = 0; calling = true; expectUntil = answersTill = now + 12000; if (probeAt < now + 9000) probeAt = now + 9000; wantAnswer = true; transmit(0, LONG, callP, callN); } return; }
+  if (callStage == 3) { if (now - callAt >= (uint64_t)CALL_GAP_MS) { callStage = 0; calling = true; expectUntil = answersTill = now + 12000; if (probeAt < now + 9000) probeAt = now + 9000; if (homeAt < now + 3200) homeAt = now + 3200; wantAnswer = true; transmit(0, LONG, callP, callN); } return; }
   if (burstN && sendBurst(net() / SLOT_MS, net() % SLOT_MS)) return;
   int h = phy.hearing();
   if (h) { if (!holdSince) holdSince = now; if (now - holdSince < (h == 2 ? airMs(255, baseSp) + 40 : baseSp == FAST ? 80u : baseSp == CLEAR ? 15u : baseSp == LONG ? 750u : 260u)) return; }   // let the packet finish
