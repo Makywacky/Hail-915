@@ -12,6 +12,7 @@ struct Bt {
   static constexpr int MAXWRITE = 512; enum { SVC, RX_D, RX_V, TX_D, TX_V, TX_C, COUNT };
   volatile bool up = false, connected = false, subscribed = false, waiting = false, trusted = false; volatile int32_t code = -1;   // code: the six digits to show, -1 = none
   uint16_t h[COUNT] = {0}, conn = 0, mtu = 23; esp_gatt_if_t gif = 0; esp_bd_addr_t peer; StreamBufferHandle_t in = nullptr; char name[24] = "Hail"; uint32_t since = 0, sentAt = 0;
+  volatile int rssi = 0; volatile bool far = false; bool plain = false; int lost = 0, weak = 0, strong = 0; uint32_t askedAt = 0, changedAt = 0;      // far: the slow mode for long distances is on. lost: how often the connection broke right after asking for it
   static Bt*& self() { static Bt* s = nullptr; return s; }
   static uint8_t* uuid(uint8_t k) {     // 7d0a915k-6f1c-4c7e-9a43-2f1e5b9c7a10, lowest byte first
     static uint8_t u[3][16]; static const uint8_t b[16] = {0x10, 0x7a, 0x9c, 0x5b, 0x1e, 0x2f, 0x43, 0x9a, 0x7e, 0x4c, 0x1c, 0x6f, 0x50, 0x91, 0x0a, 0x7d}; memcpy(u[k], b, 16); u[k][12] += k; return u[k];
@@ -26,6 +27,8 @@ struct Bt {
       case ESP_GAP_BLE_SEC_REQ_EVT: esp_ble_gap_security_rsp(p->ble_security.ble_req.bd_addr, true); break;
       case ESP_GAP_BLE_PASSKEY_NOTIF_EVT: b.code = p->ble_security.key_notif.passkey; break;
       case ESP_GAP_BLE_AUTH_CMPL_EVT: b.code = -1; b.trusted = p->ble_security.auth_cmpl.success; if (!b.trusted) esp_ble_gap_disconnect(p->ble_security.auth_cmpl.bd_addr); break;
+      case ESP_GAP_BLE_READ_RSSI_COMPLETE_EVT: if (p->read_rssi_cmpl.status == ESP_BT_STATUS_SUCCESS) b.rssi = p->read_rssi_cmpl.rssi; break;
+      case ESP_GAP_BLE_PHY_UPDATE_COMPLETE_EVT: if (p->phy_update.status == ESP_BT_STATUS_SUCCESS) b.far = p->phy_update.tx_phy == ESP_BLE_GAP_PHY_CODED; break;
       default: break;
     }
   }
@@ -44,7 +47,7 @@ struct Bt {
         uint8_t a[21] = {2, 1, 6, 17, 7}; memcpy(a + 5, uuid(0), 16); uint8_t s[31]; size_t n = strlen(b.name); s[0] = n + 1; s[1] = 9; memcpy(s + 2, b.name, n); esp_ble_gap_config_adv_data_raw(a, 21); esp_ble_gap_config_scan_rsp_data_raw(s, n + 2);
       } break;
       case ESP_GATTS_CONNECT_EVT: b.conn = p->connect.conn_id; memcpy(b.peer, p->connect.remote_bda, 6); b.mtu = 23; b.since = millis(); b.clear(); b.connected = true; break;
-      case ESP_GATTS_DISCONNECT_EVT: b.clear(); if (b.up) b.advertise(); break;
+      case ESP_GATTS_DISCONNECT_EVT: if (b.changedAt && millis() - b.changedAt < 8000) b.lost++; b.clear(); if (b.up) b.advertise(); break;
       case ESP_GATTS_MTU_EVT: b.mtu = p->mtu.mtu; break;
       case ESP_GATTS_WRITE_EVT:
         if (p->write.is_prep) break;
@@ -55,7 +58,7 @@ struct Bt {
       default: break;
     }
   }
-  void clear() { connected = false; subscribed = false; trusted = false; waiting = false; code = -1; }
+  void clear() { rssi = 0; far = plain = false; weak = strong = 0; changedAt = 0; connected = false; subscribed = false; trusted = false; waiting = false; code = -1; }
   // btStart(), but between its signals the Bluetooth radio may sleep. Arduino leaves that off. The main crystal keeps its time, so a connection holds.
   static bool radioOn() {
     if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_IDLE) {
@@ -82,5 +85,16 @@ struct Bt {
   size_t room() { return min((int)mtu - 3, MAXWRITE); }
   void send(uint8_t* p, size_t n) { waiting = true; sentAt = millis(); if (esp_ble_gatts_send_indicate(gif, conn, h[TX_V], n, p, true) != ESP_OK) drop(); }
   size_t get(uint8_t* p, size_t max) { return in ? xStreamBufferReceive(in, p, max, 0) : 0; }
-  void tick() { if (connected && !subscribed && millis() - since > 60000) { since = millis(); drop(); } }                 // someone who never pairs does not keep the place
+  void tick() { if (connected && !subscribed && millis() - since > 60000) { since = millis(); drop(); } reach(); }      // someone who never pairs does not keep the place
+  // Bluetooth 5 has a mode that is eight times slower and is heard about twice as far. When the phone gets weak we ask for it, and leave it when the phone is
+  // close again. A phone that does not know the mode says no.
+  void reach() {
+    if (!ready() || millis() - askedAt < 3000) return; askedAt = millis(); int r = rssi; esp_ble_gap_read_rssi(peer); if (!r || r > 20) return;
+    weak = r < -84 ? weak + 1 : 0; strong = r > -70 ? strong + 1 : 0; if (far && changedAt && millis() - changedAt > 20000) lost = 0;      // it works with this phone
+    auto ask = [&](esp_ble_gap_phy_mask_t m) { esp_ble_gap_set_preferred_phy(peer, 0, m, m, m & ESP_BLE_GAP_PHY_CODED_PREF_MASK ? ESP_BLE_GAP_PHY_OPTIONS_PREF_S8_CODING : ESP_BLE_GAP_PHY_OPTIONS_NO_PREF); };
+    if (plain) { plain = false; if (!far) ask(ESP_BLE_GAP_PHY_1M_PREF_MASK); }                                        // it said no. Then at least not the double speed that many phones choose, which is heard less far
+    else if (!far && weak >= 2) { weak = -20; plain = true; if (lost < 2) { changedAt = mark(); ask(ESP_BLE_GAP_PHY_CODED_PREF_MASK); } }      // asks again after a minute
+    else if (far && strong >= 3) { strong = 0; changedAt = 0; ask(ESP_BLE_GAP_PHY_1M_PREF_MASK); }
+  }
+  static uint32_t mark() { uint32_t t = millis(); return t ? t : 1; }
 };

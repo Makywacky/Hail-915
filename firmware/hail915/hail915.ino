@@ -152,7 +152,7 @@ void check(uint32_t now) {
     snprintf(s, sizeof s, "%lu MB", (unsigned long)(sdOk ? SD.cardSize() >> 20 : 0)); say("memory card", sdOk, sdOk ? s : "");
     snprintf(s, sizeof s, "%lu characters, %d satellites, %s", (unsigned long)gpsBytes, gps.sats, gps.ok ? "position found" : "no position yet"); say("GPS", gpsBytes > 0, gpsBytes ? s : "");
   } else Serial.println("  screen, card and GPS are switched off in standby. Press the power button and try again");
-  say("sound", sound.ready); snprintf(s, sizeof s, "%s", bt.connected ? "a phone is connected" : "waiting for a phone"); say("Bluetooth", bt.up, bt.up ? s : "");
+  say("sound", sound.ready); if (bt.connected) snprintf(s, sizeof s, "a phone is connected, %d dBm%s", bt.rssi, bt.far ? ", long distance mode" : ""); else snprintf(s, sizeof s, "waiting for a phone"); say("Bluetooth", bt.up, bt.up ? s : "");
   Serial.printf("  battery     %.2f V, about %d%%, USB power %s\n  buttons     power %s, talk %s\n  memory      %lu kB free (at least %lu so far, largest piece %lu), %lu kB large memory free, stacks at least %u and %u bytes free\n  running     %lu s\n", volts, ui->battery, digitalRead(PIN_VBUS) ? "yes" : "no", digitalRead(PIN_POWER) ? "up" : "PRESSED", digitalRead(PIN_TALK) ? "up" : "PRESSED", (unsigned long)ESP.getFreeHeap() / 1024, (unsigned long)ESP.getMinFreeHeap() / 1024, (unsigned long)ESP.getMaxAllocHeap() / 1024, (unsigned long)ESP.getFreePsram() / 1024, (unsigned)uxTaskGetStackHighWaterMark(nullptr), radio.task ? (unsigned)uxTaskGetStackHighWaterMark(radio.task) : 0u, (unsigned long)now / 1000);
 }
 
