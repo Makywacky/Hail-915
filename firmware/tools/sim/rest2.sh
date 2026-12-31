@@ -1,0 +1,2 @@
+D=/home/user/hail-915/firmware; cd /tmp/w; sed "s#HOPT#$D/test/hop_test.cpp#" rest2.cpp > r2_.cpp; for m in "" -DRES; do g++ -std=c++17 -w -O2 $m r2_.cpp $D/hail915/src/core/{node,seal,secret,link}.cpp -o r2$m || exit; done
+for m in "$MS"; do rm -f r2o.*; seq 1 ${2:-10} ${1:-80} | xargs -P4 -I{} sh -c "timeout 250 ./r2$m {} ${2:-10} > r2o.{}"; for d in 3 60 300 900 3600; do cat r2o.* | awk -v d=$d '$1==d{print $2}' | sort -n | awk -v n="${m:-search} off $d s" '{a[NR]=$1;s+=$1}END{print n,NR,"mean",s/NR,"p50",a[int(NR*.5)],"p90",a[int(NR*.9)],"max",a[NR]}'; done; done

@@ -1,0 +1,1 @@
+cd /tmp/w/v; F=$1; g++ -std=c++17 -O2 -w -I$F -I$F/test rest.cpp $F/hail915/src/core/{node,seal,secret,link}.cpp -o rest; rm -f mt/*; seq 1 50 800 | xargs -P4 -I{} sh -c "./rest {} 50 > mt/{}"; cat mt/* | sort -n | awk '{a[NR]=$1}END{print NR,a[int(NR*.5)],a[int(NR*.9)],a[int(NR*.99)],a[NR]}'

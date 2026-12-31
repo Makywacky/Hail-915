@@ -1,0 +1,3 @@
+HEAD
+int main(int c, char** v) { int from = atoi(v[1]), n = atoi(v[2]); for (int s = from; s < from + n; s++) { seed_ = s * 7919 + 1; World w; int len = 3 + s % 2; line(w, len); w.run(8000); friends(w, w.u[0], w.u.back(), 900000); w.run(300000); for (size_t i = 1; i < w.u.size(); i++) w.u[i]->sleeps = true; w.run(500000);
+ Unit *a = w.u[0], *b = w.u.back(); int before = b->n->nMessages; if (!a->n->sendText(b->n->number, "hello there")) { puts("nosend"); continue; } double t = T; if (getenv("TR")) printf("SEND\n"); while (T - t < 1200000 && b->n->nMessages == before) w.run(100); printf("DONE %d %.1f\n", len, (T - t) / 1000); } }

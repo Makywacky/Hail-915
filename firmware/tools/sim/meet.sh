@@ -1,0 +1,1 @@
+cd /tmp/w/v; F=/home/user/hail-915/firmware; g++ -std=c++17 -O2 -w -I$F -I$F/test meet.cpp $F/hail915/src/core/{node,seal,secret,link}.cpp -o meet; rm -f mt/*; seq 1 250 9999 | xargs -P4 -I{} sh -c './meet {} 250 > mt/{}'; cat mt/* > meet.txt; python3 -I meet.py

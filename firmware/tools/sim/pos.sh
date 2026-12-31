@@ -1,0 +1,1 @@
+cd /tmp/w/v; F=/home/user/hail-915/firmware; g++ -std=c++17 -O2 -w -I$F -I$F/test pos.cpp $F/hail915/src/core/{node,seal,secret,link}.cpp -o pos_now; rm -f mt/*; seq 1 25 400 | xargs -P4 -I{} sh -c "./pos_now {} 25 > mt/{}"; cat mt/* | sort -n | awk '{a[NR]=$1}END{print NR,a[int(NR*.5)],a[int(NR*.9)],a[int(NR*.99)],a[NR]}'
