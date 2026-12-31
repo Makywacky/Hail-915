@@ -161,6 +161,7 @@ fun over(c: Contact) = when (c.hops) { 0 -> ""; 1 -> ", through 1 Hail"; 2 -> ",
 }
 @Composable private fun time(at: Long): String { val c = LocalContext.current; return DateUtils.formatDateTime(c, at, if (DateUtils.isToday(at)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH) }
 
+private val QUICK = listOf("OK", "Yes", "No", "On my way", "Where are you?", "Wait for me", "I made it", "Heading back", "I need help")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun Chat(c: Contact, snack: SnackbarHostState, back: () -> Unit) {
     val x = LocalContext.current; val all = remember(Hail.texts, c.number) { Hail.store.chat(Hail.me, c.number).asReversed() }; val draft = Hail.draft(c.number); var more by remember { mutableStateOf(false) }; val list = rememberLazyListState()
@@ -173,6 +174,8 @@ fun over(c: Contact) = when (c.hops) { 0 -> ""; 1 -> ", through 1 Hail"; 2 -> ",
         actions = { IconButton({ more = true }) { Icon(Icons.Filled.MoreVert, "More") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Card)); StandbyBar() } },
         bottomBar = { Column(Modifier.background(Card).navigationBarsPadding().imePadding()) {
             if (!Hail.connected) Text(if (Hail.asleep) "Your Hail is in standby. Press its power button to reconnect." else "Your Hail is not connected", Modifier.padding(20.dp, 8.dp, 20.dp, 0.dp), color = Dim, fontSize = 13.sp); val left = TEXT_MAX - bytesOf(draft)
+            // the same ready-made texts as on the Hail
+            if (draft.isEmpty() && Hail.connected && c.state == Friendship.FRIENDS) LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(QUICK) { q -> FilledTonalButton({ Hail.text(c.number, q) }, contentPadding = PaddingValues(16.dp, 0.dp)) { Text(q, color = if (q == QUICK.last()) Bad else Paper) } } }
             Row(Modifier.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextField(draft, { Hail.draft(c.number, it); Hail.typing() }, Modifier.weight(1f).testTag("draft"), placeholder = { Text("Text") }, maxLines = 5, shape = RoundedCornerShape(24.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), colors = TextFieldDefaults.colors(focusedContainerColor = Card2, unfocusedContainerColor = Card2, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent), suffix = if (left < 40) { { Text("$left", color = if (left < 0) Bad else Dim, fontSize = 13.sp) } } else null)
                 Spacer(Modifier.width(8.dp)); FilledIconButton(::send, Modifier.size(48.dp), draft.isNotBlank() && left >= 0 && Hail.connected) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
