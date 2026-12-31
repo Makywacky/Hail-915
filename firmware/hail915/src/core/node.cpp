@@ -423,7 +423,7 @@ bool Node::callFirst(const Contact* c, uint32_t now) {        // asleep, or sile
 bool Node::talkStart(uint32_t n) {
   Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready || busyTalking() || talkFrom) return false; uint32_t now = t(); used();
   if (tellTo) { tellTo = 0; tellAgain = 0; hurry = true; }
-  said.clear(); clipN = 0; pressed = true; saidEnd = false; keepable = true; liveFrames = 0; burstK = -1; talkTo = n; do talkSeq = full(next()); while (!(talkSeq & 255)); talkId = talkSeq; callTries = 0; talkAt = reportAt = now; talkEnd = NOT_YET; talkWait = 0; wakeAt_ = 0; clipState = NO_CLIP;
+  said.clear(); clipN = 0; pressed = true; saidEnd = false; keepable = true; liveFrames = 0; burstK = -1; talkTo = n; do talkSeq = full(next()); while (!(talkSeq & 255)); talkId = talkSeq; callTries = 0; talkAt = reportAt = now; talkEnd = NOT_YET; nextHow = 1; talkWait = 0; wakeAt_ = 0; clipState = NO_CLIP;
   if (wantFrom != n || now - wantAt > 120000) wantClear = false;
   talking = voiceMode() && (lastHearFrom == n || clipTo == n || lastTalkTo == n) ? LIVE : REACHING; if (talking == LIVE) fastUntil = now + 60000; lastTalkTo = n; touch(false); return true;
 }
@@ -441,19 +441,21 @@ void Node::toClip() {
   fastOn = false; noFastTo = talkTo; noFastUntil = t() + 60000; talkEnd = sendClip(talkTo, clipOut, clipN) ? AS_CLIP : TOO_FAR; touch(false);
 }
 size_t Node::nextTalk(uint8_t* o, uint8_t& how) {
-  uint32_t now = t(); if (talking == CHECKING && now - talkAt > 0x7FFFFFFF && endsLeft && burstK < 0) {      // no word from them: say once more that it is over
-    endsLeft--; burstK = 1000; size_t n = head(o, TALK, talkTo, 0); o[n] = talkId; o[n + 1] = 4; p16(o + n + 2, said.clock); o[n + 4] = 0; how = 1; sentPackets++; return sealSpeech(o, n + 5, talkTo); }
+  uint32_t now = t(); if (talking == CHECKING && now - talkAt > 0x7FFFFFFF && endsLeft && burstK < 0 && now - endSentAt > 1800) {      // no word from them: say once more that it is over. Their answer comes in the second after, so listen in between
+    endsLeft--; burstK = 1000; size_t n = head(o, TALK, talkTo, 0); o[n] = talkId; o[n + 1] = 4; p16(o + n + 2, said.clock); o[n + 4] = 0; how = endsLeft == 1 ? 4 - nextHow : nextHow; endSentAt = now; sentPackets++;      // they listen for the kind we announced last, and after 5.5 s without it for the other one
+     return sealSpeech(o, n + 5, talkTo); }
   if (talking != LIVE || saidEnd) { burstK = -1; return 0; }
   if (burstK < 0) { int k = said.same(); bool clear = said.n && said.at(0).q; if (!said.n && pressed) return 0; if (!said.n && !pressed) k = 0;
     int most = clear ? CLEAR_FRAMES * CLEAR_PACKETS : FAR_FRAMES; burstFrames = k > most ? most : k; burstPackets = clear ? (burstFrames + CLEAR_FRAMES - 1) / CLEAR_FRAMES + 1 : 1; burstK = 0; memset(parity, 0, sizeof parity); }
-  if (burstK >= burstPackets) { said.drop(burstFrames); burstK = -1; if (!said.n && !pressed) { saidEnd = true; endsLeft = 4; talking = CHECKING; talkAt = now + 9000; } return 0; }
+  if (burstK >= burstPackets) { said.drop(burstFrames); burstK = -1; if (!said.n && !pressed) { saidEnd = true; endsLeft = 4; endSentAt = now; talking = CHECKING; talkAt = now + 9000; } return 0; }
   bool clear = burstFrames && said.at(0).q, fix_ = clear && burstK == burstPackets - 1; Quality nextQ = said.n > burstFrames ? Quality(said.at(burstFrames).q) : pressed ? quality() : FARQ; bool end = !pressed && said.n == burstFrames;
   size_t n = head(o, TALK, talkTo, 0); int at = clear ? burstK * CLEAR_FRAMES : 0; o[n] = talkId; o[n + 1] = clear | nextQ << 1 | end << 2 | fix_ << 3 | burstK << 4; uint16_t when = burstFrames ? said.at(fix_ ? 0 : at).at : said.clock; p16(o + n + 2, when); uint8_t* d = o + n + 5; sentPackets++; fastUntil = now + 60000;
   if (clear) {
-    o[n + 4] = burstFrames; how = 3; if (fix_) { memcpy(d, parity, sizeof parity); burstK++; return sealSpeech(o, n + 5 + sizeof parity, talkTo); }
+    o[n + 4] = burstFrames; how = 3; if (!end) nextHow = nextQ ? 3 : 1; if (fix_) { memcpy(d, parity, sizeof parity); burstK++; return sealSpeech(o, n + 5 + sizeof parity, talkTo); }
     int k = burstFrames - at; if (k > CLEAR_FRAMES) k = CLEAR_FRAMES; for (int i = 0; i < k; i++) memcpy(d + i * 45, said.at(at + i).d, 45); for (int i = 0; i < k * 45; i++) parity[i] ^= d[i]; burstK++; return sealSpeech(o, n + 5 + k * 45, talkTo);
   }
-  how = 1; for (int i = 0; i < burstFrames; i++) memcpy(d + i * 13, said.at(i).d, 13); size_t l = burstFrames * 13; burstK++; return sealSpeech(o, n + 5 + l + (burstFrames + 1) / 2, talkTo);
+  how = burstFrames ? 1 : nextHow; if (!end) nextHow = nextQ ? 3 : 1;      // nothing left but the end: the way they expect it
+  for (int i = 0; i < burstFrames; i++) memcpy(d + i * 13, said.at(i).d, 13); size_t l = burstFrames * 13; burstK++; return sealSpeech(o, n + 5 + l + (burstFrames + 1) / 2, talkTo);
 }
 void Node::hearFrames(Quality q, uint16_t at, const uint8_t* d, int k) { for (int i = 0; i < k; i++) { hal.sound(q, at + i * speech::UNITS[q], d + i * speech::BYTES[q]); hadUnits += speech::UNITS[q]; } }
 void Node::talkIn(const uint8_t* p, size_t n, int rssi, bool torn) {
