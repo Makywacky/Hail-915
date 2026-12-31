@@ -13,10 +13,14 @@ void Ui::hit(int x, int y, int w, int h, Act a, int32_t arg) {
 }
 void Ui::touch(int kind, int x, int y) {
   unseen = false;
-  if (kind == 0) { down = true; drag = false; downX = lastX = x; downY = lastY = y; pressed = -1; for (int i = nHits - 1; i >= 0; i--) { Hit& h = hits[i]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { pressed = i; break; } } heldAt = hal.ms(); held = false; dirty = true; return; }
+  if (kind == 0) { down = true; drag = false; downX = lastX = x; downY = lastY = y; pressed = -1; for (int i = nHits - 1; i >= 0; i--) { Hit& h = hits[i]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { pressed = i; break; } }
+    // just beside a button, as happens with gloves: the nearest one
+    if (pressed < 0) { int best = 14; for (int i = nHits - 1; i >= 0; i--) { Hit& h = hits[i]; int dx = x < h.x ? h.x - x : x >= h.x + h.w ? x - h.x - h.w + 1 : 0, dy = y < h.y ? h.y - y : y >= h.y + h.h ? y - h.y - h.h + 1 : 0, d = dx > dy ? dx : dy; if (d < best) { best = d; pressed = i; } } }
+    heldAt = hal.ms(); held = false; dirty = true; return; }
   if (!down) return;
   if (kind == 1) {
-    if (!drag && abs(x - downX) + abs(y - downY) > 10) { drag = true; pressed = -1; dirty = true; }
+    int slack = pressed < 0 ? 10 : page == MAP || scrollMax <= 0 ? 36 : 18;                 // a firm press moves a little: that is still a press
+    if (!drag && abs(x - downX) + abs(y - downY) > slack) { drag = true; pressed = -1; dirty = true; }
     if (drag) {
       if (page == MAP) { double s = 256.0 * (1 << mz); mx -= (x - lastX) / s; my -= (y - lastY) / s; follow = false; }
       else if (scrollMax > 0) { scroll -= y - lastY; if (scroll < 0) scroll = 0; if (scroll > scrollMax) scroll = scrollMax; stick = scroll >= scrollMax; }
@@ -290,8 +294,8 @@ void Ui::map() {
   float x, y; int live = 0; if (me.fix.ok) { at(me.fix, x, y); g.disc(x, y, 11, rgb(0xFFFFFF)); g.disc(x, y, 8, BLUE); }
   for (int i = 0; i < me.nContacts; i++) { Contact& c = me.contacts[i]; if (!c.pos.ok) continue; live += c.live; at(c.pos, x, y); int low = h - (pick ? 100 : 20); bool off = x < 20 || y < 70 || x > W - 20 || y > low; if (off) { x = x < 20 ? 20 : x > W - 20 ? W - 20 : x; y = y < 70 ? 70 : y > low ? low : y; }
     bool p = pick == c.number; g.disc(x, y, p ? 20 : 17, p ? HOT : BG); face(x, y, off ? 11 : 15, c); if (!c.live) g.line(x - 11, y + 11, x + 11, y - 11, 2.5f, BG); hit((int)x - 22, (int)y - 22, 44, 44, PICK, c.number); }
-  auto ctl = [&](int cy, Act a) { g.round(W - 54, cy, 44, 44, 12, BG); hit(W - 54, cy, 44, 44, a); return cy + 22; }; float cx = W - 32; int base = pick ? h - 270 : h - 206; int c1 = ctl(base, ZIN), c2 = ctl(base + 48, ZOUT), c3 = ctl(base + 96, LOCATE), c4 = ctl(base + 144, FIT);
-  g.line(cx - 8, c1, cx + 8, c1, 2.6f, INK); g.line(cx, c1 - 8, cx, c1 + 8, 2.6f, INK); g.line(cx - 8, c2, cx + 8, c2, 2.6f, INK); g.disc(cx, c3, 9, follow ? BLUE : INK); g.disc(cx, c3, 6.4f, BG); g.disc(cx, c3, 3.4f, follow ? BLUE : INK); g.disc(cx - 7, c4 - 6, 4, INK); g.disc(cx + 7, c4 - 2, 4, INK); g.disc(cx - 1, c4 + 8, 4, INK);
+  auto ctl = [&](int cy, Act a) { g.round(W - 64, cy, 56, 54, 14, BG); hit(W - 68, cy - 2, 68, 58, a); return cy + 27; }; float cx = W - 36; int base = pick ? h - 312 : h - 238; int c1 = ctl(base, ZIN), c2 = ctl(base + 58, ZOUT), c3 = ctl(base + 116, LOCATE), c4 = ctl(base + 174, FIT);      // big enough for gloves
+  g.line(cx - 10, c1, cx + 10, c1, 3, INK); g.line(cx, c1 - 10, cx, c1 + 10, 3, INK); g.line(cx - 10, c2, cx + 10, c2, 3, INK); g.disc(cx, c3, 9, follow ? BLUE : INK); g.disc(cx, c3, 6.4f, BG); g.disc(cx, c3, 3.4f, follow ? BLUE : INK); g.disc(cx - 7, c4 - 6, 4, INK); g.disc(cx + 7, c4 - 2, 4, INK); g.disc(cx - 1, c4 + 8, 4, INK);
   char b[64]; if (!me.fix.ok) snprintf(b, 64, "Searching for GPS"); else if (live) snprintf(b, 64, live == 1 ? "1 friend live" : "%d friends live", live); else snprintf(b, 64, "Nobody is sharing"); int bw = widthOf(b, B16) + 28; g.round(10, 10, bw, 34, 17, BG); g.text(24, 18, b, B16, INK);
   if (int k = me.sharingWith()) { snprintf(b, 64, "You share with %d", k); int w2 = widthOf(b, F13) + 24; g.round(10, 50, w2, 26, 13, HOT); g.text(22, 55, b, F13, ONHOT); }
   if (Contact* c = pick ? me.find(pick) : nullptr) { int y0 = h - 76; g.round(10, y0, W - 20, 66, 16, BG); face(44, y0 + 33, 20, *c); g.text(76, y0 + 12, titled(*c).s, B16, INK, 130); char q[24], a[24]; away(*c, q, 24); ago(hal.ms() - c->posAt, a, 24); snprintf(b, 64, "%s, %s", q, a); g.text(76, y0 + 36, b, F13, c->live ? GOOD : DIM, 160); hit(10, y0, W - 100, 66, OPENCONTACT, pick); button(W - 92, y0 + 11, 72, "Chat", OPENCHAT, pick); } else pick = 0;
