@@ -25,10 +25,10 @@ struct Look {
   uint8_t accent = 0, family = 0, size = 0, bold = 0;      // size: 0 normal, 1 large, 2 largest
   uint8_t shape = 0;                          // 0 soft, 1 round, 2 square
   uint8_t calm = 0, bigKeys = 0, keyBuzz = 0; // calm: no moving pictures
-  uint8_t stay = 1, light = 85, quiet = 0, before = 0, noWords = 0, noTrail = 0;     // light: 5 to 100. quiet: no sound and no buzzing. before: the theme before strong contrast. noWords: no words over the keyboard. noTrail: do not keep the way walked
+  uint8_t stay = 1, light = 85, quiet = 0, before = 0, noWords = 0, noTrail = 0;     // light: 5 to 100. quiet: no sound and no buzzing. before: the theme before strong contrast. noWords: no words over the keyboard. noTrail: 1 do not keep the way walked, 2 keep it all the time, without standby
   uint8_t zone = 0, summer = 0, hours24 = 0, dusk = 0, night = 0;     // see sun.h. summer: 0 by the rule, 1 always, 2 never. dusk: dark after sunset. night: what it was last, 1 day, 2 night
   uint8_t spare[7] = {0};
-  bool sane() const { return magic == MAGIC && theme < NTHEMES && other < NTHEMES && accent < NACCENTS && family < 4 && size < 3 && shape < 3 && stay < 4 && summer < 3 && light >= 5 && light <= 100; }
+  bool sane() const { return magic == MAGIC && theme < NTHEMES && other < NTHEMES && accent < NACCENTS && family < 4 && size < 3 && shape < 3 && stay < 4 && summer < 3 && noTrail < 3 && light >= 5 && light <= 100; }
   int pwm() const { return 3 + light * light * 252 / 10000; }         // the eye sees steps, not amounts
 };
 static_assert(sizeof(Look) == 32, "saved as it is");

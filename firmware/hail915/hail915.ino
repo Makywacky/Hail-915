@@ -204,7 +204,7 @@ void parts(bool on) {
 }
 // After three minutes without use: tell friends the channel to wake us on, then sleep until a call, a button or the next retry.
 void standby() {
-  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || sound.playing() || sound.recording() || wifi.on || !radio.ok || digitalRead(PIN_VBUS);             // not while pairing or charging
+  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || sound.playing() || sound.recording() || wifi.on || !radio.ok || digitalRead(PIN_VBUS) || ui->look.noTrail == 2;             // not while pairing or charging
   if (!phone->mayStandby(busy) || busy) return;                                                                // a phone gets a warning 30 s before
   radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
   bt.end(); phone->closed(); ui->phone = false;                                                                                   // it cannot run while the ESP32 sleeps
@@ -277,6 +277,7 @@ void loop() {
 #if BOARD >= 18
   if (bigScreen && learn.on) { if (awake && learn.changed) { learn.draw(pixels); screen.show(pixels); } return; }
 #endif
+  if (!awake) ui->behind();
   if (bigScreen) { if (awake) { static uint32_t movedAt = 0; if (ui->moving()) movedAt = now; if (ui->draw()) { radio.busy = true; screen.show(pixels, ui->top, ui->bottom, ui->roll); radio.busy = false; } screen.rate(ui->moving() || now - movedAt < 1500 || (int32_t)(now - usedAt) < 1500); } return; }
   static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
   if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = mark(now); smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk, ui->banner); oled.show(pixels); }

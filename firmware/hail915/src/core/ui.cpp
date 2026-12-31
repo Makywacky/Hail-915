@@ -127,7 +127,7 @@ void Ui::doit(Act a, int32_t v) {
     case OPENTRIAL: open(TRIALP); break;
     case TRIALGO: if (me.trial.who == who) me.trialStop(); else me.trialStart(who); break;
     case TRIALMAP: if (me.nDots) { Fix f; f.lat = me.dots[me.nDots - 1].lat; f.lon = me.dots[me.nDots - 1].lon; centre(f); placed = true; follow = pinOpen = false; pick = 0; if (mz < 13) mz = 13; open(MAP); } break;
-    case TRAIL: look.noTrail = !look.noTrail; lookDirty = true; lookAt = hal.ms(); if (look.noTrail) { track.n = 0; track.step = 20; lastFix.ok = false; trackDirty = true; } break;
+    case TRAIL: look.noTrail = look.noTrail == 0 ? 2 : look.noTrail == 2 ? 1 : 0; lookDirty = true; lookAt = hal.ms(); if (look.noTrail == 1) { track.n = 0; track.step = 20; lastFix.ok = false; trackDirty = true; } break;
     case PINCARD: pinOpen = !pinOpen; break;
     case DROPPIN: track.pin = 0; pinOpen = false; trackDirty = true; break;
     case SENDPIN: snprintf(passOn, sizeof passOn, "Meet here: %.5f, %.5f", track.pinLat / 1e7, track.pinLon / 1e7); open(PINP); break;
@@ -347,7 +347,7 @@ void Ui::settingsPage() {                       // one row for each setting, a t
   row("Talk button", me.clipMode ? "Records, then sends it when you let go" : "They hear you while you speak", me.clipMode ? "Voice message" : "Walkie-talkie", TALKMODE);
   row("Holding hand", me.rightHand ? "Talk is on the right, Power on the left" : "Talk is on the left, Power on the right", me.rightHand ? "Right" : "Left", HAND);
   row("Speaker", "For talking and voice messages", me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet", VOLUME);
-  row("Trail on the map", look.noTrail ? "The way you walked is not kept" : "Shows the way you walked, to find back. Only on this Hail", look.noTrail ? "Off" : "On", TRAIL);
+  row("Trail on the map", look.noTrail == 1 ? "The way you walked is not kept" : look.noTrail ? "Never sleeps, so it misses nothing. Uses more battery" : "The way you walked, to find back. It pauses while the Hail sleeps", look.noTrail == 1 ? "Off" : look.noTrail ? "Always" : "On", TRAIL);
   row("Show me nearby", me.visible ? "People in range can find you" : "Only friends know you are here", me.visible ? "On" : "Off", VISIBLE);
   row("Pass on for others", me.relay == 2 ? "Never sleeps, uses more battery" : me.relay ? "Helps messages reach further" : "Only your own messages", me.relay == 2 ? "Always" : me.relay ? "On" : "Off", RELAY);
   if (!me.nContacts) row("Your number", me.checking() ? "Asking nearby if it is free..." : "Fixed once you add a friend", "Change", OPENNUM);
@@ -375,13 +375,13 @@ void Ui::mapTiles(int h) {
 }
 // Adds the place we are at now to the trail, every 20 m. When there is no room left, every second point goes and the steps get twice as long
 void Ui::follows() {
-  if (look.noTrail || !me.fix.ok || (me.fix.lat == lastFix.lat && me.fix.lon == lastFix.lon && lastFix.ok)) return; if (track.n && lastFix.ok && metres(lastFix, me.fix) < track.step) return;
+  if (look.noTrail == 1 || !me.fix.ok || (me.fix.lat == lastFix.lat && me.fix.lon == lastFix.lon && lastFix.ok)) return; if (track.n && lastFix.ok && metres(lastFix, me.fix) < track.step) return;
   double kx = mx, ky = my; centre(me.fix); Track::P q = {(uint32_t)(mx * 4294967295.0), (uint32_t)(my * 4294967295.0)}; mx = kx; my = ky; lastFix = me.fix;
   if (track.n == Track::SIZE) { for (int i = 0; i < Track::SIZE / 2; i++) track.p[i] = track.p[i * 2]; track.n = Track::SIZE / 2; if (track.step < 5000) track.step *= 2; } track.p[track.n++] = q; if (!trackDirty) trackAt = hal.ms(); trackDirty = true; if (page == MAP) dirty = true;
 }
 void Ui::trail(double s, int h) {
   if (track.n < 2) return; double ox = mx * s - W / 2, oy = my * s - h / 2, k = s / 4294967295.0; uint16_t c = look.theme == NIGHT ? HOT : rgb(0xD0257A); float px = 0, py = 0; bool first = true;
-  for (int i = 0; i <= track.n; i++) { float x, y; if (i < track.n) { x = (float)(track.p[i].x * k - ox); y = (float)(track.p[i].y * k - oy); } else { if (!me.fix.ok || look.noTrail) break; double kx = mx, ky = my; centre(me.fix); x = (float)(mx * s - ox); y = (float)(my * s - oy); mx = kx; my = ky; }
+  for (int i = 0; i <= track.n; i++) { float x, y; if (i < track.n) { x = (float)(track.p[i].x * k - ox); y = (float)(track.p[i].y * k - oy); } else { if (!me.fix.ok || look.noTrail == 1) break; double kx = mx, ky = my; centre(me.fix); x = (float)(mx * s - ox); y = (float)(my * s - oy); mx = kx; my = ky; }
     if (!first && fabsf(x - px) + fabsf(y - py) < 3 && i < track.n - 1) continue; bool far = fabsf(x - px) > 2000 || fabsf(y - py) > 2000; if (!first && !far && !((x < 0 && px < 0) || (x > W && px > W) || (y < 0 && py < 0) || (y > h && py > h))) g.line(px, py, x, y, 3.2f, c); if (first && x > -20 && x < W + 20 && y > -20 && y < h + 20) { g.disc(x, y, 7, rgb(0xFFFFFF)); g.disc(x, y, 5, c); } px = x; py = y; first = false; }
 }
 bool Ui::placeIn(const char* s, Fix& f) {      // the first place in a text, written like 43.62050, -79.51320

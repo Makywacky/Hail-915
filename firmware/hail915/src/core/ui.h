@@ -23,6 +23,7 @@ struct Ui {
   Roll roll;                                             // a list has moved: the panel can do that by itself
   int top = 0, bottom = H; bool moving() const { return (sheet == PULL && edge != edgeTo) || sheet == GLIDE || speed != 0 || tilesMove; }      // moving: draw again as soon as possible
   Look look; bool torch = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // torch: a white screen at full power. applyLook_: after a change from outside
+  void behind() { follows(); if (lookDirty) keepNow(); if (trackDirty && hal.ms() - trackAt > 300000) keepNow(); }      // the screen is dark: the way walked goes on
   void settle() { sheet = SHUT; torch = false; speed = 0; down = false; pressed = -1; dirty = true; }      // the screen went dark
   int battery = 0; bool charging = false, radioOk = true, cardOk = true; int satellites = 0;
   int8_t noise[50] = {0}; uint32_t mended = 0;            // how loud each radio channel is in dBm (0 = not measured yet), and how many damaged packets were put right
