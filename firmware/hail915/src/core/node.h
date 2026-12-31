@@ -84,6 +84,11 @@ class Node {
   void met();                                 // someone with another rhythm turned up, perhaps the one we are waiting for: soon try again what is waiting
   bool maybeUp(const Contact* c) { return c && c->heard && !c->asleep && t() - c->heardAt < 1800000; }       // quiet, but they did not say good night: one quick try before a wake-up call, which takes long
   bool dropCall = false;                      // the friend we are about to wake has just been heard: no need to call
+  int dozing(uint8_t* ch, int max) {       // where the friends who sleep now can be called, the ones heard last first
+    const Contact* got[4]; int k = 0; if (max > 4) max = 4;
+    while (k < max) { const Contact* b = nullptr; for (int i = 0; i < nContacts; i++) { const Contact& c = contacts[i]; bool taken = false; for (int j = 0; j < k; j++) taken |= got[j] == &c; if (!taken && c.state == FRIENDS && c.asleep && c.wakeCh < WAKE_CHANNELS && t() - c.heardAt < 3600000 && (!b || t() - c.heardAt < t() - b->heardAt)) b = &c; } if (!b) break; got[k] = b; ch[k++] = b->wakeCh; }
+    return k;
+  }
   int homes(uint8_t* ch, int max) { int k = 0; for (int w = 1; w >= 0; w--) for (int i = 0; i < nContacts && k < max; i++) { bool waits = false; for (Out& o : out) waits |= o.used && o.to == contacts[i].number; if (contacts[i].state == FRIENDS && waits == w) ch[k++] = homeChannel(contacts[i].real); } return k; }      // the meeting channels of friends, first of those we have something for
   void beingRepaired();                       // a friend has most of our last packet and is fetching the rest: do not send it again yet
   size_t nextReply(uint8_t* out);             // answers. Ask for these first

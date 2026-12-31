@@ -61,7 +61,7 @@ void Link::carryOn(uint32_t sum) {
   Begun* b = &begun[0]; for (Begun& x : begun) if (x.sum == sum) { b = &x; break; } else if (x.at < b->at) b = &x;
   if (b->sum != sum || now - b->at > 90000) { b->sum = sum; b->next = 0; } b->at = now; part = b->next; b->next = (part + (copy == 3 ? 1 : 2)) % parity::PARTS; textMark = (sum ^ sum >> 5 ^ sum >> 10) & 31;
 }
-bool Link::offer(const uint8_t* p, size_t n, Speed sp, bool answer, bool twice) { if (outN || !n || n + STAMP > 255) return false; memcpy(out + STAMP, p, n); outN = n + STAMP; outSp = sp; outAnswer = answer; outAck[2] = ackSealed; memcpy(outAck, ackTag, 2); copy = !twice || sp != LONG || n > MAX_TEXT_PACKET ? 0 : n > MAX_TWICE ? 3 : 1; if (copy) { uint32_t c = sum32(p, n); for (int i = 0; i < 4; i++) out[outN++] = c >> 8 * i; carryOn(c); } return true; }
+bool Link::offer(const uint8_t* p, size_t n, Speed sp, bool answer, bool twice) { if ((outN && !held) || !n || n + STAMP > 255) return false; held = false; memcpy(out + STAMP, p, n); outN = n + STAMP; outSp = sp; outSince = now; outAnswer = answer; outAck[2] = ackSealed; memcpy(outAck, ackTag, 2); copy = !twice || sp != LONG || n > MAX_TEXT_PACKET ? 0 : n > MAX_TWICE ? 3 : 1; if (copy) { uint32_t c = sum32(p, n); for (int i = 0; i < 4; i++) out[outN++] = c >> 8 * i; carryOn(c); } return true; }
 bool Link::offerReply(const uint8_t* p, size_t n, Speed sp) { if (repN || !n || n + STAMP > sizeof rep) return false; memcpy(rep + STAMP, p, n); repN = n + STAMP; repSp = sp; repAgain = sp == LONG; return true; }
 bool Link::mayStart(Speed sp, uint64_t slot, int phase, bool reply) {
   if (now < waitUntil) return false;
@@ -80,6 +80,11 @@ static int pieces(size_t n, Speed sp, uint16_t* ms) {                  // how lo
 bool Link::allowed(uint64_t slot, size_t n, Speed sp) {
   uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms), mine[CHANNELS] = {0}; uint64_t at = now;
   for (int i = 0; i < k; i++) { int c = pieceChannel(slot, i, sp), sum = mine[c] += ms[i]; for (Use& u : used) if (u.ms && u.ch == c && at < u.at + DWELL_WINDOW_MS + 200) sum += u.ms; if (sum > DWELL_MS) return false; at += ms[i]; } return true;
+}
+// A wake-up call needs nearly all the airtime we may use on its channels. A packet that can wait, such as our position, stays off those for a while.
+bool Link::inTheWay(uint64_t slot, size_t n, Speed sp) {
+  int type = out[STAMP + 2] & 15; if (!dozingN || out[STAMP] != 'M' || (type != 1 && type != 8) || now - outSince > 12000) return false;      // 1 and 8: who I am, where I am
+  uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); for (int i = 0; i < k; i++) { int c = pieceChannel(slot, i, sp); for (int d = 0; d < dozingN; d++) { if (c == dozing[d]) return true; for (int j = 0; j < 5; j++) if (c == callChannel(dozing[d], j)) return true; } } return false;
 }
 void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n, int which) {
   uint8_t b[256]; bool twin = which >= 0; memcpy(b, p, n); if (twin) { if (which) parity::make(p + STAMP, n - STAMP, which, b + STAMP); b[STAMP] = 0x80 | which << 5 | textMark; b[n - 1] = (b[n - 1] & 15) | which << 4 | (textMark & 3) << 6; } uint64_t t = (leaving ? now + newOffset : net()) / 10; for (int i = 0; i < 5; i++) b[i] = t >> 8 * i; b[5] = leaving ? newRank : rank();
@@ -130,7 +135,7 @@ void Link::tick(uint32_t ms) {
   }
   if (outN) {
     if (fast ? outSp == LONG : outSp == FAST) outSp = FAR;                                   // voice mode ended while this one was waiting
-    if (mayStart(outSp, slot, phase)) { if (allowed(slot, outN, outSp)) { 
+    if (mayStart(outSp, slot, phase)) { held = inTheWay(slot, outN, outSp); if (held) { waitUntil = now + 200; return; } if (allowed(slot, outN, outSp)) { 
       if (copy == 1) { transmit(slot, LONG, out, outN, part); copy = 2; copyFrom = now + sendMs + 50; return; }
       size_t n = outN; int w = copy == 3 ? part : -1; copy = 0; outN = 0; wantAnswer = outAnswer; transmit(slot, outSp, out, n, w); return; } deferred++; waitUntil = now + (outSp == FAST ? 40 : 200); }
   }
@@ -295,7 +300,7 @@ size_t Link::join(uint8_t* p, size_t n) {
 }
 
 // Standby and waking someone
-bool Link::wakeCall(int ch, const uint8_t* p, size_t n) { if (callStage || outN || n + STAMP > sizeof callP) return false; memcpy(callP + STAMP, p, n); callN = n + STAMP; callCh = ch % CHANNELS; callStage = 1; callAt = now; return true; }
+bool Link::wakeCall(int ch, const uint8_t* p, size_t n) { if (callStage || (outN && !held) || n + STAMP > sizeof callP) return false; memcpy(callP + STAMP, p, n); callN = n + STAMP; callCh = ch % CHANNELS; callStage = 1; callAt = now; return true; }
 bool Link::call() {
   // A sleeper listens on its spare channel every SPARE_EVERY sniffs, and a burst covers only one sniff. So each burst on the same channel starts one sniff later
   // in that rhythm than the one before: after SPARE_EVERY bursts one of them must have met it, instead of leaving that to luck.

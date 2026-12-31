@@ -53,7 +53,7 @@ class Link {
   void begin(uint32_t ms);
   void tick(uint32_t ms);                      // every few milliseconds
   void gpsTime(uint32_t ms, uint64_t utcMs);   // UTC at that moment, only with a fix
-  bool wantsPacket() const { return !outN && !callStage; }
+  bool wantsPacket() const { return (!outN || held) && !callStage; }
   bool wantsReply() const { return !repN && callStage < 2; }
   bool offerReply(const uint8_t* p, size_t n, Speed sp);       // answers go before anything else that is waiting
   bool offer(const uint8_t* p, size_t n, Speed sp = FAR, bool answer = true, bool twice = false);   // false: the last one is still waiting
@@ -81,7 +81,7 @@ class Link {
   void earClear(bool on) { if (on != clearEar) { clearEar = on; earFrom = net() / SLOT_MS + 1; } }      // from the next second on: listen for CLEAR packets in the FAST seconds
   bool torn = false;                           // the packet damaged() just returned still has wrong bytes in it (live speech)
   uint32_t burstsLost = 0, burstsLate = 0; bool clearOut = false;   // clearOut: the next burst will be CLEAR
-  uint8_t home = 255, friendAt[6] = {0}; int friendsN = 0;      // our own meeting channel and those of our friends
+  uint8_t home = 255, friendAt[6] = {0}, dozing[2] = {0}; int friendsN = 0, dozingN = 0;      // our own meeting channel and those of our friends
   void search() { searchUntil = now + 180000; }            // look for others with a different rhythm
 
   Speed heardAs = FAR;                         // mode of the last packet received
@@ -102,13 +102,14 @@ class Link {
   uint64_t clearBlock = ~0ull; uint8_t clearPerm[CHANNELS]; int walkChannel(uint64_t slot, int k, int step); bool sendBurst(uint64_t slot, int phase);
   int replies = 0; int64_t replyOff = 0;
   bool leaving = false; int64_t newOffset = 0; uint8_t newRank = 0; uint64_t leaveBy = 0;
-  uint8_t outAck[3] = {0}, lastAck[3] = {0}, rep[48], aside[48]; size_t asideN = 0; Speed asideSp = FAR; size_t repN = 0; Speed repSp = FAR; uint64_t longUntil = 0, answerUntil = 0; bool outAnswer = true, wantAnswer = false;   // after a LONG packet we keep listening LONG a moment (longUntil), and the answer may start at once (answerUntil)
+  uint8_t outAck[3] = {0}, lastAck[3] = {0}, rep[48], aside[48]; size_t asideN = 0; Speed asideSp = FAR; size_t repN = 0; Speed repSp = FAR; uint64_t longUntil = 0, answerUntil = 0; uint64_t outSince = 0; bool held = false, outAnswer = true, wantAnswer = false;   // after a LONG packet we keep listening LONG a moment (longUntil), and the answer may start at once (answerUntil)
   bool mayStart(Speed sp, uint64_t slot, int phase, bool reply = false); uint64_t quickUntil = 0, tellFrom = 0;
   uint8_t out[256]; size_t outN = 0; Speed outSp = FAR, baseSp = FAR; bool fast = false, sharedOnly = false;
   int startAt = 150; uint64_t startSlot = ~0ull;   // a fresh random starting moment every second, so two units rarely begin together
   int callStage = 0, callCh = 0; struct Called { int ch = -1; uint64_t at = 0; } called[6]; int calledN = 0; bool calling = false; uint64_t callAt = 0, expectUntil = 0; uint8_t callP[64]; size_t callN = 0;
   uint64_t longBlock = ~0ull; uint8_t longPerm[CHANNELS]; bool repAgain = false; uint64_t heldRep = 0;     // a LONG answer goes out a second time in the next LONG second
   int longChannel(uint64_t slot, int k);
+  bool inTheWay(uint64_t slot, size_t n, Speed sp);
   int pieceChannel(uint64_t slot, int k, Speed sp) { return slot >= FIXED ? (slot - FIXED + 7 * k) % CHANNELS : calling ? callChannel(callCh, k) : sp == LONG ? longChannel(slot, k) : sp == CLEAR ? walkChannel(slot, turn + k, TURNS) : sp == FAST ? walkChannel(slot, k, 5) : channel(slot, k); }
   Speed plan(uint64_t slot) const { return fast && slot % SHARED ? FAST : fast || slot % LONG_EVERY ? FAR : LONG; }
   bool lost() const { return !heardAt || now - heardAt > 1800000; }      // half an hour without company: the clocks may have drifted apart

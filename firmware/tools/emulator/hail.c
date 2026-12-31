@@ -59,7 +59,7 @@ static void sxMode(uint8_t v) {
     if (sending && m != 3) { Air a = {.kind = 3}; toAll(&a); sending = false; } if (m != 5) { locked = -1; R[0x18] = 0; } timer_del(cadT); sxNext();
     if (m == 3 && !sending) {
         pinsFor(true); txCount++; Air a = {.kind = 1, .sf = sf(), .bw = bw(), .sync = R[0x39], .len = R[0x22], .hop = R[0x24], .tp = R[9], .frf = frf(), .pre = R[0x20] << 8 | R[0x21]}; for (int i = 0; i < a.len; i++) a.d[i] = fifo[(uint8_t)(R[0x0E] + i)];
-        sending = true; ts = symOf(sf(), bw()); t0 = NOW(); seg = 0; present = 0; tEnd = a.pre > 60000 ? INT64_MAX : t0 + symbols4(sf(), a.pre, a.len) * ts / 4; tNext = a.hop ? t0 + a.hop * ts : 0; toAll(&a); sxNext();
+        if (getenv("HAIL_TX")) note("send sf%d bw%d pre %d len %d ch %.1f", a.sf, a.bw, a.pre, a.len, (a.frf * 0.06103515625 - 902.5e6) / 5e5); sending = true; ts = symOf(sf(), bw()); t0 = NOW(); seg = 0; present = 0; tEnd = a.pre > 60000 ? INT64_MAX : t0 + symbols4(sf(), a.pre, a.len) * ts / 4; tNext = a.hop ? t0 + a.hop * ts : 0; toAll(&a); sxNext();
     } else if (m == 5) { present = 0; R[0x18] = 0; locked = -1; tryLock(); } else if (m == 7) { pinsFor(false); timer_mod_ns(cadT, NOW() + (int64_t)(symOf(sf(), bw()) * 1.9)); }
 }
 static void sxTimer(void *o) {
@@ -69,7 +69,7 @@ static void sxTimer(void *o) {
         else if (locked >= 0) { Air *a = &air[locked].a; uint8_t at = R[0x0F]; if (!same(air[locked].f[seg < air[locked].nf ? seg : air[locked].nf - 1], frf(), bw())) bad = true; for (int i = 0; i < a->len; i++) fifo[(uint8_t)(at + i)] = a->d[i] ^ (bad && i > a->len / 2 ? 0x5A : 0); R[0x10] = at; R[0x13] = a->len; R[0x1A] = 87; R[0x19] = 36; locked = -1; R[0x18] = 0; rxCount++; if (bad) { crcBad++; note("damaged packet of %d", a->len); } flag(0x40 | (bad ? 0x20 : 0)); } }
     sxNext();
 }
-static void cadTimer(void *o) { bool hit = false; for (int i = 0; i < 8; i++) hit |= air[i].on && air[i].a.sf == sf() && air[i].a.bw == bw() && same(air[i].f[air[i].nf - 1], frf(), bw()); R[1] = (R[1] & 0xF8) | 1; flag(hit ? 5 : 4); }
+static void cadTimer(void *o) { bool hit = false; for (int i = 0; i < 8; i++) hit |= air[i].on && air[i].a.sf == sf() && air[i].a.bw == bw() && same(air[i].f[air[i].nf - 1], frf(), bw()); R[1] = (R[1] & 0xF8) | 1; if (hit && getenv("HAIL_TX")) note("heard chirps"); flag(hit ? 5 : 4); }
 static void airIn(void *o) { Air a; ssize_t n; while ((n = recv(sock, &a, sizeof a, MSG_DONTWAIT)) > 0) { int i = a.id & 7; if (a.kind == 1) { air[i].on = true; air[i].a = a; air[i].t0 = NOW(); air[i].f[0] = a.frf; air[i].nf = 1; tryLock(); } else if (a.kind == 2) { if (air[i].nf < 128) air[i].f[air[i].nf++] = a.frf; } else { air[i].on = false; if (locked == i && air[i].a.pre > 60000) { locked = -1; R[0x18] = 0; sxNext(); } } } }
 static uint8_t sxByte(uint8_t b) {
     if (first_) { sel_ = b; first_ = false; return 0; } uint8_t a = sel_ & 0x7F, r = 0; if (sel_ & 0x80) { switch (a) {
