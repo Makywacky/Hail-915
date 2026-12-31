@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <vector>
+#include <algorithm>
 #include <string>
 using namespace msg;
 static uint32_t now_ = 1, seed_ = 7; static uint32_t rnd_() { seed_ ^= seed_ << 13; seed_ ^= seed_ >> 17; seed_ ^= seed_ << 5; return seed_; }
@@ -47,6 +48,8 @@ int main() {
     for (int i = 0; i < 12; i++) for (int k = 0; k < 8; k++) want += n[i]->share(n[i]->contacts[k].number, 0); CHECK(!n[0]->share(n[0]->contacts[9].number, 0));
     for (int s = 0; s < 360; s++) { for (int i = 0; i < 12; i++) { Fix f; f.ok = true; f.lat = 436000000 + i * 10000 + s * 1000; f.lon = -795000000; n[i]->setFix(f); } a.run(5000); }
     for (int i = 0; i < 12; i++) for (int k = 0; k < 8; k++) live += n[i]->contacts[k].sharing && [&] { for (auto m : n) if (m->number == n[i]->contacts[k].number) return m->find(n[i]->number)->live && now_ - m->find(n[i]->number)->posAt < 60000; return false; }(); printf("  %d of %d live views fresh, %d packets, %d receptions lost to collisions\n", live, want, a.sent, a.crashed); CHECK(live >= want * 95 / 100); }
+  puts("two months without a friend"); { Air a; Node *p = a.u[a.add("A")]->n, *q = a.u[a.add("B")]->n; a.run(9000); p->add(q->number); a.run(9000); q->add(p->number); a.run(60000); Fix f; f.ok = true; f.lat = 436000000; f.lon = -795000000; p->setFix(f); p->share(q->number, 0); for (int i = 0; i < 60 && !q->find(p->number)->live; i++) a.run(10000);
+    a.u[0]->on = false; Contact* c = q->find(p->number); CHECK(c->live && c->heardAt); uint32_t least = ~0u; for (int h = 0; h < 24 * 60; h++) { now_ += 3600000; q->loop(); if (h > 24) least = std::min(least, std::min(now_ - c->posAt, now_ - c->lastSeen())); } CHECK(!c->live && least > 80000000u); }
   puts("left and right hand"); { H h; { Node a(h); a.begin(7); CHECK(!a.rightHand && a.relay == 1); a.setRelay(2); a.setRightHand(true); a.visible = false; for (int i = 0; i < 100; i++) { now_ += 100; a.loop(); } } { Node b(h); b.begin(8); CHECK(b.rightHand && b.relay == 2 && !b.visible); b.setRightHand(false); for (int i = 0; i < 100; i++) { now_ += 100; b.loop(); } } { Node c(h); c.begin(9); CHECK(!c.rightHand && c.relay == 2 && !c.visible); } }
   printf(fails ? "%d FAILED\n" : "all passed\n", fails); return fails;
 }

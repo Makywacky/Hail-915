@@ -119,6 +119,7 @@ void Node::loop() {
     Contact& c = contacts[i];
     if (c.sharing && c.shareUntil && past(now, c.shareUntil)) stopSharing(c.number);
     if (c.live && now - c.posAt > (c.hops ? 480000u : 180000u)) { c.live = false; touch(false); }
+    uint32_t* times[] = {&c.posAt, &c.heardAt, &c.meshAt}; for (uint32_t* at : times) if (*at && now - *at > 1728000000u) *at = (now - 1728000000u) | 1;      // 20 days ago at most: the milliseconds start over after 49 days, and then an old position would look new
   }
   for (int i = 0; i < nMessages; i++) if (messages[i].state == WAITING) {
     bool q = false; for (Out& o : out) q |= o.used && o.type == TEXT && o.seq == messages[i].seq && o.to == messages[i].number;
