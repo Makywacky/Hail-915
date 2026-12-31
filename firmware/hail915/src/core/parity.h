@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <stdlib.h>
 namespace parity {
 constexpr int PARTS = 4, ROWS = 5, MAX_STRETCH = 45, HELD = 4; constexpr size_t MAX_BYTES = 224;     // 4 parts x 45 stretches: every one its own point among 255
 struct Field { uint8_t e[510], l[256]; Field() { int x = 1; for (int i = 0; i < 255; i++) { e[i] = e[i + 255] = x; l[x] = i; x <<= 1; if (x & 256) x ^= 0x11D; } l[0] = 0; } };
@@ -46,7 +47,8 @@ inline bool solve(const Copy* c, int copies, size_t n, uint8_t* text) {
   for (int r = 0; r < ROWS; r++) for (int t = 0; t < spare[r]; t++) clean &= !syn[r][t];
   uint8_t where[PARTS * MAX_STRETCH + 1]; int wrong = 0;
   if (!clean) {
-    if (!E) return false; int L = lines(E), W = E + 1; static uint8_t a[14000]; if ((size_t)L * W > sizeof a) return false; int l = 0;
+    if (!E) return false; int L = lines(E), W = E + 1; constexpr size_t ROOM = 14000; static uint8_t* a = (uint8_t*)malloc(ROOM); if (!a || (size_t)L * W > ROOM) return false;      // so large that it goes to the external memory: Bluetooth and Wi-Fi need the internal one
+    int l = 0;
     for (int r = 0; r < ROWS; r++) for (int t = 0; t < spare[r] - E; t++, l++) for (int j = 0; j < W; j++) a[l * W + j] = syn[r][t + j];
     int e = 0; for (; e < W; e++) { int p = e; while (p < L && !a[p * W + e]) p++; if (p >= L) break; if (p != e) for (int j = e; j < W; j++) { uint8_t t = a[p * W + j]; a[p * W + j] = a[e * W + j]; a[e * W + j] = t; }
       uint8_t q = inv(a[e * W + e]); for (int j = e; j < W; j++) a[e * W + j] = mul(q, a[e * W + j]); for (int i = e + 1; i < L; i++) if (uint8_t f = a[i * W + e]) for (int j = e; j < W; j++) a[i * W + j] ^= mul(f, a[e * W + j]); }

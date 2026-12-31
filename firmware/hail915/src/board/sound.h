@@ -13,7 +13,7 @@ struct Sound {
   volatile speech::Quality quality = speech::FARQ; volatile int volume = 0; volatile bool ready = false; volatile uint32_t slow = 0;     // slow: frames that took longer to compress than to say
   msg::Incoming in;
   bool begin() {
-    lock = xSemaphoreCreateMutex(); recorded = xQueueCreate(40, sizeof(Frame));
+    if (!hw && !(hw = (int16_t*)ps_malloc(1280 * 2 * sizeof(int16_t)))) return false; lock = xSemaphoreCreateMutex(); recorded = xQueueCreate(40, sizeof(Frame));
     return lock && recorded && xTaskCreatePinnedToCore(run, "sound", 40960, this, 2, &task, 1) == pdPASS;
   }
   // recording
@@ -30,7 +30,7 @@ struct Sound {
  private:
   static constexpr int HW = 16000;                         // the chips run at 16 kHz, speech at 8
   SemaphoreHandle_t lock = nullptr; QueueHandle_t recorded = nullptr; TaskHandle_t task = nullptr; volatile Doing want = NOTHING, now = NOTHING; volatile int turn = 0; i2s_chan_handle_t ch = nullptr; std::vector<uint8_t> clip; speech::Coder coder;
-  int16_t pcm[640], hw[1280 * 2];
+  int16_t pcm[640], *hw = nullptr;      // hw: 2560 samples, in the large external memory
   void take() { xSemaphoreTake(lock, portMAX_DELAY); } void give() { xSemaphoreGive(lock); }
   static void run(void* me) { ((Sound*)me)->work(); }
   void close() { if (!ch) return; i2s_channel_disable(ch); i2s_del_channel(ch); ch = nullptr; digitalWrite(PIN_AMP_EN, LOW); for (int p : {PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_DOUT}) { pinMode(p, OUTPUT); digitalWrite(p, LOW); } }
