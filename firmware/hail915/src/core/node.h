@@ -165,7 +165,7 @@ class Node {
   uint8_t part[CLEAR_PACKETS + 1][CLEAR_FRAMES * 45]; uint8_t partHave = 0; uint16_t partAt = 0; uint8_t partTotal = 0;
   void talkLoop(uint32_t now); void talkIn(const uint8_t* p, size_t n, int rssi, bool torn); void talkGot(const uint8_t* b); void hearFrames(Quality q, uint16_t at, const uint8_t* d, int k); void hearStop(uint32_t now); void toClip(); uint32_t wakeAt_ = 0, talkWait = 0, lastTalkTo = 0; bool callFirst(const Contact* c, uint32_t now);
   bool near(const Contact* c); uint8_t pick(const Contact* c, int tries);
-  uint32_t clipWait = 0;
+  uint32_t clipWait = 0; bool clipWent = false;
   int lastTry = -1; int lastOut = -1; uint32_t lastWait = 0;     // the try that was handed over last. Its waiting time starts when it has left
   uint32_t usedAt = 0, strangerAt = 0, strangers = 0; bool saidNight = false;
   // mesh
