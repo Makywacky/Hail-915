@@ -8,6 +8,12 @@
 #include "pins.h"
 #include "../core/link.h"
 #include "../core/ease.h"
+// The battery in mV; the board halves the voltage. The radio and the rest of the program run on two processor cores, and the converter turns away whoever asks while
+// it is busy with the other: that gives 0. So ask again, and else go by the last good answer.
+inline float batteryMv() {
+  static volatile int last = 0; int v = 0; for (int i = 0; i < 6 && !(v = analogReadMilliVolts(PIN_BAT)); i++) delayMicroseconds(70);
+  if (v) last = v; return last * 2.f;
+}
 struct Radio : hop::Phy {
   static constexpr uint8_t SYNC = 0x5D;                  // everyone must use the same
   volatile bool weak = false;                            // battery below 3.6 V: the module needs the booster for listening too
@@ -75,7 +81,7 @@ struct Radio : hop::Phy {
           if ((n = good ? link.received(at, in.d, n) : link.damaged(at, in.d, n))) { in.n = n; in.mode = link.heardAs | (good || !link.torn ? 0 : 0x80); in.rssi = rs; xQueueSend(inbox, &in, 0); }
         } else link.broken(at);
       }
-      { uint32_t now = millis(); if (!tx) ease.quiet(now); else if (ease.due(now) && ease.sending(now, analogReadMilliVolts(PIN_BAT) * 2, chipDbm)) drive(); }
+      { uint32_t now = millis(); if (!tx) ease.quiet(now); else if (ease.due(now) && ease.sending(now, batteryMv(), chipDbm)) drive(); }
       link.tick(millis()); if (!tx && millis() - noiseAt >= 97) { noiseAt = millis(); listenIn(); }
       if (!tx && millis() - calibratedAt > 600000 && !link.busy() && link.airSpeed() == hop::FAR && !hearing()) { calibrate(); link.listenNowPublic(); }
       xSemaphoreGive(lock);
@@ -128,7 +134,7 @@ struct Radio : hop::Phy {
     Woken why = TIME_UP; uint32_t start = millis(), next = start; size_t n = 0;
     for (uint32_t i = 1; millis() - start < maxMs; i++) {
       if (pressed()) { why = BUTTON; break; }
-      if (i % 1000 == 0) { checkBattery(analogReadMilliVolts(PIN_BAT) * 2); calibrate(); }                      // every 5 minutes
+      if (i % 1000 == 0) { checkBattery(batteryMv()); calibrate(); }                      // every 5 minutes
       int ch = agreed; bool hit = sniff(ch); if (!hit && i % hop::SPARE_EVERY == 0) hit = sniff(ch = spare);
       if (hit) { hits++; if (hearCall(ch, in) && in.n > hop::STAMP && wanted(in.d + hop::STAMP, in.n - hop::STAMP, hop::Link::stamped(in.d))) { why = CALL; break; } next = millis(); }
       next += hop::SNIFF_EVERY_MS; int32_t left = next - millis(); if (left > 0) nap(left, false); else next = millis();

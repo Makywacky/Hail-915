@@ -61,7 +61,7 @@ static const float FULLNESS[][2] = {{3.2f, 0}, {3.45f, 5}, {3.68f, 10}, {3.74f, 
 static const float FULLNESS[][2] = {{3.45f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}}; constexpr int NOTALK_MV = 3500;
 #endif
 int batteryPercent() {                                     // the board halves the voltage
-  float& v = volts; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; auto& P = FULLNESS; constexpr int N = sizeof FULLNESS / sizeof *FULLNESS;
+  float& v = volts; float now = batteryMv() / 1000.0f; v = v ? v * .9f + now * .1f : now; auto& P = FULLNESS; constexpr int N = sizeof FULLNESS / sizeof *FULLNESS;
   if (v <= P[0][0]) return 1; for (int i = 1; i < N; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
 }
 bool partsOn = true; void parts(bool on); void wake(bool on); int talkPin();
@@ -102,7 +102,7 @@ void talk(uint32_t now) {
     sound.quality = asClip ? speech::FARQ : node->quality();
     if (down && now - startAt > (asClip ? 38000u : 300000u)) { sound.stop(); machine.buzz(); }
     // sending pulls a nearly empty battery down, and at some point the board cuts the power: better stop just before that
-    static uint32_t lookAt = 0; static float mv = 0; if (now - lookAt > 50) { float v = analogReadMilliVolts(PIN_BAT) * 2; mv = now - lookAt > 1000 ? v : mv * .9f + v * .1f; lookAt = now;      // averaged over half a second, like the cut-off does
+    static uint32_t lookAt = 0; static float mv = 0; if (now - lookAt > 50) { float v = batteryMv(); mv = now - lookAt > 1000 ? v : mv * .9f + v * .1f; lookAt = now;      // averaged over half a second, like the cut-off does
       if (down && mv < NOTALK_MV && !digitalRead(PIN_VBUS) && sound.recording()) { sound.stop(); tellUser("Battery too low to talk"); } }
     if (!sound.recording()) { while (sound.get(f)) if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } mine = false; if (!asClip) node->talkStop(); else if (n < 6 * 13) tellUser("Hold Talk while you speak"); else if (!node->sendClip(to, kept, n)) tellUser("Could not send it"); }
   }
@@ -182,7 +182,7 @@ void setup() {
 #if BOARD >= 18
   if (bigScreen) loadTouch();
 #endif
-  analogReadMilliVolts(PIN_BAT); Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin(); delay(30); keepTime(true);
+  batteryMv(); Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin(); delay(30); keepTime(true);
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
   machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); screen.light(ui->look.pwm());
