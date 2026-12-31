@@ -40,6 +40,8 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 | v18 | ILI9488 | `hail-915-board18-ili9488.bin` |
 | v18 | ST7796 | `hail-915-board18-st7796.bin` |
 
+The two files for board v18 need draft 12 of the board or later: pin 15 switches its light.
+
 If the picture on a v18 is garbled or keeps scrolling, try the other v18 file.
 
 **Board v18** (a draft, not final): to build it yourself, use `-DBOARD=18`, for example `arduino-cli compile -b esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi --build-property "compiler.cpp.extra_flags=-DBOARD=18" hail915`. Add `-DLCD_ST7796` if the screen has that chip instead of the ILI9488, and `-DLCD_INVERT` if all colours come out as their opposites. At the first start it asks you to press four crosses, because resistive touch has to be adjusted once. To do that again, hold a finger still on the screen for 15 seconds. With the screen off only the buttons wake it, so a pocket cannot. The memory card may be taken out and put back while the Hail is on. None of this has been tried on a real panel.
