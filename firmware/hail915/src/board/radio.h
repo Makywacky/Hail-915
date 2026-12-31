@@ -71,7 +71,7 @@ struct Radio : hop::Phy {
   void checkBattery(uint32_t mV) { if (mV < 3600) weak = true; else if (mV > 3700) weak = false; }
   enum Woken { BUTTON, CALL, TIME_UP };
   uint32_t sniffs = 0, hits = 0;
-  static void napPins() { for (int p : {PIN_LORA_CS, PIN_RXEN, PIN_TXEN, PIN_5V_EN, PIN_PER_EN, PIN_LCD_BL, PIN_VIB, PIN_AMP_EN, PIN_BAY_ON, PIN_POWER, PIN_TALK, PIN_LORA_DIO0}) gpio_sleep_sel_dis((gpio_num_t)p); }
+  static void napPins() { for (int p : {PIN_LORA_CS, PIN_RXEN, PIN_TXEN, PIN_5V_EN, PIN_PER_EN, PIN_LCD_BL, PIN_VIB, PIN_AMP_EN, 15, PIN_POWER, PIN_TALK, PIN_LORA_DIO0}) gpio_sleep_sel_dis((gpio_num_t)p); }
   static bool pressed() { return !digitalRead(PIN_POWER) || !digitalRead(PIN_TALK) || digitalRead(PIN_VBUS); }          // or a charger was plugged in
   static void nap(uint32_t ms, bool untilRadio) {
     if (!ms) return;

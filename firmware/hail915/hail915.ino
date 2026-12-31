@@ -28,7 +28,11 @@ struct Machine : msg::Hal, UiHal {
     File f = LittleFS.open("/new.bin", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/new.bin", "/state.bin");
   }
   size_t load(void* p, size_t max) override { File f = LittleFS.open("/state.bin", "r"); if (!f) return 0; size_t n = f.read((uint8_t*)p, max); f.close(); return n; }
-  bool readTile(int z, int x, int y, uint8_t* to) override { if (!sdOk) return false; char p[48]; snprintf(p, sizeof p, "/maps/%d/%d/%d.til", z, x, y); File f = SD.open(p); if (!f) return false; bool ok = f.read(to, TILE) == TILE; f.close(); return ok; }
+  bool readTile(int z, int x, int y, uint8_t* to) override { if (!sdOk) return false; char p[48]; snprintf(p, sizeof p, "/maps/%d/%d/%d.til", z, x, y); File f = SD.open(p);
+#if BOARD >= 18
+    if (!f) { static uint32_t at = 0; if (millis() - at > 1000) { File d = SD.open("/"); if (d) d.close(); else sdOk = false; at = millis(); } return false; }      // no such tile, or no card any more? Each question to a missing card takes half a second
+#endif
+    if (!f) return false; bool ok = f.read(to, TILE) == TILE; f.close(); return ok; }
   void buzz() override { digitalWrite(PIN_VIB, HIGH); vibOff = millis() + 140; }
   uint32_t vibOff = 0;
   void hear(uint32_t from) override; void sound(msg::Quality q, uint16_t at, const uint8_t* d) override { ::sound.add(q, at, d); } void hearEnd() override { ::sound.liveEnd(); }
@@ -99,7 +103,23 @@ void talk(uint32_t now) {
   sound.volume = node->volume; if (sound.playing()) usedAt = now;
 }
 
-bool screenThere() { for (int i = 0; i < 6; i++) { Wire.beginTransmission(0x38); if (!Wire.endTransmission()) return true; delay(60); } return false; }   // its touch chip answers
+#if BOARD >= 18
+// Resistive touch has to learn once where the panel sits. Hold a finger still on the screen for 15 seconds to do it again.
+Calibrate learn;
+void loadTouch() { Calib c; File f = LittleFS.open("/touch.bin", "r"); bool ok = f && f.read((uint8_t*)&c, sizeof c) == sizeof c && c.good(); if (f) f.close(); if (ok) screen.calib = c; else learn.start(millis()); }
+void saveTouch() { File f = LittleFS.open("/touch.new", "w"); if (!f) return; bool ok = f.write((const uint8_t*)&screen.calib, sizeof(Calib)) == sizeof(Calib); f.close(); if (ok) LittleFS.rename("/touch.new", "/touch.bin"); }
+#endif
+// Is the memory card still there? On board v18 it can be taken out while the Hail is on. Asking the file system for its main folder also asks the card.
+void cardGone() { SD.end(); sdOk = false; ui->cardOk = false; ui->mapsChanged(); node->changed++; }
+void watchCard(uint32_t now) {
+#if BOARD >= 18
+  if (ui->cardOk && !sdOk) cardGone();
+  static uint32_t at = 0; if (!partsOn || wifi.on || now - at < (sdOk ? 2000u : 5000u) || (int32_t)(now - usedAt) < 2000 || !awake || sound.playing() || sound.recording()) return; at = now;      // looking for a card can take half a second
+  if (sdOk) { File d = SD.open("/"); bool ok = d; if (d) d.close(); if (!ok) cardGone(); }
+  else if (SD.begin(PIN_SD_CS, lcdSpi, 20000000)) { sdOk = ui->cardOk = true; ui->mapsChanged(); node->changed++; } else SD.end();
+#endif
+}
+bool screenThere() { for (int i = 0; i < 6; i++) { Wire.beginTransmission(Screen::TOUCH); if (!Wire.endTransmission()) return true; delay(60); } return false; }   // its touch chip answers
 void startBt() { char s[24] = "Hail "; msg::numberText(node->number, s + 5); if (!bt.begin(s)) Serial.println("Bluetooth did not start"); }
 
 // For the first power-up: what answers and what does not, over USB. Ten seconds after the start, and again when a key is typed in the serial monitor.
@@ -108,7 +128,11 @@ void check(uint32_t now) {
   auto there = [](uint8_t a) { Wire.beginTransmission(a); return !Wire.endTransmission(); }; auto say = [](const char* what, bool good, const char* more = "") { Serial.printf("  %-11s %s%s%s\n", what, good ? "ok" : "NOT FOUND", *more ? ", " : "", more); }; char s[64];
   Serial.printf("Parts check, software %s\n", phone->version); snprintf(s, sizeof s, "%lu packets sent, %lu search calls", (unsigned long)radio.link.packets, (unsigned long)radio.link.probes); say("radio", radio.ok, radio.ok ? s : "");
   if (partsOn) {
-    say("touch", there(0x38), bigScreen ? "4 inch screen in use" : "small test screen in use"); say("compass", there(0x2C)); snprintf(s, sizeof s, "%lu MB", (unsigned long)(sdOk ? SD.cardSize() >> 20 : 0)); say("memory card", sdOk, sdOk ? s : "");
+    say("touch", there(Screen::TOUCH), bigScreen ? "4 inch screen in use" : "small test screen in use");
+#if BOARD < 18
+    say("compass", there(0x2C));
+#endif
+    snprintf(s, sizeof s, "%lu MB", (unsigned long)(sdOk ? SD.cardSize() >> 20 : 0)); say("memory card", sdOk, sdOk ? s : "");
     snprintf(s, sizeof s, "%lu characters, %d satellites, %s", (unsigned long)gpsBytes, gps.sats, gps.ok ? "position found" : "no position yet"); say("GPS", gpsBytes > 0, gpsBytes ? s : "");
   } else Serial.println("  screen, card and GPS are switched off in standby. Press the power button and try again");
   say("sound", sound.ready); snprintf(s, sizeof s, "%s", bt.connected ? "a phone is connected" : "waiting for a phone"); say("Bluetooth", bt.up, bt.up ? s : "");
@@ -117,11 +141,19 @@ void check(uint32_t now) {
 
 void setup() {
   Serial.begin(115200);
-  pinMode(PIN_PER_EN, OUTPUT); digitalWrite(PIN_PER_EN, LOW); pinMode(PIN_VIB, OUTPUT); digitalWrite(PIN_VIB, LOW); pinMode(PIN_AMP_EN, OUTPUT); digitalWrite(PIN_AMP_EN, LOW); pinMode(PIN_BAY_ON, OUTPUT); digitalWrite(PIN_BAY_ON, LOW);
+  pinMode(PIN_PER_EN, OUTPUT); digitalWrite(PIN_PER_EN, LOW); pinMode(PIN_VIB, OUTPUT); digitalWrite(PIN_VIB, LOW); pinMode(PIN_AMP_EN, OUTPUT); digitalWrite(PIN_AMP_EN, LOW);
+#if BOARD >= 18
+  pinMode(PIN_TOUCH_INT, INPUT);
+#else
+  pinMode(PIN_BAY_ON, OUTPUT); digitalWrite(PIN_BAY_ON, LOW);
+#endif
   pinMode(PIN_POWER, INPUT_PULLUP); pinMode(PIN_TALK, INPUT_PULLUP); pinMode(PIN_VBUS, INPUT); pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   if (!(pixels = (uint16_t*)ps_malloc(W * H * 2))) { while (true) { Serial.println("No PSRAM: choose PSRAM: OPI PSRAM in the Tools menu (N16R8 module)."); delay(2000); } }
   sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat");
   if (!(bigScreen = screenThere())) oled.begin();
+#if BOARD >= 18
+  if (bigScreen) loadTouch();
+#endif
   Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin();
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
@@ -199,13 +231,24 @@ void loop() {
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) { bool looking = awake && ui->unseen; ui->unseen = false; wake(looking || !awake); } }       // power button: screen on and off. When a text has just switched it on, the first press only says that you are there
   if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
-  static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
+  static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false;
+#if BOARD >= 18
+    if (k >= 0 && !awake) { eat = k != 2; k = -1; }                                                                // a pocket presses on this kind of screen too: only the buttons switch it on
+    if (learn.on && k >= 0) { usedAt = now; node->used(); if (k == 2 && !eat && learn.up(now, screen.press.x, screen.press.y, screen.calib)) { saveTouch(); node->changed++; ui->mapsChanged(); } if (k == 2) eat = false; k = -1; }
+    if (learn.late(now)) ui->mapsChanged();
+    static uint32_t heldAt = 0; static int hx = 0, hy = 0; if (k == 0) { heldAt = now; hx = x; hy = y; } if (k == 1 && !eat) { if (abs(x - hx) + abs(y - hy) > 40) { heldAt = now; hx = x; hy = y; } else if (now - heldAt > 15000) { ui->letGo(); learn.start(now); eat = true; k = -1; } }
+#endif
+    if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
   static int waited = 0; int waiting = ui->waiting(); if (waiting > waited && !awake) { wake(true); ui->unseen = true; usedAt = now - 40000; } if (waiting > waited && !bigScreen) machine.buzz(); waited = waiting;      // a text or a request: light the screen for 20 s, drawing it also buzzes
   if (awake && (int32_t)(now - usedAt) > 60000) {      // signed: wake() may have set usedAt a millisecond after this round began
     wake(false); ui->unseen = false; }
   // nobody touches it and nothing plays or loads: the processor can take it easy, also while the screen is on. The radio has its own task and does not notice
   static bool quick = true; bool hurry = (awake && (int32_t)(now - usedAt) < 2000) || wifi.on || sound.playing() || sound.recording(); if (hurry != quick) { quick = hurry; setCpuFrequencyMhz(quick ? 240 : 80); } if (!quick) delay(5); else if (!wifi.on) delay(1);
   standby();
+  watchCard(now);
+#if BOARD >= 18
+  if (bigScreen && learn.on) { if (awake && learn.changed) { learn.draw(pixels); screen.show(pixels); } return; }
+#endif
   if (bigScreen) { if (awake && ui->draw()) screen.show(pixels); return; }
   static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
   if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = now | 1; smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk, ui->banner); oled.show(pixels); }
