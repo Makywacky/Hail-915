@@ -1,4 +1,5 @@
 #include "gfx.h"
+#include "typefaces.h"
 #include <math.h>
 void Gfx::dot(int x, int y, uint16_t c, int a) {
   if (x < cx0 || y < cy0 || x >= cx1 || y >= cy1 || a <= 0) return;

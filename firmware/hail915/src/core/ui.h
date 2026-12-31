@@ -1,15 +1,22 @@
 // The screens: chats, friends, map and me. Draws into a 320 x 480 buffer and takes touches.
 #pragma once
 #include "gfx.h"
+#include "look.h"
 #include "node.h"
 constexpr int TILE = 512 + 256 * 256;                    // a 256-colour palette (16-bit colours), then one byte per pixel
-struct UiHal { virtual bool readTile(int z, int x, int y, uint8_t* to) = 0; virtual void buzz() {} virtual void play(uint32_t number, uint16_t seq) {} virtual ~UiHal() {} };
+struct UiHal { virtual bool readTile(int z, int x, int y, uint8_t* to) = 0; virtual void buzz() {} virtual void play(uint32_t number, uint16_t seq) {}
+  virtual void click() {}                                  // a very short buzz under the finger
+  virtual void keepLook(const void*, size_t) {} virtual size_t lookKept(void*, size_t) { return 0; } virtual ~UiHal() {} };
 struct Ui {
-  Ui(msg::Node& n, msg::Hal& h, UiHal& u, uint16_t* px) : g(px), me(n), hal(h), io(u) {}
+  Ui(msg::Node& n, msg::Hal& h, UiHal& u, uint16_t* px) : g(px), me(n), hal(h), io(u) { applyLook(); }
+  void begin();                                          // the look that was kept
   void touch(int kind, int x, int y);                    // 0 down, 1 move, 2 up
   void letGo() { down = false; pressed = -1; dirty = true; }      // forget the press that is going on
   int zoom() const { return mz; }
-  bool draw();                                           // true when the picture changed
+  bool draw();                                           // true when the picture changed, and then only in the lines from top to bottom
+  int top = 0, bottom = H; bool moving() const { return (sheet == PULL && edge != edgeTo) || sheet == GLIDE || speed != 0 || tilesMove; }      // moving: draw again as soon as possible
+  Look look; bool torch = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // torch: a white screen at full power. applyLook_: after a change from outside
+  void settle() { sheet = SHUT; torch = false; speed = 0; down = false; pressed = -1; dirty = true; }      // the screen went dark
   int battery = 0; bool charging = false, radioOk = true, cardOk = true; int satellites = 0;
   int code = -1; bool phone = false;                     // pairing code to show, and whether a phone is connected
   char banner[40] = {0}; uint8_t bannerKind = 0;         // over the title: 0 you talk, 1 they talk, 2 only news
@@ -19,10 +26,25 @@ struct Ui {
   void mapsChanged() { for (Slot& s : slot) { s.ok = false; s.z = -1; s.used = 0; } for (Miss& m : miss) m.z = -1; dirty = true; }      // new tiles on the card
   void ownNumber(); void keypad(); void goTo(double lat, double lon, int zoom);           // map start position
  private:
-  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP };
-  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK };
+  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP };
+  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET };
+  enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
+  // The look. The names are the same as in the drawing code: colours, and letters by the size they have when nothing is enlarged
+  uint16_t BG, CARD, CARD2, INK, DIM, HOT, ONHOT, GOOD, BAD, MINE; struct Type { const Font* p; operator const Font&() const { return *p; } } F13, F16, B16, B22, B34; int BAR = 58, LISTH = 0;
+  void applyLook(); void set(Field f, int v); bool lookDirty = false; uint32_t lookAt = 0; int rad(int r) const { return look.shape == 1 ? r * 2 : look.shape == 2 ? r / 5 + 1 : r; }
+  const Font& fit(const char* s, const Font& f, int w) const;      // a smaller size when it does not fit
+  int S() const { return F13.p->line; } int L() const { return F16.p->line; }      // heights of a line
+  void mid(int x, int y, int w, int h, const char* s, const Font& f, uint16_t c) { const Font& q = fit(s, f, w); g.text(x + (w - widthOf(s, q)) / 2, y + (h - q.line) / 2 + 1, s, q, c, w); }
+  // The sheet with quick settings that comes down from the top. It stays in place while its lower edge moves, like a blind: then only a few lines change with every picture,
+  // and the screen can follow the finger although a whole picture takes it 60 to 140 ms. It is drawn once in a picture of its own.
+  enum Sheet : uint8_t { SHUT, PULL, GLIDE, OPEN } sheet = SHUT; uint16_t *under = nullptr, *over = nullptr; bool pull = false, sheetStale = false; int edge = 0, edgeShown = 0, edgeFrom = 0, edgeTo = 0, grab = 0, shade = 0; uint32_t glideAt = 0, glideMs = 0; float flick = 0; uint32_t movedAt = 0, pulledAt = 0; bool sliderStale = false;
+  static constexpr int SHEET = 432, CAP = 24, NTILES = 8; float lit[NTILES] = {0}; bool tilesMove = false, sliding = false; uint32_t tileAt = 0;
+  bool pullZone(int y) const { return code < 0 && !torch && y < (page == MAP ? 44 : TOPH); } static constexpr int TOPH = 52; void startSheet(); void glide(int to); bool drawSheet(uint32_t now); void renderPage(); void renderSheet(); void tileAtlas(int i, bool animate); bool tileOn(int i) const; void tilePress(int i); void compose(int from, int to); void slide(int x);
+  void icon(int i, float x, float y, uint16_t c, uint16_t b); void slider(int y); void battIcon(int x, int y);
+  bool folded = false;                                   // the keyboard of a chat is out of the way
+  float speed = 0; uint32_t scrollAt = 0;                // a list goes on by itself for a moment after a push
   Page page = CHATS, tab = CHATS, backTo = CHATS; uint32_t who = 0;
   Hit hits[72]; int nHits = 0; int pressed = -1; int downX = 0, downY = 0, lastX = 0, lastY = 0; bool down = false, drag = false;
   int scroll = 0, scrollMax = 0; bool stick = true;
@@ -36,8 +58,10 @@ struct Ui {
   void hit(int x, int y, int w, int h, Act a, int32_t arg = 0);
   void doit(Act a, int32_t arg); void open(Page p); void typed(const char* s);
   bool button(int x, int y, int w, const char* s, Act a, int32_t arg = 0, int style = 0);
-  void header(const char* title, bool back); void tabs(); void keyboard(int y, const char* done, bool can); void field(int x, int y, int w, const char* hint);
+  void header(const char* title, bool back); void tabs(); void keyboard(const char* done, bool can); void field(int x, int y, int w, const char* hint);
   void face(float x, float y, float r, const msg::Contact& c); void chevron(int x, int y, bool left, uint16_t c); void tick(int x, int y, uint16_t c);
+  void lookPage(); void easyPage(); void tipsPage(); void tipPage(); int tipN = 0; int kbTop() const { return look.bigKeys ? 256 : 300; }
+  void segments(int y, const char* const* names, int n, int on, Field f, bool letters = false); int toggle(int y, const char* name, const char* about, bool on, Field f); int entry(int y, const char* name, const char* about, Act a); int section(int y, const char* s);
   void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage(); void quickPage();
   const uint8_t* tile(int z, int x, int y); void mapTiles(int h); void centre(const msg::Fix& f); void away(const msg::Contact& c, char* o, size_t n); void ago(uint32_t ms, char* o, size_t n);
   struct Title { char s[msg::NAME_LEN + 12]; }; Title titled(const msg::Contact& c);      // the name, or the number of someone without one
