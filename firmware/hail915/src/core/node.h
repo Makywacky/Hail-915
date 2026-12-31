@@ -81,6 +81,7 @@ class Node {
 
   // radio side
   void met();                                 // someone with another rhythm turned up, perhaps the one we are waiting for: soon try again what is waiting
+  bool dropCall = false;                      // the friend we are about to wake has just been heard: no need to call
   void beingRepaired();                       // a friend has most of our last packet and is fetching the rest: do not send it again yet
   size_t nextReply(uint8_t* out);             // answers. Ask for these first
   size_t nextPacket(uint8_t* out);            // 0 = nothing to send. Call only when the channel is quiet

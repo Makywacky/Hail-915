@@ -37,6 +37,7 @@ void Link::begin(uint32_t ms) {
   last32 = ms; now = 1000000; offset = (int64_t)(phy.rnd() % 1000000) * 1000000 + phy.rnd() % 1000000;    // a guess, always below real UTC
   syncAt = now; syncRank = 200; gps = false; search(); probeAt = now + 3000 + phy.rnd() % 1000; listenNow();
 }
+static constexpr int NEARLY = 24;
 int Link::rank() const {
   uint64_t min = (now - syncAt) / 60000;
   if (gps) return min ? (min > 198 ? 199 : 1 + (int)min) : 0;
@@ -44,7 +45,7 @@ int Link::rank() const {
   if (syncRank > 200) return min > 54 ? 255 : 201 + (int)min;
   uint64_t r = syncRank + 1 + min; return r > 199 ? 199 : (int)r;
 }
-void Link::adopt(int64_t off, uint8_t r) { offset = off; syncAt = now; syncRank = r >= 200 ? 201 : r; gps = false; }
+void Link::adopt(int64_t off, uint8_t r) { offset = off; doubt = 0; syncAt = now; syncRank = r >= 200 ? 201 : r; gps = false; }
 void Link::gpsTime(uint32_t ms, uint64_t utc) {
   int64_t o = (int64_t)utc - (int64_t)(now + (int32_t)(ms - last32)); bool far = dist(o - offset) > 300;
   if (gps && !far) offset += (o - offset) / 8; else {
@@ -129,8 +130,9 @@ void Link::tick(uint32_t ms) {
     bool lone = alone(), eager = lone && (now < seekUntil || (now < searchUntil && lost()));      // with company, only now and then and at a quiet moment
     if (!sharedOnly && !callStage && (!outN || (eager && outSp == LONG && plan(slot) != LONG)) && now >= probeAt && now >= waitUntil && (lone || (phase > 700 && phase < 740))) {
       probeAt = now + (eager ? 550 + phy.rnd() % 200 : lone ? 5000 + phy.rnd() % 2000 : 9000 + phy.rnd() % 4000);
-      uint8_t e[STAMP]; uint64_t probeSlot = (slot - slot % 75 + phy.rnd() % 75); if (probeSlot % LONG_EVERY == 0) probeSlot++; bool taken = false; for (Called& c : called) taken |= now - c.at < 600000 && c.ch == channel(probeSlot, 0);      // keep the channels of our wake calls free
-      if (!taken && probeSlot != slot && allowed(probeSlot, STAMP)) { probes++; transmit(probeSlot, FAR, e, STAMP); }
+      uint8_t e[STAMP]; uint64_t probeSlot = (slot - slot % 75 + phy.rnd() % 75); if (probeSlot % LONG_EVERY == 0) probeSlot++; if (int e = doubt / 1000 + 1; doubt && e <= NEARLY && (now - syncAt < 90000 || phy.rnd() % 4)) { if (phy.rnd() & 1) e = (e + 1) / 2; probeSlot = slot + phy.rnd() % (2 * e + 1) - e; }      // our time is nearly right: call around it
+      bool taken = false; for (Called& c : called) taken |= now - c.at < 600000 && c.ch == channel(probeSlot, 0);      // keep the channels of our wake calls free
+      if (!taken && (probeSlot != slot || doubt) && allowed(probeSlot, STAMP)) { probes++; transmit(probeSlot, FAR, e, STAMP); }
     }
   }
 }
@@ -293,5 +295,7 @@ size_t Link::receivedCall(uint32_t ms, uint8_t* p, size_t n) {
   clock(ms); if (n < STAMP) return 0; uint64_t t = 0; for (int i = 4; i >= 0; i--) t = t << 8 | p[i];
   adopt((int64_t)(t * 10 + 5) - (int64_t)(now - airMs(n, LONG)), p[5]); heardAt = now; heardAs = LONG; expectUntil = now + 30000; answerUntil = now + 1700; memmove(p, p + STAMP, n - STAMP); return n - STAMP;
 }
-void Link::slept(uint32_t ms) { clock(ms); sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = fixN = hurtN = 0; copy = keptN = 0; heldRep = 0; doneUntil = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; silent = 0; seekUntil = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
+static constexpr int SLOW_CLOCK = 64;           // the clock that runs during sleep is off by up to 1.5%
+void Link::resume(uint32_t ms, int64_t net, uint32_t offMs) { clock(ms); offset = net - (int64_t)now; doubt = 200 + offMs / SLOW_CLOCK; listenNow(); }
+void Link::slept(uint32_t ms) { uint64_t from = now; clock(ms); doubt += 200 + (now - from) / SLOW_CLOCK; sending = calling = leaving = fast = sharedOnly = false; callStage = replies = 0; outN = repN = fixN = hurtN = 0; copy = keptN = 0; heldRep = 0; doneUntil = 0; last.n = 0; longUntil = answerUntil = 0; gps = false; syncRank = 200; syncAt = now; heardAt = 0; silent = 0; seekUntil = 0; searchUntil = now + 30000; probeAt = now + 4000; waitUntil = 0; tuned = ~0ull; }
 }  // namespace hop

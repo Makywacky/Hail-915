@@ -59,7 +59,9 @@ class Link {
   bool wakeCall(int wakeChannel, const uint8_t* p, size_t n);   // burst, then this packet
   size_t receivedCall(uint32_t ms, uint8_t* p, size_t n);       // a call that woke us: take over the caller's time
   static uint32_t stamped(const uint8_t* p) { uint64_t t = 0; for (int i = 4; i >= 0; i--) t = t << 8 | p[i]; return (uint32_t)(t / 100); }      // the sender's time in a packet as it came in, in seconds
+  void dropCall() { if (callStage == 1) callStage = 0; }        // not needed any more
   void slept(uint32_t ms);                     // after standby: our time is only a guess again
+  void resume(uint32_t ms, int64_t net, uint32_t offMs);        // after being switched off for offMs: the shared time, as our own slow clock kept it
   bool busy() const { return sending || callStage || outN || repN || fixN || hurtN; }
   int hopChannel(int k) { return pieceChannel(baseSlot, k, baseSp); }   // where the packet in the air goes for its k-th piece
   void sent(uint32_t ms);
@@ -87,7 +89,7 @@ class Link {
  private:
   Phy& phy; uint32_t key, last32 = 0; uint64_t now = 0; int64_t offset = 0;
   bool gps = false; uint64_t syncAt = 0; uint8_t syncRank = 200;
-  uint64_t tuned = ~0ull, baseSlot = 0, holdSince = 0, heardAt = 0, searchUntil = 0, seekUntil = 0, probeAt = 0, waitUntil = 0, replyAt = 0, sentAt = 0; uint32_t sendMs = 0; int silent = 0;
+  uint32_t doubt = 0; uint64_t tuned = ~0ull, baseSlot = 0, holdSince = 0, heardAt = 0, searchUntil = 0, seekUntil = 0, probeAt = 0, waitUntil = 0, replyAt = 0, sentAt = 0; uint32_t sendMs = 0; int silent = 0;
   struct Burst { uint8_t d[256]; size_t n; } burst_[TURNS]; int burstN = 0, burstI = 0; Speed burstSp = FAST; uint64_t burstSlot = 0, lastBurst = 0; bool clearEar = false; uint64_t earFrom = 0; int turn = 0, tunedTurn = 0;
   static int turnAt(int phase) { return phase / TURN_MS < TURNS ? phase / TURN_MS : TURNS - 1; }
   uint64_t clearBlock = ~0ull; uint8_t clearPerm[CHANNELS]; int walkChannel(uint64_t slot, int k, int step); bool sendBurst(uint64_t slot, int phase);
