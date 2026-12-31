@@ -13,6 +13,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - Up to 32 contacts. The last 150 messages are kept.
 - **Left or right hand:** Settings (on the Me page) swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
 
+- **A text while the screen is off** buzzes and lights the screen for 20 s. It stays unread until you touch the Hail or press Power.
 - **Battery:** 0% is 3.45 V, where the board (v15 and newer) cuts the power by itself.
 
 ## Put it on an ESP32-S3
@@ -190,6 +191,7 @@ Compass, a PIN. Talking from the phone app, and to more than one friend at once.
 `./h 5` runs the radio test with other random numbers. A few checks fail now and then on unlucky numbers, in earlier versions too: voice drops from fast to far mode in a few clips, and sometimes a unit takes many minutes to pick up GPS time from the others or to wake up.
 
     g++ -std=c++17 test/phone_test.cpp hail915/src/core/{node,seal,secret,phone}.cpp -o p && ./p
+    g++ -std=c++17 test/ui_test.cpp hail915/src/core/{node,seal,secret,ui,gfx}.cpp -o u && ./u
     g++ -std=c++17 test/secret_attacks.cpp hail915/src/core/{node,seal,secret}.cpp -o a && ./a
     python test/secret_test.py
     g++ -std=c++17 test/maps_test.cpp -o maps && ./maps

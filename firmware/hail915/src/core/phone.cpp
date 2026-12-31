@@ -29,7 +29,7 @@ void Phone::frame(const uint8_t* p, size_t n) {
     case P_STOP: v = r.u32(); if ((ok = r.ok && (k = me.find(v)))) me.stopSharing(v); break;
     case P_READ: v = r.u32(); if ((ok = r.ok && me.find(v))) me.markRead(v); break;
     case P_LOOK: if ((ok = me.ready())) me.lookNearby(); break;
-    case P_VISIBLE: v = r.u8(); if ((ok = r.ok)) { me.visible = v; me.changed++; } break;
+    case P_VISIBLE: v = r.u8(); if ((ok = r.ok)) me.setVisible(v); break;
     case P_TIME: v = r.u32(); if ((ok = r.ok && v > 1700000000u)) { clock = v; clockAt = hal.ms(); } break;
     case P_PLACE: { Fix f; f.lat = r.u32(); f.lon = r.u32(); f.kmh = r.u8(); if ((ok = r.ok && f.lat >= -900000000 && f.lat <= 900000000)) { f.ok = true; phoneFix = f; phoneFixAt = hal.ms(); } } break;
     case P_RELAY: v = r.u8(); if ((ok = r.ok && v < 3)) me.setRelay(v); break;

@@ -37,8 +37,9 @@ struct Machine : msg::Hal, UiHal {
 
 msg::Node* node; Ui* ui; uint16_t* pixels; bool awake = true; uint32_t usedAt = 0;
 
+static float volts = 0;
 int batteryPercent() {                                     // the board halves the voltage, and cuts the power at 3.45 V
-  static float v = 0; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; static const float P[][2] = {{3.45f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}};
+  float& v = volts; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; static const float P[][2] = {{3.45f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}};
   if (v <= P[0][0]) return 1; for (int i = 1; i < 6; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
 }
 bool partsOn = true; void parts(bool on); void wake(bool on); int talkPin();
@@ -116,7 +117,7 @@ void setup() {
 // The time line arrives a little after the second it names. The least delayed of the last 16 is the best one.
 // GPS_LAG is a guess at that smallest delay. It is the same in every Hail, so an error in it does not matter between them.
 void gpsClock() {
-  static constexpr int GPS_LAG = 350; static int64_t s[16]; static int n = 0; uint32_t at = millis(); s[n++ % 16] = (int64_t)gps.epoch * 1000 - at; if (n < 3) return;
+  static constexpr int GPS_LAG = 350; static int64_t s[16]; static int n = 0; static uint32_t last = 0; uint32_t at = millis(); if (at - last > 5000) n = 0; last = at; s[n++ % 16] = (int64_t)gps.epoch * 1000 - at; if (n < 3) return;
   int64_t best = s[0]; for (int i = 1; i < min(n, 16); i++) best = max(best, s[i]);
   radio.with([&](hop::Link& l) { l.gpsTime(at, (uint64_t)(best + at + GPS_LAG)); });
 }
@@ -175,13 +176,16 @@ void loop() {
   if (phone->wifi == 1 && !wifi.on) { phone->wifi = 0; phone->wifiAsked = asked = false; ui->mapsChanged(); }
   node->loop(); talk(now);
   static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); }
-  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); ui->charging = digitalRead(PIN_VBUS); }
+  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); ui->charging = digitalRead(PIN_VBUS); }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
-  if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) wake(!awake); }                                    // power button: screen on and off
-  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->loop(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
+  if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) { bool looking = awake && ui->unseen; ui->unseen = false; wake(looking || !awake); } }       // power button: screen on and off. When a text has just switched it on, the first press only says that you are there
+  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
-  if (awake && now - usedAt > 60000) wake(false);
+  static int waited = 0; int waiting = ui->waiting(); if (waiting > waited && !awake) { wake(true); ui->unseen = true; usedAt = now - 40000; } if (waiting > waited && !bigScreen) machine.buzz(); waited = waiting;      // a text or a request: light the screen for 20 s, drawing it also buzzes
+  if (awake && now - usedAt > 60000) { wake(false); ui->unseen = false; }
+  // nothing to show, play or load: the processor can take it easy. The radio has its own task and does not notice
+  static bool quick = true; bool hurry = awake || wifi.on || sound.playing() || sound.recording(); if (hurry != quick) { quick = hurry; setCpuFrequencyMhz(quick ? 240 : 80); } if (!quick) delay(5);
   standby();
   if (bigScreen) { if (awake && ui->draw()) screen.show(pixels); return; }
   static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
