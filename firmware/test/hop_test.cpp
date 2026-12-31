@@ -27,7 +27,7 @@ struct Unit : Hal, hop::Phy {
   bool sleeps = false, asleep = false; int sniffN = 0, sniffCh = 0; double sniffAt = 0, waitUntil = 0, sleptAt = 0, wakeAt = 0, asleepMs = 0, listenMs = 0; int stage = 0, falseWakes = 0; Wave* bw = nullptr; unsigned ghosts = 0; uint32_t fixSeen = 0, metSeen = 0;
 };
 struct World {
-  std::vector<Unit*> u; std::vector<Wave*> air; std::vector<std::vector<bool>> cut, noFast; double loss = 0; std::function<bool(int, double)> jam; std::function<bool(Unit*, Unit*, Wave*)> hears; std::function<bool(Unit*, Unit*, Wave*, Piece&)> clear; bool repairs = true; int mended = 0; long worstDwell = 0; std::vector<std::vector<Piece>> log; int tx = 0, rxok = 0, broken = 0, jammed = 0;
+  std::vector<Unit*> u; std::vector<Wave*> air; std::vector<std::vector<bool>> cut, noFast; double loss = 0; std::function<bool(int, double)> jam; std::function<bool(Unit*, Unit*, Wave*)> hears; std::function<bool(Unit*, Unit*, Wave*, Piece&)> clear; bool repairs = true; double blur = 0; int mended = 0; long worstDwell = 0; std::vector<std::vector<Piece>> log; int tx = 0, rxok = 0, broken = 0, jammed = 0;
   Unit* add(const char* name, double ppm = 0) { Unit* x = new Unit; x->w = this; x->id = u.size(); x->ppm = ppm; x->boot = T; x->l = new Link(*x); x->l->begin(x->local()); x->n = new Node(*x); x->n->begin(100 + x->id); x->n->setName(name); u.push_back(x); log.push_back({}); return x; }
   bool link(Unit* a, Unit* b, Speed s) { if (!a->on || !b->on) return false; if (cut.size() && cut[a->id][b->id]) return false; return !((s == hop::FAST || s == hop::CLEAR) && noFast.size() && noFast[a->id][b->id]) && !(s == hop::CLEAR && noClear); } bool noClear = false; int strong = -80;
   void run(double ms) {
@@ -61,13 +61,15 @@ struct World {
         if (jam) for (double t = p.a; t < p.b; t += 20) if (jam(p.ch, t)) { bad[i] = 1; j = true; break; }
         if (clear && !clear(v->from, x, v, p)) bad[i] = 1;
         for (Wave* o : air) if (o != v && link(o->from, x, o->sp) && !v->plain && o->sp == v->sp) for (Piece& q : o->p) if (p.ch == q.ch && p.a < q.b && q.a < p.b) bad[i] = 1; }
-      bool any = false; for (char c : bad) any |= c;
+      bool any = blur > 0; for (char c : bad) any |= c;
       if (!ok || any) {
         (j ? jammed : broken)++; x->rx = nullptr; if (x->asleep) { x->stage = 0; x->sniffAt = T; continue; }
         int H = hop::HOP_SYMBOLS[v->sp], S = hop::symbols(v->d.size(), v->sp), per = 4 * (hop::SF[v->sp] - (v->sp == hop::LONG ? 2 : 0)), first = 4 * hop::SF[v->sp] - 28; int head = 0; uint8_t b[256]; memcpy(b, v->d.data(), v->d.size());
         for (size_t i = 0; i < bad.size(); i++) if (bad[i]) for (int y = i ? 1 + H * (i - 1) : 0, e = std::min(S, i ? 1 + H * (int)i : 1); y < e; y++) { if (y < 8) { head += i ? 1 : 8; continue; } int k = (y - 8) / 5; for (int a = first + per * k; a < first + per * (k + 1); a += 4) if (a / 8 < (int)v->d.size()) b[a / 8] = rnd_(); }
+        if (blur > 0) { double one = 1 - pow(1 - blur, .25), good = pow(1 - one, 8) + 8 * one * pow(1 - one, 7); if (frac() > good) head = 9;      // a weak signal: noise spoils blocks here and there. The header is sent more carefully and survives one wrong symbol
+          for (int k = 0; k < (S - 8) / 5; k++) if (frac() < blur) for (int a = first + per * k; a < first + per * (k + 1); a += 4) if (a / 8 < (int)v->d.size()) { int q = rnd_() & 15; b[a / 8] = a % 8 ? (b[a / 8] & 15) | q << 4 : (b[a / 8] & 0xF0) | q; } }
         if (!ok || head > 1 || !repairs) { x->l->broken(x->local()); continue; }
-        size_t k = x->l->damaged(x->local(), b, v->d.size()); if (k) { rxok++; mended++; x->n->received(b, k, clear ? -125 : -95, x->l->heardAs | (x->l->torn ? 0x80 : 0)); } continue;
+        size_t k = x->l->damaged(x->local(), b, v->d.size()); if (k) { rxok++; mended++; x->n->received(b, k, clear || blur > 0 ? -125 : -95, x->l->heardAs | (x->l->torn ? 0x80 : 0)); } continue;
       }
       x->rx = nullptr; uint8_t b[256]; memcpy(b, v->d.data(), v->d.size());
       if (x->asleep) { size_t k = v->d.size() - hop::STAMP; if (!x->n->wakesMe(b + hop::STAMP, k, Link::stamped(b))) { x->stage = 0; x->sniffAt = T; continue; } wake(*x, true); k = x->l->receivedCall(x->local(), b, v->d.size()); x->l->listenNowPublic(); x->n->received(b, k, -95, M_LONG); continue; }

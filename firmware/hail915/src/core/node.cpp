@@ -157,7 +157,7 @@ size_t Node::clipPacket(uint8_t* o, uint32_t now) {
 }
 // Clearly strong a moment ago: the quicker FAR mode, with every sixth try in LONG. Otherwise LONG.
 bool Node::near(const Contact* c) { return c && c->heard && t() - c->heardAt < 120000 && c->rssi > -112; }
-uint8_t Node::pick(const Contact* c, int tries) { if (near(c)) return tries % 6 == 5 ? M_LONG : M_FAR; return !tries && c && c->heard && t() - c->heardAt < 1800000 && c->rssi > -112 ? M_FAR : M_LONG; }      // close by half an hour ago: one quick try first
+uint8_t Node::pick(const Contact* c, int tries) { if (near(c)) return tries % 6 == 5 || (tries % 6 == 3 && c->rssi < -95) ? M_LONG : M_FAR; return !tries && c && c->heard && t() - c->heardAt < 1800000 && c->rssi > -112 ? M_FAR : M_LONG; }      // close by half an hour ago: one quick try first. Not so strong a moment ago: they may have walked out of reach, so LONG gets more turns
 void Node::met() { if (metAt && t() - metAt < 45000) return; metAt = mark(t()); if (visible) { helloAt = t() + 500 + hal.rnd() % 2500; broadcasts &= 0xFE; }      // someone new to our rhythm: say hello, then friends know that we are awake and need no wake-up call first
   for (Out& o : out) if (o.used && (o.tries > 1 || o.called) && &o - out != lastOut && (int32_t)(o.at - t()) > 4000) { o.at = t() + 3000 + hal.rnd() % 1500; o.called = false; if (o.tries > 6) o.tries = 6; } }
 void Node::beingRepaired() {
@@ -234,6 +234,7 @@ size_t Node::makePacket(uint8_t* o) {
   if (help && (!best || (int32_t)(best->at - help->at) > 0)) return passPacket(o, *help, now);
   if (best) {
     Out& x = *best; Contact* c = x.to == ANYONE ? nullptr : find(x.to);
+    bool close = near(c); if (x.close && !close && x.type == TEXT && x.tries > 4) x.tries = 4; x.close = close;      // was here a moment ago, now silent: they walked out of the reach of FAR. Now the rounds in LONG begin
     // Through others: when they are known to be there, or every second try when the friend is silent, or after four tries to one who was here a moment ago
     if (x.to != ANYONE && !x.called && x.mesh && x.tries && !x.carried) silent(x.next);
     bool route = c && c->meshAt && now - c->meshAt < 1800000 && company(x.to, 170000); for (Path& r : paths) route |= r.dest == x.to && now - r.at < 900000; bool here = c && c->heard && now - c->heardAt < 120000 && !c->asleep;
@@ -243,7 +244,7 @@ size_t Node::makePacket(uint8_t* o) {
       bool known = false; if (!x.called) x.next = nextHop(x.to, 0, 0, x.tries, known); else known = x.next != ANYONE;
       if (!x.called && mustCall(x.next)) { x.called = true; x.callAt = now; x.at = now + 9000; lastOut = &x - out; lastWait = 6500; return callNear(o, x.next); }
       x.called = false; wiring = &x; n = contents(o, meshHead(o, x.type, 0, x.to, x.seq, x.next), x); if (!n) { x.used = false; return 0; }
-      mode = modeTo(x.next, x.tries); twice = mode == M_LONG && n + SEAL <= (size_t)MAX_TWICE; x.tries++; x.carried = false;
+      mode = modeTo(x.next, x.tries); twice = mode == M_LONG && n + SEAL <= (size_t)MAX_CODED; x.tries++; x.carried = false;
       // long enough to hear someone pass it on. Once we do, meshIn() waits for the answer from the far end
       uint32_t w = (mode == M_LONG ? 5500 + 33 * (uint32_t)(n + SEAL) : 1500) + (known ? 6000 : company(x.to, 600000) ? 13000 : 1000); if (x.tries >= 12 && !(c && c->calling && x.tries < 24)) w += x.tries < 20 ? 120000 : 600000;
       if ((x.type == REMOVE || x.type == STOP) && x.tries >= 6) x.used = false;
@@ -263,7 +264,7 @@ size_t Node::makePacket(uint8_t* o) {
     if (near(c) && x.tries < 14 && w > 5000) { x.at = now + 4000 + hal.rnd() % 2000 + (mode == M_LONG ? 40 * (uint32_t)n : 0); }   // they were here a moment ago: probably interference, so keep at it
     if (c && c->calling && x.tries < 24) x.at = now + 6000 + hal.rnd() % 2000 + (mode == M_LONG ? 40 * (uint32_t)n : 0);   // keep calling for a few minutes
     // LONG texts go out twice, then there is time for the answer, then twice again: one round takes 12 s. After 12 rounds only now and then
-    twice = x.type == TEXT && mode == M_LONG && n + SEAL <= (size_t)MAX_TWICE; if (twice && x.tries < 12) x.at = now + 5500 + 33 * (uint32_t)(n + SEAL) + hal.rnd() % 1500;   // counted from the start of the second copy
+    twice = x.type == TEXT && mode == M_LONG && n + SEAL <= (size_t)MAX_CODED; if (twice && x.tries < 12) x.at = now + 5500 + 33 * (uint32_t)(n + SEAL) + hal.rnd() % 1500;   // counted from the start of the second copy
     if (quick) { x.tries = 0; if (mode == M_FAR) x.at = now + 2600 + hal.rnd() % 600; }
     if (x.type == WHO) x.used = false;
     if (x.type == SLEEPING) { x.at = now + 1200; if (x.tries >= 2) x.used = false; }
@@ -631,7 +632,7 @@ size_t Node::passPacket(uint8_t* o, Pass& x, uint32_t now) {
   unanswered(x, x.before, x.from); bool known = false; if (!x.called) x.next = x.type == POSITION ? ANYONE : nextHop(x.to, x.before, x.from, x.tries, known);
   if (!x.called && mustCall(x.next)) { x.called = true; x.callAt = now; x.at = now + 9000; lastPass = &x - pass; lastWait = 6500; return callNear(o, x.next); }
   known = x.next != ANYONE; x.called = false; size_t n = rawMesh(o, x.sealed, x.type, x.hops, x.wTo, x.wFrom, x.dev, x.seq, x.next); memcpy(o + n, x.d, x.n); n += x.n;
-  mode = x.type == POSITION ? x.how : modeTo(x.next, x.tries); twice = x.type != POSITION && mode == M_LONG && n <= (size_t)MAX_TWICE; answer = x.type != POSITION; x.tries++; sentPackets++; passedOn++;
+  mode = x.type == POSITION ? x.how : modeTo(x.next, x.tries); twice = x.type != POSITION && mode == M_LONG && n <= (size_t)MAX_CODED; answer = x.type != POSITION; x.tries++; sentPackets++; passedOn++;
   if (x.type == POSITION || x.tries >= 4) { x.used = false; return n; }
   uint32_t w = (mode == M_LONG ? 5500 + 33 * (uint32_t)n : 1500) + (known ? 3000 : 15000) + hal.rnd() % 4000; x.at = now + w; lastPass = &x - pass; lastWait = w; return n;
 }

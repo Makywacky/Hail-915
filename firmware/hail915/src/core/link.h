@@ -9,7 +9,8 @@
 // Standby: a sleeping unit listens for a moment every 0.3 s on one channel it told its friends about. To wake it, a caller sends
 // one 0.385 s burst of plain chirps there, then a call packet on channels that follow from it. That needs no shared clock.
 // Texts in LONG go out twice, one right after the other, on other channels, without waiting for an answer in between. Damaged copies are kept and
-// put together: a stretch that was lost in one copy is taken from another. A checksum decides which combination is right, so a wrong one is never shown.
+// put together. The second copy holds different, calculated bytes: whatever comes in whole from any of the copies helps, see parity.h. A try after that
+// sends more of those. Texts of over 116 letters send one part each time. A checksum decides if the result is right, so a wrong one is never shown.
 // Repairs, for all other packets: when one arrives damaged, the receiver sends back one byte of fingerprint for every small chunk it got. The sender compares
 // them with what it sent and sends only the wrong chunks. Nothing is added to the first try.
 // Portable C++: the same code runs on the ESP32-S3 and in the tests.
@@ -63,6 +64,7 @@ class Link {
   void slept(uint32_t ms);                     // after standby: our time is only a guess again
   void resume(uint32_t ms, int64_t net, uint32_t offMs);        // after being switched off for offMs: the shared time, as our own slow clock kept it
   bool busy() const { return sending || callStage || outN || repN || fixN || hurtN; }
+  Speed airSpeed() const { return baseSp; }
   int hopChannel(int k) { return pieceChannel(baseSlot, k, baseSp); }   // where the packet in the air goes for its k-th piece
   void sent(uint32_t ms);
   size_t received(uint32_t ms, uint8_t* p, size_t n);      // at the end of a packet. Moves the contents to the front, returns their length
@@ -114,17 +116,22 @@ class Link {
   Speed speedAt(uint64_t slot) const { if (!fast && now < longUntil) return LONG; return lost() && rank() >= 200 && now >= expectUntil && !fast ? FAR : (slot >= earFrom ? clearEar : !clearEar) && plan(slot) == FAST ? CLEAR : plan(slot); }   // lost units only listen for the quick search calls
   struct Use { uint64_t at = 0; uint16_t ms = 0; uint8_t ch = 0; }; Use used[96]; int usedN = 0;
   uint64_t permBlock = ~0ull; uint8_t perm[CHANNELS];
-  void clock(uint32_t ms); void listenNow(); bool allowed(uint64_t slot, size_t n, Speed sp = FAR); void transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n);
+  void clock(uint32_t ms); void listenNow(); bool allowed(uint64_t slot, size_t n, Speed sp = FAR); void transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n, int which = -1);
   static constexpr uint8_t REPORT = 'D', REPAIR = 'R';
   static size_t chunkOf(Speed sp) { return sp == LONG ? 5 : 10; }
   struct Last { uint8_t d[256]; size_t n = 0; Speed sp = FAR; uint8_t id = 0; uint64_t at = 0; } last;      // what we sent last, and may have to repair
   uint8_t hurt[256]; size_t hurtN = 0; Speed hurtSp = FAR; uint8_t hurtId = 0, hurtTries = 0; uint64_t hurtAt = 0, askAt = 0;   // a damaged packet that is being repaired
   uint8_t fix[256]; size_t fixN = 0; Speed fixSp = FAR; bool fixAnswer = false;                             // the report or repair waiting to go out
   void report(); bool answerReport(const uint8_t* p, size_t n); size_t mend(uint8_t* p, size_t n, bool whole); size_t control(uint8_t* p, size_t n, bool whole);
-  static constexpr uint8_t FIRST = '1', SECOND = '2'; static constexpr int COPIES = 4; static constexpr size_t MAX_TEXT_PACKET = 220;
-  int copy = 0; uint64_t copyFrom = 0;           // sending: 1 = the first copy is next, 2 = the second one
-  uint8_t kept[COPIES][MAX_TEXT_PACKET + 4]; int keptN = 0, keptAt = 0; size_t keptLen = 0; uint64_t keptWhen = 0;    // damaged copies of one text
+  static constexpr int COPIES = 6; static constexpr size_t MAX_TEXT_PACKET = 220, MAX_TWICE = 130;
+  // First byte of a text that is sent in parts: highest bit, which part (0 the text itself, 1 to 3 calculated from it), 5 bits that mark the text
+  static int partIn(const uint8_t* p, size_t n) { return n > STAMP && p[STAMP] & 0x80 ? p[STAMP] >> 5 & 3 : -1; }
+  int part = 0, textMark = 0; struct Begun { uint32_t sum = 0; uint64_t at = 0; int next = 0; } begun[4]; void carryOn(uint32_t sum);
+  int copy = 0; uint64_t copyFrom = 0;           // sending: 1 = the first copy is next, 2 = the second one, 3 = one part a round (long texts)
+  struct Kept { uint8_t d[MAX_TEXT_PACKET + 4]; size_t n = 0; uint64_t at = 0; int id = 0; } kept[COPIES];      // damaged copies of texts. id: below 0 when only the last half byte tells
+  bool keeps(size_t n) const { for (const Kept& k : kept) if (k.n && k.n + 4 + STAMP == n && now - k.at < 90000) return true; return false; }
   uint16_t answerSeen = 0; uint8_t lastId[10] = {0};      // which bytes of the answer we wait for have been seen
+  struct Done { uint8_t d[MAX_TEXT_PACKET + 4]; size_t n = 0; uint64_t at = 0; } done; void got(const uint8_t* p, size_t l);      // the last text that came in whole or was put together
   uint32_t doneSum = 0; uint64_t doneUntil = 0;  // this text is already in: its second copy needs no second answer
   size_t join(uint8_t* p, size_t n); size_t whole(uint8_t* p, size_t n); void awaitSecond(size_t n); uint64_t nextLong() const;
   bool call(); void adopt(int64_t off, uint8_t r); static int64_t dist(int64_t a) { return a < 0 ? -a : a; }

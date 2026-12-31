@@ -129,8 +129,8 @@ void startBt() { char s[24] = "Hail "; msg::numberText(node->number, s + 5); if 
 // For the first power-up: what answers and what does not, over USB. Ten seconds after the start, and again when a key is typed in the serial monitor.
 uint32_t gpsBytes = 0;
 void check(uint32_t now) {
-  auto there = [](uint8_t a) { Wire.beginTransmission(a); return !Wire.endTransmission(); }; auto say = [](const char* what, bool good, const char* more = "") { Serial.printf("  %-11s %s%s%s\n", what, good ? "ok" : "NOT FOUND", *more ? ", " : "", more); }; char s[64];
-  Serial.printf("Parts check, software %s\n", phone->version); snprintf(s, sizeof s, "%lu packets sent, %lu search calls", (unsigned long)radio.link.packets, (unsigned long)radio.link.probes); say("radio", radio.ok, radio.ok ? s : "");
+  auto there = [](uint8_t a) { Wire.beginTransmission(a); return !Wire.endTransmission(); }; auto say = [](const char* what, bool good, const char* more = "") { Serial.printf("  %-11s %s%s%s\n", what, good ? "ok" : "NOT FOUND", *more ? ", " : "", more); }; char s[96];
+  Serial.printf("Parts check, software %s\n", phone->version); snprintf(s, sizeof s, "%lu packets sent, %lu search calls, last one heard %d Hz off", (unsigned long)radio.link.packets, (unsigned long)radio.link.probes, radio.hz); say("radio", radio.ok, radio.ok ? s : "");
   if (partsOn) {
     say("touch", there(Screen::TOUCH), bigScreen ? "4 inch screen in use" : "small test screen in use");
 #if BOARD < 18

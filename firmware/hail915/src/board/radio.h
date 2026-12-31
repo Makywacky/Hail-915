@@ -19,14 +19,20 @@ struct Radio : hop::Phy {
   void wr(uint8_t a, uint8_t v) { xfer(a | 0x80, v); }
   void mode(uint8_t m) { wr(0x01, 0x80 | m); }
   void tune(int ch) { uint32_t f = (uint32_t)((uint64_t)hop::khz(ch) * 16384 / 1000); wr(0x06, f >> 16); wr(0x07, f >> 8); wr(0x08, f); }
-  void speed(hop::Speed s) {
+  // No two crystals run equally fast, and what the other one sends slowly slides out of step with our own chirps: up to 19 of the
+  // 4096 steps of a symbol by the end of the longest LONG text, at 20 ppm.
+  // The chip measures the difference with every packet and can allow for it in the next one (RegFei and RegPpmCorrection). hz: that difference on air, for the test on the bench
+  int hz = 0; int8_t ppm = 0; uint32_t ppmAt = 0;
+  void drift(hop::Speed s) { int32_t r = (rd(0x28) & 15) << 16 | rd(0x29) << 8 | rd(0x2A); if (r & 0x80000) r -= 0x100000; int e = (int)((int64_t)r * 16777216 / 32000000 * hop::BW_KHZ[s] / 500), now = e * 95 / 100 / 915; hz = e; if (abs(now) > 40) return; ppm = ppmAt && millis() - ppmAt < 600000 && abs(now - ppm) < 8 ? (ppm + now) / 2 : now; ppmAt = millis(); }
+  void speed(hop::Speed s, bool sending = false) {
+    wr(0x27, sending || !ppmAt || millis() - ppmAt > 600000 ? 0 : (uint8_t)ppm);
     wr(0x1D, (hop::BW_KHZ[s] == 125 ? 0x70 : hop::BW_KHZ[s] == 250 ? 0x80 : 0x90) | 0x02); wr(0x1E, hop::SF[s] << 4 | 0x04); wr(0x26, s == hop::LONG ? 0x0C : 0x04);   // width, 4/5 with header; checksum; slow-symbol mode for LONG
     wr(0x20, 0); wr(0x21, hop::PREAMBLE[s]); wr(0x24, s == hop::CLEAR ? 0 : hop::HOP_SYMBOLS[s]);
     bool wide = s == hop::CLEAR; wr(0x36, wide ? 0x02 : 0x03); if (wide) wr(0x3A, 0x64); wr(0x31, wide ? 0xC3 : 0x43); if (!wide) { wr(0x2F, 0x40); wr(0x30, 0x00); }      // Semtech's fixes: sensitivity at 500 kHz, false signals at 125 and 250 kHz
   }
   void amplifier() { digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, HIGH); vTaskDelay(pdMS_TO_TICKS(4)); digitalWrite(PIN_TXEN, HIGH); delayMicroseconds(200); }
   // Plain chirps: start a packet with an endless warm-up, and cut it off again in endBurst
-  void burst(int ch) override { mode(1); amplifier(); speed(hop::LONG); tune(ch); wr(0x20, 0xFF); wr(0x21, 0xFF); wr(0x24, 0); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, 1); wr(0x00, 0); wr(0x40, 0xF0); tx = false; mode(3); }
+  void burst(int ch) override { mode(1); amplifier(); speed(hop::LONG, true); tune(ch); wr(0x20, 0xFF); wr(0x21, 0xFF); wr(0x24, 0); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, 1); wr(0x00, 0); wr(0x40, 0xF0); tx = false; mode(3); }
   void endBurst() override { mode(1); digitalWrite(PIN_TXEN, LOW); wr(0x12, 0xFF); }
   void listen(int ch, hop::Speed s) override {
     tx = false; digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, HIGH); digitalWrite(PIN_5V_EN, weak);
@@ -34,7 +40,7 @@ struct Radio : hop::Phy {
   }
   void send(int ch, hop::Speed s, const uint8_t* p, size_t n) override {
     mode(1); amplifier();
-    speed(s); tune(ch); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, n); for (size_t i = 0; i < n; i++) wr(0x00, p[i]); wr(0x40, 0x50); tx = true; mode(3);   // DIO0 packet out, DIO1 change channel
+    speed(s, true); tune(ch); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, n); for (size_t i = 0; i < n; i++) wr(0x00, p[i]); wr(0x40, 0x50); tx = true; mode(3);   // DIO0 packet out, DIO1 change channel
   }
   int hearing() override { if (rd(0x12) & 0x10) return 2; return rd(0x18) & 0x03 ? 1 : 0; }
   static void IRAM_ATTR isr(void* me) { BaseType_t w = pdFALSE; vTaskNotifyGiveFromISR(((Radio*)me)->task, &w); if (w) portYIELD_FROM_ISR(); }
@@ -47,6 +53,7 @@ struct Radio : hop::Phy {
       if (tx) { if (f & 0x08) { wr(0x12, 0xFF); link.sent(millis()); } }
       else if (f & 0x40) {
         size_t n = rd(0x13); bool good = !(f & 0x20) && rd(0x1C) & 0x40, fits = n <= sizeof in.d; int rs = rd(0x1A) - 157; int8_t snr = rd(0x19); if (snr < 0) rs += snr / 4; uint32_t at = millis();
+        if (good && link.airSpeed() != hop::CLEAR) drift(link.airSpeed());
         if (fits) {                                                                                       // a damaged packet stays in the chip too, and is mostly right
           wr(0x0D, rd(0x10)); for (size_t i = 0; i < n; i++) in.d[i] = rd(0x00);
           if ((n = good ? link.received(at, in.d, n) : link.damaged(at, in.d, n))) { in.n = n; in.mode = link.heardAs | (good || !link.torn ? 0 : 0x80); in.rssi = rs; xQueueSend(inbox, &in, 0); }
