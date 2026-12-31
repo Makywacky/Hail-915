@@ -4,7 +4,7 @@
 
 > **UNBUILT DRAFT.** Nobody has made or tested this board or this case. It is here to be looked at and checked. There are no factory files on purpose.
 
-The case is in [`../case-v9-draft/`](../case-v9-draft/). The parts list is [`PARTS.md`](PARTS.md), the assembly steps are in [`BUILD-GUIDE.md`](BUILD-GUIDE.md).
+The case is in [`../case-v9-draft/`](../case-v9-draft/). The parts list is [`PARTS.md`](PARTS.md), the assembly steps are in [`ASSEMBLY.md`](ASSEMBLY.md).
 
 ## Changed since draft 6
 - The LiangHaoCai drawing arrived. Its ribbon is 45.72 mm long, not about 41 mm as judged from the photo. The ribbon connector sits 1.3 mm lower and the slot is 0.4 mm taller to take it. The board was placed and routed again. The circuit and all pins are the same.
