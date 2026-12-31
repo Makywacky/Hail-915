@@ -72,6 +72,7 @@ The app is in `../android`. Its texts, friends, map and settings all go through 
 - **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The app does not show the code to compare with a friend yet, the Hail does.
 - **Standby:** a connected phone does not keep the Hail awake. After 2.5 minutes without use the app shows a warning with a "Stay connected" button, and 30 seconds later the Hail disconnects and sleeps. Typing counts as use, and unsent text is saved on the phone. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
 - **Without GPS:** the app can lend the phone's position while it is on screen.
+- **Look:** the same eight themes as on the Hail, or the one your phone uses. On the Hail page of the app.
 - **Places in texts:** "Show on the map" under a text with a position. Hold the map to mark a place and send it to a friend.
 - **Map:** OpenStreetMap over the internet. Places you have looked at stay on the phone. Maps for the Hail's own screen are separate, see Maps above.
 - **Asks and restarts:** a friend request shows a notification, and after the phone restarts it finds the Hail again by itself.
