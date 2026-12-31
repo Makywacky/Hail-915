@@ -13,8 +13,9 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | Part | State |
 | --- | --- |
 | Schematic (v17) | Done |
-| Circuit board (v17) | Laid out and rule-checked, never built |
-| Software (v16) | Compiles, tested on simulated radios, never run on real hardware |
+| Circuit board (v17) | Laid out and rule-checked, never built. **Known fault:** the vibration motor and the GPS antenna do not fit beside the radio as the build guide says |
+| Thinner board (v18) and its case | **Unbuilt draft**, in [`hardware/v18-draft7/`](hardware/v18-draft7/) and [`hardware/case-v9-draft/`](hardware/case-v9-draft/) |
+| Software (v17) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | Between friends: texts, voice, live positions. Our own design, **not checked by an expert**. See [what it hides](firmware/README.md#encryption) |
 
 Do not rely on it in an emergency.
@@ -25,6 +26,7 @@ Do not rely on it in an emergency.
 - **Friends:** ask by number or from a list of people nearby. They accept or decline. Up to 32 contacts
 - **Texts:** a tick shows a text arrived. If a friend is out of range, it waits and sends when they are heard again
 - **Live location:** share with up to 8 friends for 15 minutes, 1 hour, 8 hours or until you stop
+- **Quick texts:** nine ready-made texts, easy to press with gloves
 - **Offline maps:** pick an area in the phone app, with trails, snowmobile routes, Crown land and lot lines, and send it to the Hail over Wi-Fi. Kept on an SD card
 - **Android app:** texts, friends and map on your phone, over Bluetooth. First version, not yet tried with real Bluetooth
 - **Mesh:** every Hail passes on texts and positions for others who can't reach each other
@@ -56,7 +58,8 @@ Planned size: 65 x 111.6 x 15 mm. The board is 60.6 x 54.9 mm with four copper l
 
 - [`PARTS.md`](PARTS.md): everything to buy, with prices and links
 - `hardware/`: v17 schematic and board for KiCad 7, factory files in `order/`, a 3D model, and the [build guide](hardware/README.md)
-- `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md)
+- `hardware/v18-draft7/` and `hardware/case-v9-draft/`: a thinner board and its case, 65 x 111.6 x 10.4 mm. Drafts, never built
+- `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md). Scripts that measure it on simulated radios are in [`firmware/tools/sim/`](firmware/tools/sim/)
 - `docs/`: the project page and browser demo
 - `demo/`: the source of the browser demo. `demo/build.sh` builds it from the firmware
 
