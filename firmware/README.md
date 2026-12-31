@@ -223,7 +223,7 @@ That is worth about 1 dB, so a little more range, and far fewer texts that hang 
 - **After a long standby** the sleeper's own clock can be far off. It checks a call against the time in the call itself, so it still knows the label its friend uses for it.
 - **Battery in standby (calculated, never measured):** about 6 mA, so about 9 days on 1500 mAh, or 6 on a BL-5C of 1000 mAh.
 - **The channel order is not secret.** It protects against interference and simple jammers, not against someone who has this code.
-- **Power:** `chipDbm` is 2 (lowest) for desk testing. Never transmit without the antenna. Nothing here has been certified: check the ISED rules (RSS-247) before using full power.
+- **Power:** three steps in Settings, Signal: Low, Middle and Full. It starts with Low, for desk testing. The radio chip then gives 2, 10 or 17 dBm to the amplifier in the module. What comes out of the antenna socket at each step is not in the module's papers and has to be measured. All ranges here are for full power. Never transmit without the antenna. Nothing here has been certified: check the ISED rules (RSS-247) before using full power.
 
 Simulated texts delivered within 60 s to a nearby friend: 100% with 5 of 50 channels jammed, about 85% with 15, about 10% with 25, none with all jammed.
 

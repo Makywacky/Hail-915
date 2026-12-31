@@ -343,7 +343,7 @@ void Ui::settingsPage() {                       // one row for each setting, a t
   header("Settings", true); area(H - TOP); int y = TOP - scroll;
   auto row = [&](const char* name, const char* about, const char* value, Act a) {
     bool on = pressed >= 0 && hits[pressed].act == a; int hh = 26 + L() + wrap(0, 0, 288, about, F13, DIM, false); if (on) g.rect(0, y, W, hh - 1, CARD); int vw = widthOf(value, B16); const Font& f = fit(name, B16, 280 - vw); g.text(16, y + 11, name, f, INK, 280 - vw); g.text(W - 16 - vw, y + 11, value, B16, HOT); wrap(16, y + 13 + L(), 288, about, F13, DIM, true); g.rect(16, y + hh - 1, W - 32, 1, CARD); hit(0, y, W, hh, a); y += hh; };
-  y += entry(y, "Look", "Themes, colours, letters", OPENLOOK); y += entry(y, "Easier to use", "Bigger text, stronger colours, bigger keys", OPENEASY); y += entry(y, "Tips", "What it can do, in short", OPENTIPS); y += entry(y, "Signal", "How well you hear your friends, and how busy the air is", OPENAIR); y += entry(y, "Time and sun", "Clock, sunrise and sunset, dark at night", OPENSUN);
+  y += entry(y, "Look", "Themes, colours, letters", OPENLOOK); y += entry(y, "Easier to use", "Bigger text, stronger colours, bigger keys", OPENEASY); y += entry(y, "Tips", "What it can do, in short", OPENTIPS); y += entry(y, "Signal", "Radio power, how well you hear your friends, and how busy the air is", OPENAIR); y += entry(y, "Time and sun", "Clock, sunrise and sunset, dark at night", OPENSUN);
   row("Talk button", me.clipMode ? "Records, then sends it when you let go" : "They hear you while you speak", me.clipMode ? "Voice message" : "Walkie-talkie", TALKMODE);
   row("Holding hand", me.rightHand ? "Talk is on the right, Power on the left" : "Talk is on the left, Power on the right", me.rightHand ? "Right" : "Left", HAND);
   row("Speaker", "For talking and voice messages", me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet", VOLUME);
@@ -427,7 +427,7 @@ void Ui::set(Field f, int v) {
   switch (f) {
     case F_THEME: theme(v % NTHEMES); break; case F_ACCENT: look.accent = v % NACCENTS; break; case F_FAMILY: look.family = v & 3; break; case F_SIZE: look.size = v % 3; break; case F_BOLD: look.bold = v; break; case F_SHAPE: look.shape = v % 3; break;
     case F_CALM: look.calm = v; break; case F_BIGKEYS: look.bigKeys = v; break; case F_KEYBUZZ: look.keyBuzz = v; if (v) io.click(); break; case F_STAY: look.stay = v & 3; break; case F_WORDS: look.noWords = !v; break;
-    case F_ZONE: look.zone = v % sun::NZONES; break; case F_SUMMER: look.summer = v % 3; break; case F_HOURS: look.hours24 = v; break; case F_DUSK: look.dusk = v; look.night = 0; duskAt = 0; break; case F_AGAIN: look.once = !v; break;
+    case F_ZONE: look.zone = v % sun::NZONES; break; case F_SUMMER: look.summer = v % 3; break; case F_HOURS: look.hours24 = v; break; case F_DUSK: look.dusk = v; look.night = 0; duskAt = 0; break; case F_AGAIN: look.once = !v; break; case F_POWER: look.power = v % 3; break;
     case F_STRONG: { bool dark = THEMES[look.theme].dark; if (v) { look.before = look.theme; look.theme = dark ? STRONGDARK : STRONGLIGHT; } else look.theme = look.before < STRONGDARK && THEMES[look.before].dark == dark ? look.before : dark ? 0 : 4; break; }
   }
   applyLook(); lookDirty = true; lookAt = hal.ms();
@@ -514,9 +514,10 @@ void Ui::trialPage() {                          // how far it reaches: small pac
   scrollMax = y + scroll - (H - 68); g.unclip(); button(16, H - 60, 288, on ? "Stop" : r.sent[0] ? "Start again" : "Start", TRIALGO, 0, on ? 2 : 0);
 }
 void Ui::airPage() {                            // what the radio hears
-  header("Signal", true); area(H - TOP); int y = TOP - scroll; y += section(y, "The air around you"); int n = 0, loud = 0, sum = 0; for (int8_t v : noise) if (v) { n++; sum += v; loud += v > -105; }
+  header("Signal", true); area(H - TOP); int y = TOP - scroll; static const char* P[] = {"Low", "Middle", "Full"};
+  y += section(y, "Radio power"); segments(y, P, 3, look.power, F_POWER); y += 50; y += wrap(16, y, 288, look.power == 2 ? "The furthest reach. Never without the antenna: that can break the radio." : look.power ? "Shorter reach, easier on the battery." : "For trying out on a table. For real use choose Full, with the antenna on.", F13, DIM, true) + 4; y += section(y, "The air around you"); int n = 0, loud = 0, sum = 0; for (int8_t v : noise) if (v) { n++; sum += v; loud += v > -105; }
   const char* how = !n ? "Listening..." : loud > 20 ? "Very busy" : loud > 6 || sum / n > -108 ? "Busy" : "Quiet"; g.text(16, y + 4, how, B22, !n ? DIM : loud > 20 ? BAD : loud > 6 || sum / n > -108 ? HOT : GOOD); y += B22.p->line + 8;
-  y += wrap(16, y, 288, !n ? "It takes a minute or two to listen to all channels." : loud > 20 ? "Something strong is sending close by. Move away from electronics, or go higher." : loud > 6 || sum / n > -108 ? "Some channels are in use. The Hail hops over them, so texts still get through, only slower at times." : "Nothing in the way: your Hail reaches its furthest now.", F13, DIM, true) + 10;
+  y += wrap(16, y, 288, !n ? "It takes a minute or two to listen to all channels." : loud > 20 ? "Something strong is sending close by. Move away from electronics, or go higher." : loud > 6 || sum / n > -108 ? "Some channels are in use. The Hail hops over them, so texts still get through, only slower at times." : look.power == 2 ? "Nothing in the way: your Hail reaches its furthest now." : "Nothing in the way.", F13, DIM, true) + 10;
   for (int i = 0; i < 50; i++) { int v = noise[i], h = !v ? 2 : v < -125 ? 3 : v > -60 ? 80 : 3 + (v + 125) * 77 / 65; g.rect(10 + i * 6, y + 80 - h, 5, h, !v ? CARD2 : v > -90 ? BAD : v > -105 ? HOT : GOOD); } g.rect(10, y + 82, 300, 1, CARD2); y += 86; g.text(10, y, "902 MHz", FAMILIES[look.family].r[0], DIM); { const Font& f = FAMILIES[look.family].r[0]; g.text(310 - widthOf("928 MHz", f), y, "928 MHz", f, DIM); } y += S() + 4;
   y += section(y, "Your friends"); bool any = false; char b[48], a[24];
   for (int i = 0; i < me.nContacts; i++) { const Contact& c = me.contacts[i]; if (c.state != FRIENDS) continue; any = true; int hh = 22 + L() + S(); face(38, y + hh / 2, 18, c); g.text(68, y + 9, titled(c).s, fit(titled(c).s, B16, 170), INK, 170); if (c.heard) { ago(hal.ms() - c.heardAt, a, 24); snprintf(b, 48, "%s, %d dBm", a, c.rssi); } else snprintf(b, 48, "Not heard yet"); g.text(68, y + 10 + L(), b, F13, DIM, 180);
@@ -527,7 +528,7 @@ void Ui::airPage() {                            // what the radio hears
 static const struct { const char *name, *text; } TIPS_[] = {
   {"Swipe down for quick settings", "Put your finger on the top edge of any screen and pull down. Tapping the battery does the same. Push it up again, or tap below it, to close it."},
   {"Talk like a walkie-talkie", "Open a friend's chat and hold the Talk button on the side. They hear you a few seconds later, while you are still speaking. Let go so they can answer."},
-  {"Get the furthest reach", "Hold the Hail upright with the antenna straight up and away from your body. A hilltop or an open field helps more than anything else. Trees, metal and cars cost the most."},
+  {"Get the furthest reach", "Hold the Hail upright with the antenna straight up and away from your body. A hilltop or an open field helps more than anything else. Trees, metal and cars cost the most. In Settings, Signal, set the radio power to Full."},
   {"No answer? Wait a little", "A text that does not arrive is kept, and goes out again by itself as soon as your friend is heard. One tick means it is on their Hail."},
   {"Other Hails pass it on", "Every Hail between you and your friend can carry your text further, without being able to read it. Leave \"Pass on for others\" on, and you help them too."},
   {"Quick texts for cold hands", "In a chat, tap Quick. One press sends \"On my way\" or \"Where are you?\". \"I need help\" also shares where you are for one hour."},

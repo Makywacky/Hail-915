@@ -10,7 +10,7 @@
 struct Radio : hop::Phy {
   static constexpr uint8_t SYNC = 0x5D;                  // everyone must use the same
   volatile bool weak = false;                            // battery below 3.6 V: the module needs the booster for listening too
-  int chipDbm = 2;                                       // SX1276 drive, 2 to 17. The module's amplifier adds to it. 2 = desk testing
+  volatile int chipDbm = 2;                              // SX1276 drive, 2 to 17. The module's amplifier adds to it. From the settings
   struct Packet { uint8_t n, mode; int16_t rssi; uint8_t d[255]; };
   SPIClass spi{HSPI}; bool ok = false; hop::Link link{*this}; SemaphoreHandle_t lock = nullptr; QueueHandle_t inbox = nullptr; TaskHandle_t task = nullptr; volatile bool stop = false; bool tx = false;
   uint32_t rnd() override { return esp_random(); }
@@ -28,6 +28,7 @@ struct Radio : hop::Phy {
   int hz = 0; int8_t ppm = 0; uint32_t ppmAt = 0;
   void drift(hop::Speed s) { int32_t r = (rd(0x28) & 15) << 16 | rd(0x29) << 8 | rd(0x2A); if (r & 0x80000) r -= 0x100000; int e = (int)((int64_t)r * 16777216 / 32000000 * hop::BW_KHZ[s] / 500), now = e * 95 / 100 / 915; hz = e; if (abs(now) > 40) return; ppm = ppmAt && millis() - ppmAt < 600000 && abs(now - ppm) < 8 ? (ppm + now) / 2 : now; ppmAt = millis(); }
   void speed(hop::Speed s, bool sending = false) {
+    if (sending) drive();
     wr(0x27, sending || !ppmAt || millis() - ppmAt > 600000 ? 0 : (uint8_t)ppm);
     wr(0x1D, (hop::BW_KHZ[s] == 125 ? 0x70 : hop::BW_KHZ[s] == 250 ? 0x80 : 0x90) | 0x02); wr(0x1E, hop::SF[s] << 4 | 0x04); wr(0x26, s == hop::LONG ? 0x0C : 0x04);   // width, 4/5 with header; checksum; slow-symbol mode for LONG
     wr(0x20, 0); wr(0x21, hop::PREAMBLE[s]); wr(0x24, s == hop::CLEAR ? 0 : hop::HOP_SYMBOLS[s]);
@@ -41,7 +42,8 @@ struct Radio : hop::Phy {
     wr(0x3B, (rd(0x3B) & 0x3F) | 0x40); uint32_t t0 = millis(); delay(1); while (rd(0x3B) & 0x20 && millis() - t0 < 30) delay(1); calibrated = !(rd(0x3B) & 0x20); wr(0x09, was);
     wr(0x01, 0x00); delay(1); wr(0x01, 0x80); delay(1); basics(); calibratedAt = millis();
   }
-  void basics() { wr(0x09, 0x80 | (constrain(chipDbm, 2, 17) - 2)); wr(0x4D, 0x84); wr(0x0B, 0x2B); wr(0x0C, 0x23); wr(0x0E, 0); wr(0x0F, 0); wr(0x39, SYNC); }
+  void drive() { int d = chipDbm; wr(0x09, 0x80 | (constrain(d, 2, 17) - 2)); }
+  void basics() { drive(); wr(0x4D, 0x84); wr(0x0B, 0x2B); wr(0x0C, 0x23); wr(0x0E, 0); wr(0x0F, 0); wr(0x39, SYNC); }
   void amplifier() { digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, HIGH); vTaskDelay(pdMS_TO_TICKS(4)); digitalWrite(PIN_TXEN, HIGH); delayMicroseconds(200); }
   // Plain chirps: start a packet with an endless warm-up, and cut it off again in endBurst
   void burst(int ch) override { mode(1); amplifier(); speed(hop::LONG, true); tune(ch); wr(0x20, 0xFF); wr(0x21, 0xFF); wr(0x24, 0); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, 1); wr(0x00, 0); wr(0x40, 0xF0); tx = false; mode(3); }
