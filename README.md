@@ -12,9 +12,8 @@ The name: to hail someone is to call out to them, and the radio works around 915
 
 | Part | State |
 | --- | --- |
-| Schematic (v17) | Done |
-| Circuit board (v17) | Laid out and rule-checked, never built. **Known fault:** the vibration motor and the GPS antenna do not fit beside the radio as the build guide says |
-| Thinner board (v18) and its case | **Unbuilt draft**, in [`hardware/v18-draft7/`](hardware/v18-draft7/) and [`hardware/case-v9-draft/`](hardware/case-v9-draft/) |
+| Circuit board (v18, draft 8) | Laid out and checked by computer, never built. See [`hardware/`](hardware/) |
+| Case (v10) | Drawn and checked in 3D, never printed |
 | Software (v17) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | Between friends: texts, voice, live positions. Our own design, **not checked by an expert**. See [what it hides](firmware/README.md#encryption) |
 
@@ -43,22 +42,19 @@ Encrypted between friends since v13, with labels on the air that change every 15
 | --- | --- |
 | Processor | ESP32-S3-WROOM-1, 16 MB flash, 8 MB PSRAM |
 | Radio | EBYTE E32-900M30S (SX1276, up to 1 W, 902 to 928 MHz) |
-| Screen | MSP4031, 4 inch, 320 x 480, touch, SD card slot |
-| GPS / compass | ATGM336H / QMC5883P |
+| Screen | bare 4 inch panel, ILI9488, 320 x 480, resistive touch that works with gloves. microSD slot on the board |
+| GPS | ATGM336H |
 | Sound | NS4168 amplifier, T3902 microphone |
-| Power | 1500 mAh LiPo, USB-C charging |
+| Power | swappable BL-5C battery, about 1000 mAh, USB-C charging |
 
-Planned size: 65 x 111.6 x 15 mm. The board is 60.6 x 54.9 mm with four copper layers.
+Size: 65 x 111.6 x 11.1 mm. The board has four copper layers and is 1.0 mm thick.
 
-![The v17 board, front and back](docs/board.png)
-
-![Planned layout](docs/hail-915-v17-layout.png)
+![Board v18 in case v10: front, back, battery bay, inside](docs/hail-915-v18.png)
 
 ## What is in here
 
-- [`PARTS.md`](PARTS.md): everything to buy, with prices and links
-- `hardware/`: v17 schematic and board for KiCad 7, factory files in `order/`, a 3D model, and the [build guide](hardware/README.md)
-- `hardware/v18-draft7/` and `hardware/case-v9-draft/`: a thinner board and its case, 65 x 111.6 x 10.4 mm. Drafts, never built
+- [`hardware/`](hardware/): the current board v18 and case v10, with [parts and prices](hardware/v18-draft8/PARTS.md) and [assembly](hardware/v18-draft8/ASSEMBLY.md)
+- Board v17 is replaced. Its files are still in `hardware/`, with [`PARTS.md`](PARTS.md) and the [old build guide](hardware/README-v17.md)
 - `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md). Scripts that measure it on simulated radios are in [`firmware/tools/sim/`](firmware/tools/sim/)
 - `docs/`: the project page and browser demo
 - `demo/`: the source of the browser demo. `demo/build.sh` builds it from the firmware
