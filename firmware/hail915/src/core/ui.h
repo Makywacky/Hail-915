@@ -15,12 +15,12 @@ struct Ui {
   char banner[40] = {0}; uint8_t bannerKind = 0;         // over the title: 0 you talk, 1 they talk, 2 only news
   int waiting() const { int n = 0; for (int i = 0; i < me.nContacts; i++) n += me.contacts[i].unread + (me.contacts[i].state == msg::ASKS_ME); return n; }       // unread texts and requests
   bool unseen = false;                                   // a text switched the screen on: it does not count as read until someone touches the Hail
-  uint32_t talkTo() const { return page == CHAT || page == CONTACT ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
+  uint32_t talkTo() const { return page == CHAT || page == CONTACT || page == QUICKP ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
   void mapsChanged() { for (Slot& s : slot) { s.ok = false; s.z = -1; s.used = 0; } for (Miss& m : miss) m.z = -1; dirty = true; }      // new tiles on the card
   void ownNumber(); void keypad(); void goTo(double lat, double lon, int zoom);           // map start position
  private:
-  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM };
-  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM };
+  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP };
+  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
   Page page = CHATS, tab = CHATS, backTo = CHATS; uint32_t who = 0;
@@ -38,7 +38,7 @@ struct Ui {
   bool button(int x, int y, int w, const char* s, Act a, int32_t arg = 0, int style = 0);
   void header(const char* title, bool back); void tabs(); void keyboard(int y, const char* done, bool can); void field(int x, int y, int w, const char* hint);
   void face(float x, float y, float r, const msg::Contact& c); void chevron(int x, int y, bool left, uint16_t c); void tick(int x, int y, uint16_t c);
-  void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage();
+  void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage(); void quickPage();
   const uint8_t* tile(int z, int x, int y); void mapTiles(int h); void centre(const msg::Fix& f); void away(const msg::Contact& c, char* o, size_t n); void ago(uint32_t ms, char* o, size_t n);
   struct Title { char s[msg::NAME_LEN + 12]; }; Title titled(const msg::Contact& c);      // the name, or the number of someone without one
   bool gap(int i, char* o, size_t n);                    // how long ago, over the first message after a pause

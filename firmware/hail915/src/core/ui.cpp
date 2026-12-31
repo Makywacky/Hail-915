@@ -5,6 +5,7 @@
 using namespace msg;
 static constexpr uint16_t BG = rgb(0x121514), CARD = rgb(0x1F2423), CARD2 = rgb(0x2D3432), INK = rgb(0xF2F4F1), DIM = rgb(0xA3ADA8), HOT = rgb(0xFF8348), ONHOT = rgb(0x1E0D04), BLUE = rgb(0x3E9BFF), GOOD = rgb(0x5BD18B), BAD = rgb(0xFF6B62), LAND = rgb(0xE9E6DD);
 static const uint16_t FACES[] = {rgb(0xE8B04B), rgb(0x6FB7E9), rgb(0xE58BA4), rgb(0x8FCB7A), rgb(0xB49AE8), rgb(0x5FC7BC), rgb(0xE99267), rgb(0xC9CF6A)};
+static const char* const QUICKS[] = {"OK", "Yes", "No", "On my way", "Where are you?", "Wait for me", "I made it", "Heading back", "I need help"}; static constexpr int NQUICK = 9;      // ready-made texts
 static constexpr int TOP = 52, BAR = 58, LISTH = H - TOP - BAR;
 
 void Ui::hit(int x, int y, int w, int h, Act a, int32_t arg) {
@@ -64,10 +65,12 @@ void Ui::doit(Act a, int32_t v) {
     case ACCEPTA: me.accept(v); break;
     case DECLINE: me.remove(v); if (page == CONTACT) open(FRIENDSP); break;
     case SENDT: if (me.sendText(who, edit)) { edit[0] = 0; shift = true; stick = true; } break;
-    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == SETUP || page == SETTINGS) open(ME); break;
+    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == QUICKP) open(CHAT); else if (page == SETUP || page == SETTINGS) open(ME); break;
     case RENAME: if (c) { strcpy(edit, c->name); shift = false; syms = false; backTo = CONTACT; open(NAME); } break;
     case SAMECODE: me.checked(who); break;
     case REMOVEA: if (wasSure) { me.remove(who); open(FRIENDSP); } else { sure = true; sureAt = hal.ms(); } break;
+    case OPENQUICK: open(QUICKP); break;
+    case QUICK: if (v >= 0 && v < NQUICK) me.sendText(who, QUICKS[v]); open(CHAT); break;
     case SHAREA: open(SHARE); break;
     case SHAREFOR: me.share(who, v); open(CONTACT); break;
     case STOPA: me.stopSharing(v); break;
@@ -231,6 +234,11 @@ void Ui::sharePage() {
   button(16, 116, 288, "15 minutes", SHAREFOR, 900); button(16, 170, 288, "1 hour", SHAREFOR, 3600, 1); button(16, 224, 288, "8 hours", SHAREFOR, 28800, 1); button(16, 278, 288, "Until I stop", SHAREFOR, 0, 1);
   wrap(16, 342, 288, "Encrypted: only the friends you share with can read it.", F16, DIM, true); if (!me.fix.ok) wrap(16, 416, 288, "No GPS yet. Sharing starts when it has a position.", F16, HOT, true);
 }
+void Ui::quickPage() {                          // for gloves and in a hurry: one press sends it
+  Contact* c = me.find(who); if (!c || c->state != FRIENDS) { open(c ? CHAT : CHATS); dirty = true; return; } char b[64]; snprintf(b, sizeof b, "Send to %s", titled(*c).s); header(b, true);
+  auto big = [&](int x, int y, int w, int i) { bool p = down && pressed >= 0 && hits[pressed].act == QUICK && hits[pressed].arg == i; g.round(x, y, w, 52, 12, p ? HOT : CARD2); g.text(x + (w - widthOf(QUICKS[i], B16)) / 2, y + 17, QUICKS[i], B16, p ? ONHOT : i == NQUICK - 1 ? BAD : INK); hit(x, y, w, 52, QUICK, i); };
+  for (int i = 0; i < 3; i++) big(12 + i * 101, 62, 94, i); for (int i = 3; i < NQUICK; i++) big(12, 62 + (i - 2) * 59, 296, i);
+}
 bool Ui::gap(int i, char* o, size_t n) {
   uint32_t e = hal.epoch(), at = me.messages[i].epoch; if (!e || !at || at > e || e - at > 4000000) return false;
   for (int k = i - 1; k >= 0; k--) if (me.messages[k].number == me.messages[i].number) { if (at - me.messages[k].epoch < 1200) return false; break; }
@@ -244,7 +252,7 @@ void Ui::chat() {
     if (y + h + 18 > TOP && y < bot) { g.round(x, y, bw, h + 16, 14, mine ? rgb(0x1D5A46) : CARD2); wrap(x + 12, y + 7, 214, m.shown(), F16, m.voice() ? HOT : INK, true); if (m.voice()) hit(x, y, bw, h + 16, PLAY, i); if (mine) { if (m.state == DELIVERED) tick(x + bw - 20, y + h + 3, INK); else { g.disc(x + bw - 14, y + h + 2, 4.4f, INK); g.disc(x + bw - 14, y + h + 2, 2.6f, rgb(0x1D5A46)); } } } y += h + 24; }
   if (total == 8) g.text((W - widthOf("No messages yet", F16)) / 2, 150, "No messages yet", F16, DIM); g.unclip();
   if (c->state != FRIENDS) { g.rect(0, bot, W, H - bot, BG); wrap(24, bot + 40, 272, "You can write once you are friends.", F16, DIM, true); return; }
-  field(10, bot + 2, 300, "Message"); keyboard(kb, "Send", *edit);
+  if (*edit) field(10, bot + 2, 300, "Message"); else { field(10, bot + 2, 210, "Message"); button(228, bot + 2, 82, "Quick", OPENQUICK, 0, 1); } keyboard(kb, "Send", *edit);
 }
 void Ui::mePage() {
   header("Me", false); char b[48]; g.clip(0, TOP, W, LISTH); int y = TOP - scroll; g.text(16, y + 4, "Your number", F16, DIM); numberText(me.number, b); g.text(16, y + 26, b, B34, INK); g.text(16, y + 74, me.name, B22, INK, 190); button(218, y + 66, 86, "Edit", EDITME, 0, 1); y += 118; button(16, y, 288, "Settings", OPENSET, 0, 1); y += 56;
@@ -312,8 +320,8 @@ bool Ui::draw() {
     g.rect(0, 0, W, H, BG); char b[12]; snprintf(b, sizeof b, "%03d %03d", code / 1000, code % 1000); const char* a = "Connect a phone"; g.text((W - widthOf(a, B22)) / 2, 130, a, B22, INK); g.text((W - widthOf(b, B34)) / 2, 205, b, B34, HOT);
     wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return true;
   }
-  if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == CONTACT || page == SHARE) scrollMax = 0;
-  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; }
+  if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == CONTACT || page == SHARE || page == QUICKP) scrollMax = 0;
+  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; }
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); g.text((W - widthOf(banner, B16)) / 2, 15, banner, B16, bannerKind == 2 ? INK : ONHOT, W); }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
   if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { pressed = i; break; } }
