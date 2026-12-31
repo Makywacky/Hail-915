@@ -75,7 +75,7 @@ class Link {
   void voice(bool on, bool shared) { fast = on; sharedOnly = on || shared; }   // shared: the other one may already be FAST, so send FAR packets only in the shared seconds
   // Live speech. When wantsBurst says so, hand over everything that goes out in the coming FAST second.
   bool wantsBurst(); void addBurst(const uint8_t* p, size_t n, Speed sp);
-  void dropReply() { if (repN && !asideN && repSp != FAST && (rep[STAMP + 2] & 15) == 7) { memcpy(aside, rep, repN); asideN = repN; asideSp = repSp; } repN = 0; repAgain = false; }        // something more urgent has to be said first, a tick for a text after it
+  void dropReply() { if (repN && !asideN && repSp != FAST && (repSp != LONG || repAgain) && (rep[STAMP + 2] & 15) == 7) { memcpy(aside, rep, repN); asideN = repN; asideSp = repSp; } repN = 0; repAgain = false; }        // something more urgent has to be said first, a tick for a text after it
   void earClear(bool on) { if (on != clearEar) { clearEar = on; earFrom = net() / SLOT_MS + 1; } }      // from the next second on: listen for CLEAR packets in the FAST seconds
   bool torn = false;                           // the packet damaged() just returned still has wrong bytes in it (live speech)
   uint32_t burstsLost = 0, burstsLate = 0; bool clearOut = false;   // clearOut: the next burst will be CLEAR

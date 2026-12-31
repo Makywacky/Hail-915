@@ -331,7 +331,9 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
     bool night = ty == SLEEPING; c->asleep = night;
     if (!night && (c->calling || !c->heard || now - c->heardAt > 20000))  // back in range: send what is waiting now, not at the next retry
       for (Out& o : out) if (o.used && o.to == from && (o.tries > 1 || o.called || c->calling)) { o.at = now + 100 + hal.rnd() % 700; o.tries = 0; o.called = false; }
-    if (!night) { dropCall |= c->calling; c->calling = false; }
+    if (!night) {
+      if (c->calling && talking == REACHING && talkTo == from && !talkWait) talkAt = now + 100; if (c->calling && clipState == CALLING && clipTo == from) clipAt = now + 100;      // they are awake: go on at once
+      dropCall |= c->calling; c->calling = false; c->calls = 0; }
     if (c->state == FRIENDS && ty != HELLO && ty != POSITION && !night) used();
     c->heard = true; c->heardAt = now; c->rssi = rssi; if (!sealed) c->device = dev; c->hops = 0; changed++;
   }
@@ -388,11 +390,12 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   if ((ty == TEXT || ty == VOICE_ON) && (!c || c->state != FRIENDS)) return;   // strangers cannot write to you, and get no tick
   if (ty == REQUEST && !c && nContacts == MAX_CONTACTS) return;
   if ((ty == WAKE || ty == VOICE_ON) && sealed && c && !newer(ty == WAKE ? c->wakeCtr : c->callCtr, ctr)) return;
+  if (ty == VOICE_ON && nAck && ack[0].voice && ack[0].to == from) nAck--, memmove(ack, ack + 1, nAck * sizeof(Ack));      // they called again before we could answer: one answer is enough
   if (nAck < 8) { int i = nAck++; if (ty == VOICE_ON) { memmove(ack + 1, ack, i * sizeof(Ack)); i = 0; }      // a voice call first: they start as soon as they have the answer
     ack[i] = {from, viaNow, s, dev, how, sealed, g24(p + 6), g24(p + 3), ty == VOICE_ON}; } else if (ty == VOICE_ON) return;
   if (ty == WAKE) return;                     // the answer is all they need
   if (ty == VOICE_ON && l) expectAt = mark(now);
-  if (ty == VOICE_ON) { if (!fastOn) enterFast = 1; else fastUntil = now + 45000; return; }
+  if (ty == VOICE_ON) { if (fastOn) fastUntil = now + 45000; else if (!enterFast) enterFast = 1; hurry = true; return; }
   if (duplicate(from, sealed ? ctr : ctr | 0x80000000u)) return;             // the answer got lost: answer again, do nothing twice
   switch (ty) {
     case REQUEST:
