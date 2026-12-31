@@ -142,8 +142,8 @@ void startBt() { char s[24] = "Hail "; msg::numberText(node->number, s + 5); if 
 // For the first power-up: what answers and what does not, over USB. Ten seconds after the start, and again when a key is typed in the serial monitor.
 uint32_t gpsBytes = 0;
 void check(uint32_t now) {
-  auto there = [](uint8_t a) { Wire.beginTransmission(a); return !Wire.endTransmission(); }; auto say = [](const char* what, bool good, const char* more = "") { Serial.printf("  %-11s %s%s%s\n", what, good ? "ok" : "NOT FOUND", *more ? ", " : "", more); }; char s[128];
-  Serial.printf("Parts check, software %s\n", phone->version); snprintf(s, sizeof s, "%lu packets sent, %lu search calls, last one heard %d Hz off, receiver %s", (unsigned long)radio.link.packets, (unsigned long)radio.link.probes, radio.hz, radio.calibrated ? "calibrated" : "NOT calibrated"); say("radio", radio.ok, radio.ok ? s : "");
+  auto there = [](uint8_t a) { Wire.beginTransmission(a); return !Wire.endTransmission(); }; auto say = [](const char* what, bool good, const char* more = "") { Serial.printf("  %-11s %s%s%s\n", what, good ? "ok" : "NOT FOUND", *more ? ", " : "", more); }; char s[180];
+  Serial.printf("Parts check, software %s\n", phone->version); snprintf(s, sizeof s, "%lu packets sent, %lu search calls, last one heard %d Hz off, receiver %s, power lowered %d times for the battery", (unsigned long)radio.link.packets, (unsigned long)radio.link.probes, radio.hz, radio.calibrated ? "calibrated" : "NOT calibrated", radio.ease.times); say("radio", radio.ok, radio.ok ? s : "");
   if (partsOn) {
     say("touch", there(Screen::TOUCH), bigScreen ? "4 inch screen in use" : "small test screen in use");
 #if BOARD < 18
@@ -180,7 +180,7 @@ void setup() {
 #if BOARD >= 18
   if (bigScreen) loadTouch();
 #endif
-  Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin(); delay(30); keepTime(true);
+  analogReadMilliVolts(PIN_BAT); Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin(); delay(30); keepTime(true);
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
   machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); screen.light(ui->look.pwm());

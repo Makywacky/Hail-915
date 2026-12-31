@@ -110,7 +110,7 @@ void Link::tick(uint32_t ms) {
     if (ph >= 250 && ph <= 650 && theirs / SLOT_MS % LONG_EVERY && now >= waitUntil) { replies--; replyAt = now + 900; uint64_t sl = theirs / SLOT_MS; uint8_t e[STAMP]; if (allowed(sl, STAMP)) { transmit(sl, FAR, e, STAMP); return; } }
   }
   if (slot != tuned || h || baseSp != speedAt(slot) || (baseSp == CLEAR && turnAt(phase) != tunedTurn)) listenNow();
-  if (slot != startSlot) { startSlot = slot; startAt = 80 + phy.rnd() % 400; }
+  if (slot != startSlot) { startSlot = slot; startAt = 150 + phy.rnd() % 400; }
   bool window = phase >= 150 && phase <= 700 && now >= waitUntil;
   if (leaving) {
     uint8_t e[STAMP]; if (now >= leaveBy) { leaving = false; merges++; meets++; if (newRank == 0) { offset = newOffset; gps = true; syncAt = now; } else { adopt(newOffset, newRank); heardAt = now; } listenNow(); return; }
@@ -168,7 +168,7 @@ size_t Link::received(uint32_t ms, uint8_t* p, size_t n) {
   waitUntil = now + (baseSp == FAST || baseSp == CLEAR ? 15 : 20 + phy.rnd() % 120);
   if (n > STAMP) longUntil = 0;
   if (wasLong && n > STAMP) answerUntil = now + 1700;
-  if (!wasLong && n > STAMP) quickUntil = now + 1500;
+  quickUntil = !wasLong && n > STAMP && same && dist(diff) < 60 && !leaving && now >= unsureTill ? now + 1500 : 0;
   if (wasLong && n > STAMP + 4 && partIn(p, n) >= 0) { listenNow(); return whole(p, n); }
   Speed how = baseSp; if (size_t k = control(p, n, true)) { listenNow(); if (k == (size_t)-1) return 0; heardAs = how; return k; }
   listenNow();

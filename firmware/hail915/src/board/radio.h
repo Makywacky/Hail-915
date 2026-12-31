@@ -7,6 +7,7 @@
 #include <esp_sleep.h>
 #include "pins.h"
 #include "../core/link.h"
+#include "../core/ease.h"
 struct Radio : hop::Phy {
   static constexpr uint8_t SYNC = 0x5D;                  // everyone must use the same
   volatile bool weak = false;                            // battery below 3.6 V: the module needs the booster for listening too
@@ -42,7 +43,8 @@ struct Radio : hop::Phy {
     wr(0x3B, (rd(0x3B) & 0x3F) | 0x40); uint32_t t0 = millis(); delay(1); while (rd(0x3B) & 0x20 && millis() - t0 < 30) delay(1); calibrated = !(rd(0x3B) & 0x20); wr(0x09, was);
     wr(0x01, 0x00); delay(1); wr(0x01, 0x80); delay(1); basics(); calibratedAt = millis();
   }
-  void drive() { int d = chipDbm; wr(0x09, 0x80 | (constrain(d, 2, 17) - 2)); }
+  Ease ease{BOARD >= 18 ? 3200 : 3600};                   // less power when that pulls the battery down
+  void drive() { int d = ease.of(chipDbm); wr(0x09, 0x80 | (constrain(d, 2, 17) - 2)); }
   void basics() { drive(); wr(0x4D, 0x84); wr(0x0B, 0x2B); wr(0x0C, 0x23); wr(0x0E, 0); wr(0x0F, 0); wr(0x39, SYNC); }
   void amplifier() { digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, HIGH); vTaskDelay(pdMS_TO_TICKS(4)); digitalWrite(PIN_TXEN, HIGH); delayMicroseconds(200); }
   // Plain chirps: start a packet with an endless warm-up, and cut it off again in endBurst
@@ -73,6 +75,7 @@ struct Radio : hop::Phy {
           if ((n = good ? link.received(at, in.d, n) : link.damaged(at, in.d, n))) { in.n = n; in.mode = link.heardAs | (good || !link.torn ? 0 : 0x80); in.rssi = rs; xQueueSend(inbox, &in, 0); }
         } else link.broken(at);
       }
+      { uint32_t now = millis(); if (!tx) ease.quiet(now); else if (ease.due(now) && ease.sending(now, analogReadMilliVolts(PIN_BAT) * 2, chipDbm)) drive(); }
       link.tick(millis()); if (!tx && millis() - noiseAt >= 97) { noiseAt = millis(); listenIn(); }
       if (!tx && millis() - calibratedAt > 600000 && !link.busy() && link.airSpeed() == hop::FAR && !hearing()) { calibrate(); link.listenNowPublic(); }
       xSemaphoreGive(lock);
