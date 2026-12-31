@@ -1,5 +1,12 @@
-// Which ESP32-S3 pin goes where. Same for the v12 and v13 boards.
+// Which ESP32-S3 pin goes where. The same for the boards v12 to v17. Board v18 differs in one pin, the screen and the touch panel.
+// For v18 build with -DBOARD=18, and add -DLCD_ST7796 if its screen has that chip instead of the ILI9488.
 #pragma once
+#ifndef BOARD
+#define BOARD 17
+#endif
+#if BOARD >= 18 && !defined LCD_ST7796
+#define LCD_ILI9488
+#endif
 #define PIN_TALK 0
 #define PIN_VBUS 2
 #define PIN_GPS_TX 3          // GPS sends, we listen, 9600 baud
@@ -14,7 +21,11 @@
 #define PIN_LORA_SCK 12
 #define PIN_LCD_CS 13
 #define PIN_LORA_MOSI 14
+#if BOARD >= 18
+#define PIN_TOUCH_INT 15      // low while someone presses. Not needed: the software asks the touch chip itself
+#else
 #define PIN_BAY_ON 15
+#endif
 #define PIN_LORA_MISO 21
 #define PIN_LORA_DIO0 38
 #define PIN_LCD_BL 39

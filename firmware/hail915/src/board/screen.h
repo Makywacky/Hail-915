@@ -1,28 +1,75 @@
-// MSP4031: ST7796S screen and FT6336U touch.
+// The 4 inch screen, 320 x 480. Boards up to v17: MSP4031, ST7796S with FT6336U touch. Board v18: bare panel, ILI9488 or ST7796, with NS2009 resistive touch.
 #pragma once
 #include <Arduino.h>
 #include <SPI.h>
 #include <Wire.h>
 #include "pins.h"
+#include "../core/press.h"
 struct Screen {
   SPIClass& spi; explicit Screen(SPIClass& s) : spi(s) {} bool was = false; int lx = 0, ly = 0;
-  void cmd(uint8_t c, const uint8_t* d = nullptr, size_t n = 0) { spi.beginTransaction(SPISettings(40000000, MSBFIRST, SPI_MODE0)); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_LCD_DC, LOW); spi.transfer(c); digitalWrite(PIN_LCD_DC, HIGH); if (n) spi.writeBytes(d, n); digitalWrite(PIN_LCD_CS, HIGH); spi.endTransaction(); }
+#ifdef LCD_ILI9488
+  static constexpr uint32_t HZ = 27000000; static constexpr int BYTES = 3;      // over SPI this chip only takes 18-bit colour
+#else
+  static constexpr uint32_t HZ = 40000000; static constexpr int BYTES = 2;
+#endif
+#if BOARD >= 18
+  static constexpr uint8_t TOUCH = 0x48; Press press; Calib calib;
+#else
+  static constexpr uint8_t TOUCH = 0x38;
+#endif
+  uint16_t* shown = nullptr; bool all = true;              // what the panel shows now. Only the lines that changed are sent
+  void cmd(uint8_t c, const uint8_t* d = nullptr, size_t n = 0) { spi.beginTransaction(SPISettings(HZ, MSBFIRST, SPI_MODE0)); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_LCD_DC, LOW); spi.transfer(c); digitalWrite(PIN_LCD_DC, HIGH); if (n) spi.writeBytes(d, n); digitalWrite(PIN_LCD_CS, HIGH); spi.endTransaction(); }
   void begin() {
     pinMode(PIN_LCD_CS, OUTPUT); digitalWrite(PIN_LCD_CS, HIGH); pinMode(PIN_LCD_DC, OUTPUT); delay(150);
+#ifdef LCD_ILI9488                                         // values as in TFT_eSPI
+    static const uint8_t I[] = {0xE0,15,0x00,0x03,0x09,0x08,0x16,0x0A,0x3F,0x78,0x4C,0x09,0x0A,0x08,0x16,0x1A,0x0F, 0xE1,15,0x00,0x16,0x19,0x03,0x0F,0x05,0x32,0x45,0x46,0x04,0x0E,0x0D,0x35,0x37,0x0F, 0xC0,2,0x17,0x15, 0xC1,1,0x41,
+      0xC5,3,0x00,0x12,0x80, 0x36,1,0x48, 0x3A,1,0x66, 0xB0,1,0x00, 0xB1,1,0xA0, 0xB4,1,0x02, 0xB6,3,0x02,0x02,0x3B, 0xB7,1,0xC6, 0xF7,4,0xA9,0x51,0x2C,0x82};
+#else
     static const uint8_t I[] = {0xF0,1,0xC3, 0xF0,1,0x96, 0x36,1,0x48, 0x3A,1,0x55, 0xB4,1,0x01, 0xB7,1,0xC6, 0xE8,8,0x40,0x8A,0x00,0x00,0x29,0x19,0xA5,0x33, 0xC1,1,0x06, 0xC2,1,0xA7, 0xC5,1,0x18,
       0xE0,14,0xF0,0x09,0x0B,0x06,0x04,0x15,0x2F,0x54,0x42,0x3C,0x17,0x14,0x18,0x1B, 0xE1,14,0xE0,0x09,0x0B,0x06,0x04,0x03,0x2B,0x43,0x42,0x3B,0x16,0x14,0x17,0x1B, 0xF0,1,0x3C, 0xF0,1,0x69};
-    cmd(0x01); delay(120); cmd(0x11); delay(120); for (size_t i = 0; i < sizeof I; i += 2 + I[i + 1]) cmd(I[i], I + i + 2, I[i + 1]); delay(20); cmd(0x29);
-    ledcAttach(PIN_LCD_BL, 5000, 8); light(200); Wire.begin(PIN_SDA, PIN_SCL, 400000);
+#endif
+    cmd(0x01); delay(120); cmd(0x11); delay(120); for (size_t i = 0; i < sizeof I; i += 2 + I[i + 1]) cmd(I[i], I + i + 2, I[i + 1]);
+#ifdef LCD_INVERT
+    cmd(0x21);                                             // some panels show every colour as its opposite: build with -DLCD_INVERT
+#endif
+    delay(20); cmd(0x29);
+    ledcAttach(PIN_LCD_BL, 5000, 8); light(200); Wire.begin(PIN_SDA, PIN_SCL, 400000); all = true; was = false; if (!shown) shown = (uint16_t*)ps_malloc(W * H * 2);
+#if BOARD >= 18
+    press.reset();
+#endif
   }
   void light(int v) { ledcWrite(PIN_LCD_BL, v); }
   void show(const uint16_t* px) {
-    static const uint8_t x[] = {0, 0, 1, 0x3F}, y[] = {0, 0, 1, 0xDF}; cmd(0x2A, x, 4); cmd(0x2B, y, 4);
-    spi.beginTransaction(SPISettings(40000000, MSBFIRST, SPI_MODE0)); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_LCD_DC, LOW); spi.transfer(0x2C); digitalWrite(PIN_LCD_DC, HIGH);
-    for (int r = 0; r < 480; r += 8) spi.writePixels(px + r * 320, 320 * 8 * 2); digitalWrite(PIN_LCD_CS, HIGH); spi.endTransaction();
+    constexpr int STEP = 8; constexpr size_t N = W * STEP;
+    for (int r = 0; r < H;) {
+      if (shown && !all && !memcmp(px + r * W, shown + r * W, N * 2)) { r += STEP; continue; }
+      int e = r + STEP; while (e < H && (!shown || all || memcmp(px + e * W, shown + e * W, N * 2))) e += STEP;
+      uint8_t x[] = {0, 0, (W - 1) >> 8, (W - 1) & 255}, y[] = {(uint8_t)(r >> 8), (uint8_t)r, (uint8_t)((e - 1) >> 8), (uint8_t)(e - 1)}; cmd(0x2A, x, 4); cmd(0x2B, y, 4);
+      spi.beginTransaction(SPISettings(HZ, MSBFIRST, SPI_MODE0)); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_LCD_DC, LOW); spi.transfer(0x2C); digitalWrite(PIN_LCD_DC, HIGH);
+      for (; r < e; r += STEP) {
+        const uint16_t* p = px + r * W; if (shown) memcpy(shown + r * W, p, N * 2);
+#ifdef LCD_ILI9488
+        static uint8_t b[N * 3]; uint8_t* o = b; for (size_t i = 0; i < N; i++) { uint16_t c = p[i]; *o++ = c >> 8 & 0xF8; *o++ = c >> 3 & 0xFC; *o++ = c << 3; } spi.writeBytes(b, sizeof b);
+#else
+        spi.writePixels(p, N * 2);
+#endif
+      }
+      digitalWrite(PIN_LCD_CS, HIGH); spi.endTransaction();
+    }
+    all = false;
   }
-  int touch(int& x, int& y) {                              // -1 nothing, 0 down, 1 move, 2 up
-    Wire.beginTransmission(0x38); Wire.write(0x02); if (Wire.endTransmission(false) || Wire.requestFrom(0x38, 5) != 5) return -1; uint8_t b[5]; for (uint8_t& v : b) v = Wire.read();
+  // -1 nothing, 0 down, 1 move, 2 up
+#if BOARD >= 18
+  int read(uint8_t what) { Wire.beginTransmission(TOUCH); Wire.write(what); if (Wire.endTransmission(false) || Wire.requestFrom(TOUCH, (uint8_t)2) != 2) return 0; int h = Wire.read(), l = Wire.read(); return l & 15 ? 0 : h << 4 | l >> 4; }
+  int touch(int& x, int& y) {                              // pressure first, and once more at the end: only then the two in between are sure
+    int z = read(0xE0), a = 0, b = 0; if (z >= Press::HOLD) { a = read(0xC0); b = read(0xD0); z = min(z, read(0xE0)); } int k = press.feed(z, a, b);
+    if (k >= 0) { x = constrain((int)calib.x(press.x, press.y), 0, W - 1); y = constrain((int)calib.y(press.x, press.y), 0, H - 1); } return k;
+  }
+#else
+  int touch(int& x, int& y) {
+    Wire.beginTransmission(TOUCH); Wire.write(0x02); if (Wire.endTransmission(false) || Wire.requestFrom(0x38, 5) != 5) return -1; uint8_t b[5]; for (uint8_t& v : b) v = Wire.read();
     int n = b[0] & 15; if (n == 0 || n > 2) { if (!was) return -1; was = false; x = lx; y = ly; return 2; }
     lx = x = constrain((b[1] & 15) << 8 | b[2], 0, 319); ly = y = constrain((b[3] & 15) << 8 | b[4], 0, 479); int k = was ? 1 : 0; was = true; return k;
   }
+#endif
 };
