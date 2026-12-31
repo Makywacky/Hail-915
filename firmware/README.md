@@ -32,9 +32,17 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - **Signal page**, in Settings: the noise on each of the 50 channels, how strong each friend comes in, and how many damaged packets were repaired. With it you can tell a noisy place from a bad antenna.
 
 ## Put it on an ESP32-S3
-**Ready-made file** (boards v12 to v17, not v18): `python -m esptool --chip esp32s3 write_flash 0x0 hail-915-full.bin`
+**Ready-made files:** `python -m esptool --chip esp32s3 write_flash 0x0 FILE`, with the file that fits your board. The wrong one does no good: the pins differ.
 
-**Board v18** (a draft, not final): the ready-made file does not fit it. Build with `-DBOARD=18`, for example `arduino-cli compile -b esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi --build-property "compiler.cpp.extra_flags=-DBOARD=18" hail915`. Add `-DLCD_ST7796` if the screen has that chip instead of the ILI9488, and `-DLCD_INVERT` if all colours come out as their opposites. At the first start it asks you to press four crosses, because resistive touch has to be adjusted once. To do that again, hold a finger still on the screen for 15 seconds. With the screen off only the buttons wake it, so a pocket cannot. The memory card may be taken out and put back while the Hail is on. None of this has been tried on a real panel.
+| Board | Screen chip | File |
+| --- | --- | --- |
+| v12 to v17 | ST7796S (MSP4031) | `hail-915-full.bin` |
+| v18 | ILI9488 | `hail-915-board18-ili9488.bin` |
+| v18 | ST7796 | `hail-915-board18-st7796.bin` |
+
+If the picture on a v18 is garbled or keeps scrolling, try the other v18 file.
+
+**Board v18** (a draft, not final): to build it yourself, use `-DBOARD=18`, for example `arduino-cli compile -b esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi --build-property "compiler.cpp.extra_flags=-DBOARD=18" hail915`. Add `-DLCD_ST7796` if the screen has that chip instead of the ILI9488, and `-DLCD_INVERT` if all colours come out as their opposites. At the first start it asks you to press four crosses, because resistive touch has to be adjusted once. To do that again, hold a finger still on the screen for 15 seconds. With the screen off only the buttons wake it, so a pocket cannot. The memory card may be taken out and put back while the Hail is on. None of this has been tried on a real panel.
 
 **Arduino IDE:** install "esp32 by Espressif" 3.2.0, open `hail915/hail915.ino`, choose ESP32S3 Dev Module and set: USB CDC On Boot = Enabled, Flash Size = 16MB, Partition Scheme = 16M Flash (3MB APP/9.9MB FATFS), PSRAM = OPI PSRAM. No other libraries needed.
 
@@ -230,6 +238,7 @@ That is worth about 1 dB, so a little more range, and far fewer texts that hang 
 
 - **Standby:** after 3 minutes without use, the screen, GPS and SD card lose power and the radio and ESP32 sleep. Every 0.3 s the radio listens for 66 ms on the wake channel this unit chose and told its friends about in every packet.
 - **Waking someone:** one 0.385 s burst of plain chirps on their wake channel, then a call packet that also sets their clock. If you missed their last wake channel, or it is jammed, a fixed spare channel per radio number works too. That took half of them about 1.5 minutes in simulation, at worst 7. Standby does not start while charging or sharing a live position.
+- **First text after a standby, without GPS,** to a friend who stayed awake: typically 11 s when the clock kept good time (was 49), 34 s when it was up to 1% off (was 40), simulated. The Hail now listens for the answer in its own rhythm first, and a friend who hears it searching tells it that it has found them.
 - **After a long standby** the sleeper's own clock can be far off. It checks a call against the time in the call itself, so it still knows the label its friend uses for it.
 - **Battery in standby (calculated, never measured):** about 6 mA, so about 9 days on 1500 mAh, or 6 on a BL-5C of 1000 mAh.
 - **The channel order is not secret.** It protects against interference and simple jammers, not against someone who has this code.

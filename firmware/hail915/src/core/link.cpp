@@ -89,7 +89,8 @@ void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n, int whi
   baseSlot = slot; sending = true; sentAt = now; baseSp = sp; sendMs = airMs(n, sp); packets++; if (sp == LONG) expectUntil = now + sendMs + 30000; phy.send(pieceChannel(slot, 0, sp), sp, b, n);
 }
 void Link::sent(uint32_t ms) {
-  clock(ms); sending = calling = false; longUntil = baseSp == LONG && wantAnswer ? now + 2300 : 0; if (wantAnswer && !lost() && now >= seekUntil && probeAt < now + 2300) probeAt = now + 2300; wantAnswer = false;      // no search call over the answer
+  clock(ms); sending = calling = false; longUntil = baseSp == LONG && wantAnswer ? now + 2300 : 0; if (wantAnswer && answersTill < now + 2300) answersTill = now + 2300;      // the answer comes in our own rhythm: do not wait on a friend's meeting channel now
+  if (wantAnswer && !lost() && now >= seekUntil && probeAt < now + 2300) probeAt = now + 2300; wantAnswer = false;      // no search call over the answer
   waitUntil = now + (baseSp == FAST || baseSp == CLEAR ? 10 : 60 + phy.rnd() % 240);
   listenNow();
 }
@@ -157,6 +158,7 @@ size_t Link::received(uint32_t ms, uint8_t* p, size_t n) {
   if (same && n == STAMP && alone() && mine >= 200) meets++;      // they have come over to our rhythm
   if (n > STAMP || same) heardAt = now; silent = 0; seekUntil = 0;
   if (same) {
+    if (n == STAMP && theirs >= 200 && !leaving && !replies && now >= tellFrom) { tellFrom = now + 5000 + phy.rnd() % 3000; replies = 1; replyOff = offset; replyAt = now + phy.rnd() % 900; }      // they are searching and do not know that they have found us
     if (!leaving) { if (theirs < mine) { if (gps) { if (mine > 1) adopt(off, theirs); } else adopt(off, theirs); } else if (theirs == 0 && mine == 0 && dist(diff) > 8) offset += diff / 4; }
   } else {
     bool follow = theirs < 200 ? theirs < mine : mine >= 200 && off > offset;            // GPS time wins, then the older rhythm
