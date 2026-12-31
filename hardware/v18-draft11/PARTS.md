@@ -1,9 +1,9 @@
-# Hail 915 v18 draft 10: parts list, 31 December 2026
+# Hail 915 v18 draft 11: parts list, 31 December 2026
 Canadian dollars, before tax and shipping. US$1 = C$1.4426. Not ordered, not built.
 
 | For one messenger | Exactly this | Where | Price | |
 | --- | --- | --- | --- | --- |
-| Board, small parts soldered on | v18 draft 10, 5 boards with 2 assembled, C$115 shared by two | JLCPCB | 57.50 | see QUOTE.md |
+| Board, small parts soldered on | v18 draft 11, 5 boards with 2 assembled, C$115 shared by two | JLCPCB | 57.50 | see QUOTE.md |
 | Screen | LiangHaoCai "320x480 SPI Module 4.0/3.95 Inch", version "LCD With Touch, No PCB", ILI9488, resistive | AliExpress | 22.79 (18.18 each from 3) | seen |
 | Radio | EBYTE E32-900M30S (not the T version) | AliExpress | 12.99 | seen |
 | Battery | BL-5C, 3.7 V, 1000 mAh, 53 x 34 x 5.7 mm; pack of 2 | eBay.ca or Amazon.ca | 11.00 | seen, with shipping |

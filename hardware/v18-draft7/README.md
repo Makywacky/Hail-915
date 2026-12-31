@@ -1,6 +1,6 @@
 # Hail 915 board v18 draft 7 and case v9, 31 December 2026
 
-> **Replaced** by [board v18 draft 10](../v18-draft10/) and [case v10](../case-v10/).
+> **Replaced** by [board v18 draft 11](../v18-draft11/) and [case v11](../case-v11/).
 
 > **UNBUILT DRAFT.** Nobody has made or tested this board or this case. It is here to be looked at and checked. There are no factory files on purpose.
 

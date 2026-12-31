@@ -1,4 +1,4 @@
-# Price check, board v18 draft 10, 31 December 2026
+# Price check, board v18 draft 11, 31 December 2026
 US$1 = C$1.4426. Nothing was ordered or put in a cart.
 
 | | 2 assembled | 5 assembled | How sure |
@@ -13,10 +13,10 @@ The assembly line holds the setup (US$8.18), stencil (US$1.53), 12 part types wi
 
 ## Get the exact board price (about 5 minutes)
 1. Sign in at https://cart.jlcpcb.com/quote and set "Ship to" to Canada.
-2. Add gerber file: `factory-files/hail-915-v18-draft10-gerbers.zip`.
+2. Add gerber file: `factory-files/hail-915-v18-draft11-gerbers.zip`.
 3. Set: 4 layers, 5 boards, thickness 1.0 mm, green, HASL with lead. Leave the rest as it is.
 4. Turn on PCB Assembly: Economic, top side, quantity 2 (then look again with 5).
-5. Next, then upload `hail-915-v18-draft10-bom.csv` and `hail-915-v18-draft10-placement.csv`.
+5. Next, then upload `hail-915-v18-draft11-bom.csv` and `hail-915-v18-draft11-placement.csv`.
 6. The quote page then shows parts, assembly and shipping. Look at Account > Coupons too.
 
 ## Get the exact case price

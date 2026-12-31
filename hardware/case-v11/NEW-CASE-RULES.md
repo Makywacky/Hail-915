@@ -1,11 +1,11 @@
-# What a new case must respect (board v18 draft 10)
-Start from `hail-915-case-v10.step` (case only, five editable solids) or `hail-915-case-v10-with-parts.step` (with everything inside, to check against).
+# What a new case must respect (board v18 draft 11)
+Start from `hail-915-case-v11.step` (case only, five editable solids) or `hail-915-case-v11-with-parts.step` (with everything inside, to check against).
 
 **Coordinates, in mm:** x to the right seen from the front (0 = left inner wall), y down from the inner top (in the STEP file y is negative), z toward the viewer. The front face of the board is z = 0. All parts of the board are on its back.
 
 | Thing | x | y | z |
 | --- | --- | --- | --- |
-| Outside of the case now | -1.5 to 63.5 | -1.5 to 110.1 | -6.75 to 4.35 |
+| Outside of the case now | -1.5 to 63.5 | -2.5 at the antenna, else -1.5, to 110.1 | -6.75 to 4.35 |
 | Board, 1.0 mm thick, L-shaped | 0.7 to 61.65 | 9.3 to 108.3 | -1.0 to 0 |
 | Cut-out of the board for the battery | 25.7 to 61.65 | 9.3 to 53.5 | |
 | Cut-out of the board for the antenna socket | 0.7 to 11.0 | 9.3 to 12.3 | |
@@ -25,8 +25,8 @@ Start from `hail-915-case-v10.step` (case only, five editable solids) or `hail-9
 | Opening | Where |
 | --- | --- |
 | USB-C | bottom wall, centre x 13.4, z -2.64, hole 9.6 x 3.9, wider outside for the plug |
-| Antenna socket | top wall, x 4.9, z -0.85, hole 6.4 |
-| Talk button | left wall, y 69.4, z -2.25 |
+| Antenna socket | top wall, x 4.9, z -0.85, hole 6.4, wall 2.5 thick there, inner end held at y 7 to 9.4 |
+| Talk button | left wall, y 69.4, z -2.25, 11 x 2.3 |
 | Power button | right wall, y 63.7, z -2.25 |
 | Reset pin hole | right wall, y 72.2, 1.4 mm |
 | Charge light | left wall, y 102.1, z -1.45, 1.6 mm |
@@ -35,6 +35,8 @@ Start from `hail-915-case-v10.step` (case only, five editable solids) or `hail-9
 
 **Rules**
 - The board has no screw holes. It is held at its edges: on the front at the top edge and both bottom corners, on the back by the cover.
+- Copies of the BL-5C can be up to about 5.9 mm thick. Leave that much room.
+- An 11 cm antenna is a long lever: about 5 N at its tip loads the wall around the socket with roughly 16 MPa at 2.5 mm thickness and 44 MPa at 1.5 mm.
 - Leave at least 0.3 mm around the board and glass, and 0.1 mm around the battery.
 - Keep a thin plastic sheet (0.25 mm) between the battery and the back of the screen.
 - The springs push the battery up with about 1.4 N. The case, not the solder joints, has to take the battery's weight in a drop, so support the battery on all sides.

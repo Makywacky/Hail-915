@@ -12,12 +12,15 @@ def run(*a):
     r=subprocess.run(a,capture_output=True,text=True); assert r.returncode==0,(a,r.stderr[-400:],r.stdout[-400:])
 run('kicad-cli','pcb','export','gerbers',tmp,'-l',L,'--subtract-soldermask','-o',g+'/'); run('kicad-cli','pcb','export','drill',tmp,'--excellon-separate-th','-o',g+'/')
 ROT={'MSOP-10_NS2009':270,'SOT-23':180,'SOT-23-5':180,'SOT-23-5_DYD_ThermalPad':180,'SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm_ThermalVias':270,'HSOP-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.1mm_ThermalVias':270}
+# measured against the factory's own footprints (pads matched by number): extra turn and offset of these parts
+ROTC={'C427391':270,'C22399950':270,'C919459':180,'C5203985':270}; OFF={'C225713':(0,-.1),'C49260564':(-.08,-.17),'C3171752':(0,-.26)}
+LC={r:x['LCSC Part #'] for x in csv.DictReader(open(bom)) for r in x['Designator'].split(',')}
 refs=[r for x in csv.DictReader(open(bom)) for r in x['Designator'].split(',')]; assert len(refs)==len(set(refs))
 with open(out+'/TEST-placement.csv','w') as o:
     o.write('Designator,Mid X,Mid Y,Layer,Rotation\n')
     for r in refs:
         f=b.FindFootprintByReference(r); assert f and f.GetLayer()==pcbnew.F_Cu,r
-        q=f.GetPosition(); o.write(f"{r},{q.x/m:.4f}mm,{-q.y/m:.4f}mm,Top,{(f.GetOrientationDegrees()+ROT.get(str(f.GetFPID().GetLibItemName()),0))%360:.1f}\n")
+        q=f.GetPosition(); h=math.radians(f.GetOrientationDegrees()); dx,dy=OFF.get(LC[r],(0,0)); q=pcbnew.wxPoint(int(q.x+(dx*math.cos(h)+dy*math.sin(h))*m),int(q.y+(-dx*math.sin(h)+dy*math.cos(h))*m)); o.write(f"{r},{q.x/m:.4f}mm,{-q.y/m:.4f}mm,Top,{(f.GetOrientationDegrees()+ROTC.get(LC[r],ROT.get(str(f.GetFPID().GetLibItemName()),0)))%360:.1f}\n")
 left=[f.GetReference() for f in b.GetFootprints() if f.GetReference() not in refs]
 open(out+'/TEST-parts.csv','w').write(open(bom).read())
 with zipfile.ZipFile(out+'/TEST-gerbers.zip','w',zipfile.ZIP_DEFLATED) as z:

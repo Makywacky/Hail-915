@@ -96,4 +96,4 @@ for grp,refs in groups.items():
         extra=set(nets)-{q[0] for q in ps}
         assert not extra,(ref,'extra pins',extra,[q[0] for q in ps])
     print(grp,'ends y',y+rowh)
-open('hail-915-v18.kicad_sch','w').write(f'(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A0") (title_block (title "Hail 915 mainboard") (rev "v18 draft 10") (date "2026-12-31")) (lib_symbols {" ".join(libs.values())}) {" ".join(body)} (sheet_instances (path "/" (page "1"))))')
+open('hail-915-v18.kicad_sch','w').write(f'(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A0") (title_block (title "Hail 915 mainboard") (rev "v18 draft 11") (date "2026-12-31")) (lib_symbols {" ".join(libs.values())}) {" ".join(body)} (sheet_instances (path "/" (page "1"))))')
