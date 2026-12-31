@@ -33,19 +33,21 @@ object Hail : LinkEvents {
     var texts by mutableIntStateOf(0); private set                       // goes up when a text came in or changed
     var problem by mutableStateOf<String?>(null)
     var chosen by mutableStateOf<String?>(null); private set
+    var visible = false                                                  // the app is on screen
     var openChat: Int? = null                                            // on screen now, so no notification
     var arrived: (Contact?, Wired) -> Unit = { _, _ -> }
+    var asked: (Contact) -> Unit = {}                                    // someone new wants to be friends
     var changed: () -> Unit = {}
     private var contactsAt = 0L
     var standbyAt by mutableLongStateOf(0L); private set                 // when the Hail will disconnect for standby (elapsedRealtime), 0 = not soon
     var asleep by mutableStateOf(false); private set                     // it told us before it went
     private val drafts = mutableStateMapOf<String, String>(); private val draftFile by lazy { app.getSharedPreferences("drafts", Context.MODE_PRIVATE) }
-    private val unanswered = ArrayDeque<Pair<Int, String>>(); private var stayedAt = 0L
+    private val unanswered = ArrayDeque<Pair<Int, String>>(); private var stayedAt = 0L; private val returned = ArrayList<Pair<Int, String>>()
 
     // Half-typed texts are kept at every letter, so nothing is lost when the Hail, the app or the phone stops.
     fun draft(n: Int) = drafts["$me/$n"] ?: ""
     fun draft(n: Int, s: String) { val k = "$me/$n"; if (s.isEmpty()) drafts.remove(k) else drafts[k] = s; draftFile.edit().run { if (s.isEmpty()) remove(k) else putString(k, s) }.apply() }
-    private fun putBack(n: Int, s: String) { val d = draft(n); draft(n, if (d.isBlank()) s else "$s\n$d") }
+    fun putBack(n: Int, s: String) { val d = draft(n); draft(n, if (d.isBlank()) s else "$s\n$d") }
 
     fun begin(c: Context) {
         app = c.applicationContext; store = Store(app); chosen = prefs.getString("address", null)
@@ -58,7 +60,7 @@ object Hail : LinkEvents {
     val me get() = info?.number ?: 0
     val connected get() = status == Status.CONNECTED
 
-    fun choose(address: String) { drop(); if (address != chosen) { info = null; contacts = emptyList(); prefs.edit().clear().putString("address", address).apply() }; chosen = address; first = true; problem = null; LinkService.start(app); connect() }
+    fun choose(address: String) { drop(); if (address != chosen) { info = null; contacts = emptyList(); prefs.edit().clear().putString("address", address).apply() }; chosen = address; first = true; tries = 0; returned.clear(); problem = null; LinkService.start(app); connect() }
     fun forget() { drop(); chosen = null; info = null; contacts = emptyList(); nearby = emptyList(); status = Status.NONE; problem = null; prefs.edit().clear().apply(); app.stopService(Intent(app, LinkService::class.java)); changed() }
     private fun drop() { standbyAt = 0; asleep = false; giveBack(); main.removeCallbacksAndMessages(null); link?.close(); link = null }
     fun connect() {
@@ -71,7 +73,10 @@ object Hail : LinkEvents {
     fun bluetoothChanged(on: Boolean) { if (chosen == null || chosen!!.startsWith("tcp:")) return; if (on) { if (link == null) { main.removeCallbacksAndMessages(null); connect() } } else { link?.close(); link = null; lost(Lost.BLUETOOTH_OFF) } }
 
     /** Texts that the Hail never confirmed go back into the box. */
-    private fun giveBack() { if (unanswered.isEmpty()) return; for ((n, s) in unanswered.reversed()) putBack(n, s); unanswered.clear(); problem = "The Hail disconnected before your text was sent. It is back in the text box." }
+    private fun giveBack() { if (unanswered.isEmpty()) return; for ((n, s) in unanswered.reversed()) putBack(n, s); returned += unanswered; unanswered.clear(); problem = "The Hail disconnected before your text was sent. It is back in the text box." }
+
+    /** The Hail did take that text and only its answer got lost: out of the box again, so that nobody sends it twice. */
+    private fun takenAfterAll(m: Wired) { val r = returned.firstOrNull { it.first == m.number && plain(it.second) == m.text } ?: return; returned -= r; val d = draft(r.first); if (d == r.second || d.startsWith(r.second + "\n")) draft(r.first, d.removePrefix(r.second).removePrefix("\n")) }
 
     // ---- from the link
     override fun pairing() { status = Status.PAIRING; problem = null; changed() }
@@ -97,11 +102,10 @@ object Hail : LinkEvents {
     private fun take(d: FromHail?, old: Boolean) {
         when (d) {
             is InfoFrame -> { info = d.info; if (!old && status != Status.CONNECTED) { status = Status.CONNECTED; asleep = false; changed() } }
-            is ContactsFrame -> { contacts = d.list; openChat?.let { read(it) } }
+            is ContactsFrame -> { val had = contacts; contacts = d.list; if (!old) for (c in d.list) { val before = had.firstOrNull { it.number == c.number }?.state; if (c.state == Friendship.ASKS_ME && before != c.state) asked(c) else if (c.state != Friendship.ASKS_ME && before == Friendship.ASKS_ME) LinkService.clear(app, c.number) }; openChat?.let { read(it) } }
             is NearbyFrame -> nearby = d.list
             is MessageFrame -> if (me != 0) {
-                if (d.m.state != Sent.INCOMING) unanswered.remove(d.m.number to d.m.text)
-                val new = store.put(me, d.m, System.currentTimeMillis()); texts++; val c = find(d.m.number)
+                val new = store.put(me, d.m, System.currentTimeMillis()); texts++; val c = find(d.m.number); if (new && d.m.state != Sent.INCOMING) takenAfterAll(d.m)
                 if (new && d.m.state == Sent.INCOMING && d.m.number != openChat && (!d.m.old || (c?.unread ?: 0) > 0)) arrived(c, d.m)
             }
             is WifiFrame -> Maps.hailSays(d.w)

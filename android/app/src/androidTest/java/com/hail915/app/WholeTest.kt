@@ -46,7 +46,8 @@ class WholeTest {
             ui.onNodeWithTag("HAIL").performClick(); see("Your number"); shot("hail"); ui.onNodeWithText("Always awake for others").performScrollTo(); shot("hail-relay"); inst.runOnMainSync { Hail.relay(2) }; ui.waitUntil(8000) { Hail.info?.relay == 2 }; inst.runOnMainSync { Hail.relay(1) }; ui.waitUntil(8000) { Hail.info?.relay == 1 }; ui.onNodeWithText("Change name").performScrollTo(); ui.onNodeWithText("Change name").performClick(); ui.onNodeWithTag("name").performTextReplacement("Max W"); ui.onNodeWithText("Save").performClick(); ui.waitUntil(10000) { Hail.info?.name == "Max W" }
             // a text that arrives while the app is not on screen
             inst.runOnMainSync { Hail.text(Hail.contacts.first { it.name == "Alex" }.number, "Are you there?") }; device.pressHome(); device.openNotification()
-            assertTrue("notification", device.wait(Until.hasObject(By.textContains("Copy: Are you there?")), 30000)); shot("notification"); device.pressBack(); device.pressHome()
+            assertTrue("notification", device.wait(Until.hasObject(By.textContains("Copy: Are you there?")), 30000)); shot("notification"); inst.runOnMainSync { LinkService.asks(inst.targetContext, Hail.contacts.first().copy(number = 1234567, name = "Robin", state = Friendship.ASKS_ME)) }
+            assertTrue("request", device.wait(Until.hasObject(By.textContains("Robin wants to be friends")), 10000)); inst.runOnMainSync { LinkService.clear(inst.targetContext, 1234567) }; device.pressBack(); device.pressHome()
         }
         // the connection comes back by itself, and nothing is stored twice
         val before = Hail.store.chat(Hail.me, Hail.contacts.first { it.name == "Alex" }.number).size; inst.runOnMainSync { Hail.choose("tcp:10.0.2.2:9150") }; Thread.sleep(500); ui.waitUntil(20000) { Hail.connected }; Thread.sleep(3000)

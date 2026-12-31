@@ -50,7 +50,7 @@ private fun pin(c: Context, letter: String, color: Int, old: Boolean): BitmapDra
     Box(Modifier.fillMaxSize().clipToBounds()) {
         AndroidView({ map }, Modifier.fillMaxSize(), update = { m ->
             m.overlays.clear(); fun mark(p: Place, icon: BitmapDrawable, tap: () -> Unit) = m.overlays.add(Marker(m).apply { position = GeoPoint(p.lat, p.lon); this.icon = icon; setAnchor(.5f, .5f); setInfoWindow(null); setOnMarkerClickListener { _, _ -> tap(); true } })
-            for (f in friends) mark(f.place!!, pin(c, f.title.first().uppercase(), faceColor(f.number).toArgb(), !f.live)) { picked = f.number }; if (me != null) mark(me, pin(c, "Me", Hot.toArgb(), false)) { picked = 0 }; m.invalidate()
+            for (f in friends) mark(f.place!!, pin(c, initial(f.title), faceColor(f.number).toArgb(), !f.live)) { picked = f.number }; if (me != null) mark(me, pin(c, "Me", Hot.toArgb(), false)) { picked = 0 }; m.invalidate()
         })
         Text("© OpenStreetMap contributors", Modifier.align(Alignment.BottomStart).background(Ink.copy(alpha = .7f)).padding(6.dp, 3.dp), fontSize = 11.sp)
         Column(Modifier.align(Alignment.TopEnd).padding(14.dp), Arrangement.spacedBy(10.dp)) {

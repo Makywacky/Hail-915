@@ -23,7 +23,6 @@ private fun size(tiles: Long) = (tiles * TILE_BYTES / 1_000_000).let { if (it < 
 /** Maps for the Hail: download, send, update, remove. area is what the map shows now. */
 @Composable fun MapsPage(area: Area, close: () -> Unit) {
     var making by rememberSaveable { mutableStateOf(false) }; BackHandler { if (making) making = false else close() }
-    LaunchedEffect(Maps.said) { Maps.said?.let { Maps.said = null; Hail.problem = it } }
     Surface(Modifier.fillMaxSize(), color = Ink) { Column {
         Row(Modifier.fillMaxWidth().padding(6.dp, 10.dp, 12.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) { IconButton({ if (making) making = false else close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }; Text(if (making) "New map" else "Maps on your Hail", fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp, 6.dp, 20.dp, 24.dp)) {
