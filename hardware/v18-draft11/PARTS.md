@@ -32,8 +32,6 @@ With 2 messengers, 3 blank boards are left over for soldering practice. Choose o
 | --- | --- |
 | all 97 small parts: chips, resistors, capacitors, diodes, buttons, microphone, screen connector, card slot, battery springs | USB-C socket, ESP32-S3, radio, 5 GPS joints, 2 speaker wires, 2 motor wires |
 
-The USB-C socket and the ESP32 are the hardest joints. JLCPCB stocks both (C165948 and C2913202) and could fit them as well: about C$13 more for 2 messengers, C$20 more for 5, by calculation. The factory files here do not do that yet.
-
 ## 4. On the table
 Soldering iron with a fine tip, 0.5 mm solder, flux, solder braid, tweezers, multimeter, USB-C cable, small screwdriver, thin glue, epoxy. A bench supply with a current limit helps a lot. For step 2 of the first power-up: one 1 kohm resistor.
 
