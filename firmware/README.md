@@ -118,7 +118,7 @@ Open a friend's chat (or use the last one) and hold **Talk**. Settings, on the M
 - **Not heard live?** If the friend gets less than 60% of it, or cannot be reached live, the whole recording goes out as a voice message by itself. This only works up to 39 s, and not after it switched to the clear sound.
 - **Two kinds of sound:** Far is Codec2 at 1300 bit/s, robotic. Clear is Opus at 6000 bit/s, close to a phone call. It starts with Far. The listener's Hail measures the signal and asks for Clear when it is strong, and for Far again when pieces get lost.
 - **Lost pieces** are bridged with a short fading sound. In Clear, a sixth packet can replace any one of the five others in the same second. In Far, the good parts of a damaged packet are still used.
-- Speech goes straight to the friend, never through others. Texts wait until the talking is over.
+- Speech goes straight to the friend, never through others. Texts wait until the talking is over, but go in between the parts of a voice message.
 
 Simulated, two Hails, 8 conversations of each kind with several sets of random numbers:
 
@@ -130,7 +130,7 @@ Simulated, two Hails, 8 conversations of each kind with several sets of random n
 | Clear stops working halfway | 77 to 87% | 3 to 5 s | about 2 to 3 s |
 | 5 of 50 channels jammed | 59 to 74% | 4 to 9 s | about 2 to 3 s |
 
-Now and then an answer is not heard live and arrives as a voice message instead. The microphone, the speaker and the speed of the compressors have never been tried on a real ESP32. The serial log counts frames that took too long.
+Short talks of 2 to 5 s, simulated nearby: heard live 99.9% of the time, 97% after more than 3 quiet minutes, first word after 4 s. When the friend's Hail is asleep 96%, first word typically after 13 s. The others arrive as a voice message. The microphone, the speaker and the speed of the compressors have never been tried on a real ESP32. The serial log counts frames that took too long.
 
 `tools/get_codecs.py` makes `src/codec2` and `src/opus` from the original projects.
 
@@ -146,10 +146,12 @@ If no 4 inch screen answers, a 0.96 inch 128 x 64 SSD1306 OLED shows the pairing
 | CS | GPIO13 | | | |
 
 ## Radio
-Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, all versions from v8 understand each other's texts, but only v10 and newer can talk live.
+Set in `hail915/src/core/link.h` and `hail915/src/board/radio.h`. All messengers must match, and all need v17: since then the far mode has another channel order, so v16 and older are not heard.
 
 - **Hopping:** 50 channels from 902.75 to 927.25 MHz. Everyone changes channel together every second, and packets also hop while they are sent. No unit uses one channel for more than 0.4 s in 20 s.
-- **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation this took about half a minute, at worst under 3 minutes.
+- **Shared time:** from GPS. Without GPS, units call on random channels until they find each other. In simulation half of them needed under 25 s, 9 of 10 about a minute, and a rare one 8 minutes.
+- **Kept over a restart:** the shared time stays in the memory that survives a restart and being switched off, and the search starts around it. Simulated first text without GPS: after 1 minute off half are there within 3 s, after 5 minutes 18 s, after hours about 1 to 1.5 minutes. To be checked on a real board.
+- **Far mode order:** a packet walks through a shuffled list, and the next one starts 47 places further. So long packets can follow each other every 3 s without waiting for the 0.4 s limit. A 39 s voice message out of fast range takes about 2 minutes this way.
 
 | Mode | Used for | Settings | A 45-letter text |
 | --- | --- | --- | --- |
@@ -162,7 +164,7 @@ Long only fits the 0.4 s limit because the warm-up is as short as the chip allow
 
 **Texts go out twice.** In long mode the second copy follows the first directly, on other channels, without waiting for an answer. Each copy carries a 4-byte checksum. The receiver keeps up to four damaged copies and puts the good stretches together; the checksum decides which combination is right. If no answer comes, two more copies follow, so one round takes 12 s. The answer goes out twice too. Texts over 116 letters go once, because two copies would need too many channels within the 0.4 s limit.
 
-**Repairs.** In far mode (nearby friends) and for texts sent once, the receiver of a damaged packet sends back one fingerprint per chunk and gets only the wrong chunks again.
+**Repairs.** In far mode (nearby friends, and parts of voice messages) and for texts sent once, the receiver of a damaged packet sends back one fingerprint per chunk and gets only the wrong chunks again.
 
 Simulated 45-letter texts in long mode, average time until the tick. v5 is the average of four runs of 80 texts:
 
