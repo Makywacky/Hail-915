@@ -23,8 +23,8 @@ import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
-/** A map on this phone, ready for the Hail. sent counts the tiles the Hail has confirmed. half: taking it off the Hail was begun but not finished. */
-data class SavedMap(val id: String, val name: String, val box: Area, val zoom: Int, val layers: Set<Layer>, val tiles: Int, val bytes: Long, val made: Long, val sent: Int = 0, val half: Boolean = false) { val done get() = sent >= tiles && !half }
+/** A map on this phone, ready for the Hail. sent counts the tiles the Hail has confirmed. half: taking it off the Hail was begun but not finished. older: made again here, and the Hail still has tiles from before. */
+data class SavedMap(val id: String, val name: String, val box: Area, val zoom: Int, val layers: Set<Layer>, val tiles: Int, val bytes: Long, val made: Long, val sent: Int = 0, val half: Boolean = false, val older: Boolean = false) { val done get() = sent >= tiles && !half; val onHail get() = sent > 0 || half || older }
 data class Work(val title: String, val detail: String, val part: Float?)
 /** What the Hail says about its Wi-Fi for maps. */
 data class HailWifi(val state: Int, val port: Int, val key: String, val freeMB: Long, val name: String, val pass: String)
@@ -41,8 +41,8 @@ object Maps {
 
     fun begin(c: Context) { app = c.applicationContext; list = dir.listFiles().orEmpty().filter { it.name.endsWith(".json") }.mapNotNull { f -> runCatching { load(JSONObject(f.readText())) }.getOrNull() }.filter { data(it.id).exists() }.sortedByDescending { it.made }; look() }
     private fun look() { tracks = own.list().orEmpty().sorted() }
-    private fun load(o: JSONObject) = SavedMap(o.getString("id"), o.getString("name"), o.getJSONArray("box").let { Area(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getDouble(3)) }, o.getInt("zoom"), o.getJSONArray("layers").let { a -> (0 until a.length()).mapNotNull { i -> Layer.entries.firstOrNull { it.name == a.getString(i) } }.toSet() }, o.getInt("tiles"), o.getLong("bytes"), o.getLong("made"), o.getInt("sent"), o.optBoolean("half"))
-    private fun save(m: SavedMap) { val t = File(dir, "${m.id}.new"); t.writeText(JSONObject().put("id", m.id).put("name", m.name).put("box", JSONArray(listOf(m.box.south, m.box.west, m.box.north, m.box.east))).put("zoom", m.zoom).put("layers", JSONArray(m.layers.map { it.name })).put("tiles", m.tiles).put("bytes", m.bytes).put("made", m.made).put("sent", m.sent).put("half", m.half).toString()); t.renameTo(info(m.id)); main.post { list = (list.filter { it.id != m.id } + m).sortedByDescending { it.made } } }
+    private fun load(o: JSONObject) = SavedMap(o.getString("id"), o.getString("name"), o.getJSONArray("box").let { Area(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getDouble(3)) }, o.getInt("zoom"), o.getJSONArray("layers").let { a -> (0 until a.length()).mapNotNull { i -> Layer.entries.firstOrNull { it.name == a.getString(i) } }.toSet() }, o.getInt("tiles"), o.getLong("bytes"), o.getLong("made"), o.getInt("sent"), o.optBoolean("half"), o.optBoolean("older"))
+    private fun save(m: SavedMap) { val t = File(dir, "${m.id}.new"); t.writeText(JSONObject().put("id", m.id).put("name", m.name).put("box", JSONArray(listOf(m.box.south, m.box.west, m.box.north, m.box.east))).put("zoom", m.zoom).put("layers", JSONArray(m.layers.map { it.name })).put("tiles", m.tiles).put("bytes", m.bytes).put("made", m.made).put("sent", m.sent).put("half", m.half).put("older", m.older).toString()); t.renameTo(info(m.id)); main.post { list = (list.filter { it.id != m.id } + m).sortedByDescending { it.made } } }
     private fun show(title: String, detail: String, part: Float? = null) { main.post { if (going) work = Work(title, detail, part) } }
     fun stop() { going = false; wifi?.let { runCatching { it.close() } } }
 
@@ -61,10 +61,10 @@ object Maps {
     fun dropTracks(n: String) { File(own, n).delete(); look() }
 
     // ---------------------------------------------------------------- making a map
-    fun make(name: String, box: Area, zoom: Int, layers: Set<Layer>, id: String = "m" + System.currentTimeMillis()) = job {
-        val shapes = collect(box, layers); if (!going) throw Stopped(); val m = render(id, name, box, zoom, layers, shapes); "${m.name} is ready. Next, send it to your Hail."
+    fun make(name: String, box: Area, zoom: Int, layers: Set<Layer>, id: String = "m" + System.currentTimeMillis(), older: Boolean = false) = job {
+        val shapes = collect(box, layers); if (!going) throw Stopped(); val m = render(id, name, box, zoom, layers, shapes, older); "${m.name} is ready. Next, send it to your Hail."
     }
-    fun renew(m: SavedMap) = make(m.name, m.box, m.zoom, m.layers, m.id)
+    fun renew(m: SavedMap) = make(m.name, m.box, m.zoom, m.layers, m.id, m.onHail)
 
     fun collect(box: Area, layers: Set<Layer>, live: MapData = MapData("Hail915/${BuildConfig.VERSION_NAME} (https://github.com/woodenworkscanada-cell/Hail-915)") { going }): List<Shape> {
         val to = ArrayList<Shape>(); val seen = HashSet<Long>(); val cells = box.split(.25); val b = Area(box.south - .01, box.west - .01, box.north + .01, box.east + .01); val here = box.touches(ONTARIO); val steps = (if (Layer.BASE in layers) cells.size + 1 else 0) + layers.count { it != Layer.BASE }; var n = 0
@@ -75,14 +75,14 @@ object Maps {
         if (Layer.MINE in layers) for (f in own.listFiles().orEmpty()) runCatching { to += f.inputStream().use { readTracks(f.name, it) } }
         return to
     }
-    fun render(id: String, name: String, box: Area, zoom: Int, layers: Set<Layer>, shapes: List<Shape>): SavedMap {
+    fun render(id: String, name: String, box: Area, zoom: Int, layers: Set<Layer>, shapes: List<Shape>, older: Boolean = false): SavedMap {
         show("Drawing", "Sorting ${shapes.size} things"); val index = MapIndex(shapes, box); val all = (FIRST_ZOOM..zoom).flatMap { z -> box.columns(z).flatMap { x -> box.rows(z).map { y -> Triple(z, x, y) } } }
         val file = File(dir, "$id.part"); val next = AtomicInteger(); val done = AtomicInteger(); var bytes = 0L; val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
         try {
             DataOutputStream(BufferedOutputStream(FileOutputStream(file), 1 shl 18)).use { out ->
                 val f = (1..4).map { pool.submit(Callable { val d = Drawer(); while (going || !busy()) { val i = next.getAndIncrement(); if (i >= all.size) break; val (z, x, y) = all[i]; val p = pack(d.tile(index, z, x, y)); synchronized(out) { out.writeInt(z); out.writeInt(x); out.writeInt(y); out.writeInt(p.size); out.write(p); bytes += p.size }; val k = done.incrementAndGet(); if (k % 25 == 0) show("Drawing", "$k of ${all.size} tiles", k.toFloat() / all.size) } }) }; f.forEach { try { it.get() } catch (e: ExecutionException) { throw e.cause ?: e } }
             }
-            if (done.get() < all.size) throw Stopped(); file.renameTo(data(id)); return SavedMap(id, name, box, zoom, layers, all.size, bytes, System.currentTimeMillis()).also { save(it) }
+            if (done.get() < all.size) throw Stopped(); file.renameTo(data(id)); return SavedMap(id, name, box, zoom, layers, all.size, bytes, System.currentTimeMillis(), older = older).also { save(it) }
         } finally { pool.shutdownNow(); file.delete() }
     }
     private fun busy() = work != null
@@ -126,7 +126,7 @@ object Maps {
         }
     }
     /** Tiles that another map on the Hail also uses stay there. */
-    private fun others(m: SavedMap, z: Int, x: Int, y: Int) = list.any { it.id != m.id && it.sent > 0 && z <= it.zoom && x in it.box.columns(z) && y in it.box.rows(z) }
+    private fun others(m: SavedMap, z: Int, x: Int, y: Int) = list.any { it.id != m.id && it.onHail && z <= it.zoom && x in it.box.columns(z) && y in it.box.rows(z) }
     fun forget(m: SavedMap) { data(m.id).delete(); info(m.id).delete(); list = list.filter { it.id != m.id } }
 }
 

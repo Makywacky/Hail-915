@@ -238,7 +238,8 @@ fun where(c: Contact): String? { val p = c.place ?: return null; if (!c.live) re
 // ---------------------------------------------------------------- the Hail itself
 @Composable private fun HailPage(lend: () -> Unit) {
     val i = Hail.info; val c = LocalContext.current; var naming by remember { mutableStateOf(false) }; var sure by remember { mutableStateOf(false) }; var lending by remember { mutableStateOf(Hail.lending) }
-    val permit = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> lending = ok; Hail.lending = ok; lend(); if (!ok) Hail.problem = "Allow precise location to lend this phone's position." }
+    // Android 12 and newer ignore a question for the exact place alone: both have to be asked at once
+    val permit = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { got -> val ok = got[Manifest.permission.ACCESS_FINE_LOCATION] == true; lending = ok; Hail.lending = ok; lend(); if (!ok) Hail.problem = "Allow precise location to lend this phone's position." }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Title("Hail"); if (i != null) Column(Modifier.padding(horizontal = 20.dp)) {
             Text("Your number", color = Dim); Text(pretty(i.number), fontSize = 38.sp, fontWeight = FontWeight.SemiBold); Row(verticalAlignment = Alignment.CenterVertically) { Text(i.name.ifEmpty { "No name yet" }, Modifier.weight(1f), fontSize = 18.sp); TextButton({ naming = true }, enabled = Hail.connected) { Text("Change name") } }
@@ -248,7 +249,7 @@ fun where(c: Contact): String? { val p = c.place ?: return null; if (!c.live) re
             Toggle("Visible to people nearby", "Your name and number show up on other Hails", i.visible, Hail.connected) { Hail.visible(it) }
             Toggle("Pass on for others", "Your Hail carries texts and positions for Hails that can't reach each other", i.relay > 0, Hail.connected) { Hail.relay(if (it) 1 else 0) }
             Toggle("Always awake for others", "No standby, so the battery lasts much shorter", i.relay == 2, Hail.connected && i.relay > 0) { Hail.relay(if (it) 2 else 1) }
-            Toggle("Use this phone's location", "For a Hail without GPS, while this app is open", lending, true) { v -> if (v && ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) permit.launch(Manifest.permission.ACCESS_FINE_LOCATION) else { lending = v; Hail.lending = v; lend() } }
+            Toggle("Use this phone's location", "For a Hail without GPS, while this app is open", lending, true) { v -> if (v && ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) permit.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) else { lending = v; Hail.lending = v; lend() } }
         }
         ThemePicker()
         TextButton({ if (sure) Hail.forget() else sure = true }, Modifier.padding(horizontal = 8.dp)) { Text(if (sure) "Tap again to disconnect" else "Use another Hail", color = if (sure) Bad else Hot) }
