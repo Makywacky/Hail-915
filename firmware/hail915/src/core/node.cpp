@@ -233,8 +233,9 @@ size_t Node::makePacket(uint8_t* o) {
     bool route = c && c->meshAt && now - c->meshAt < 1800000 && company(x.to, 170000); for (Path& r : paths) route |= r.dest == x.to && now - r.at < 900000; bool here = c && c->heard && now - c->heardAt < 120000 && !c->asleep;
     if (x.to != ANYONE && !x.called) { x.mesh = here ? x.tries >= 4 && x.tries & 1 : route ? x.tries % 3 != 2 : x.tries & 1; if (x.type == WHO || x.type == SLEEPING || (!company(x.to, 6 * 3600000u) && (here || x.tries % 4 != 3))) x.mesh = false; }     // nobody else known: only now and then
     if (x.to != ANYONE && x.mesh) {
+      unanswered(x, 0, 0);
       bool known = false; if (!x.called) x.next = nextHop(x.to, 0, 0, x.tries, known); else known = x.next != ANYONE;
-      if (!x.called && mustCall(x.next)) { x.called = true; x.at = now + 9000; lastOut = &x - out; lastWait = 6500; return callNear(o, x.next); }
+      if (!x.called && mustCall(x.next)) { x.called = true; x.callAt = now; x.at = now + 9000; lastOut = &x - out; lastWait = 6500; return callNear(o, x.next); }
       x.called = false; wiring = &x; n = contents(o, meshHead(o, x.type, 0, x.to, x.seq, x.next), x); if (!n) { x.used = false; return 0; }
       mode = modeTo(x.next, x.tries); twice = mode == M_LONG && n + SEAL <= (size_t)MAX_TWICE; x.tries++; x.carried = false;
       // long enough to hear someone pass it on. Once we do, meshIn() waits for the answer from the far end
@@ -543,14 +544,19 @@ bool Node::company(uint32_t except, uint32_t within) { for (Near& x : nears) if 
 bool Node::mustCall(uint32_t n) { Near* x = n == ANYONE ? nullptr : nearOf(n); return x && (x->asleep || t() - x->at > 170000); }
 void Node::silent(uint32_t n) { Near* x = n == ANYONE ? nullptr : nearOf(n); if (!x || (x->missed < 9 && ++x->missed < 2)) return; for (Path& r : paths) if (r.via == n) r = Path(); }     // twice: forget the paths through them
 size_t Node::callNear(uint8_t* o, uint32_t n) {
-  Near* x = nearOf(n); callCh = x && x->wakeCh < WAKE_CHANNELS && (n > NUMBER_MAX || x->calls % 3 == 0) ? x->wakeCh : homeChannel(realOf(n)); if (x) x->calls++; mode = M_CALL; sentPackets++; return head(o, WAKE, n, next());
+  Near* x = nearOf(n); callCh = x && x->wakeCh < WAKE_CHANNELS && (n > NUMBER_MAX || x->calls % 3 == 0) ? x->wakeCh : homeChannel(realOf(n)); if (x) x->calls++; mode = M_CALL; sentPackets++; return head(o, WAKE, x && x->real && x->missed & 1 ? x->real : n, next());      // no answer to the label we know: by the number they once showed
+}
+// Nobody woke up after our call: no use sending the text. Call the next one instead, six times at most
+template <class X> void Node::unanswered(X& x, uint32_t not1, uint32_t not2) {
+  if (!x.called) return; for (Near& y : nears) if (y.number && !y.asleep && y.number != not1 && y.number != not2 && (int32_t)(y.at - x.callAt) > 0) { x.calls = 0; return; }
+  if (++x.calls >= 2) { x.calls = 0; return; } silent(x.next); x.called = false;
 }
 uint8_t Node::modeTo(uint32_t n, int tries) { Near* x = n == ANYONE ? nullptr : nearOf(n); return x && t() - x->at < 120000 && x->rssi > -112 && tries % 3 != 2 ? M_FAR : M_LONG; }
 uint32_t Node::nextHop(uint32_t dest, uint32_t not1, uint32_t not2, int tries, bool& known) {
-  uint32_t now = t(); known = true; Near* d = nearOf(dest); if (d && not1 && now - d->at < 600000 && d->missed < 2) return dest;       // we hear them ourselves
-  if (tries % 3 != 2) for (Path& r : paths) if (r.dest == dest && now - r.at < 900000 && r.via != not1 && r.via != not2 && nearOf(r.via) && nearOf(r.via)->missed < 2) return r.via;
+  uint32_t now = t(); known = true; Near* d = nearOf(dest); if (d && not1 && now - d->at < (d->asleep ? 6 * 3600000u : 600000u) && d->missed < 2) return dest;       // we hear them ourselves
+  if (tries % 3 != 2) for (Path& r : paths) if (r.dest == dest && now - r.at < 900000 && r.via != not1 && r.via != not2 && nearOf(r.via) && nearOf(r.via)->missed < 2 && !ghost(nearOf(r.via))) return r.via;
   known = false; bool awake = false; for (Near& x : nears) awake |= x.number && x.missed < 2 && x.number != not1 && x.number != not2 && x.number != dest && !x.asleep && now - x.at < 170000; if (awake) return ANYONE;
-  Near* a[24]; int k = 0; for (Near& x : nears) if (x.number && x.number != not1 && x.number != not2 && x.number != dest && x.missed < 4 && now - x.at < 6 * 3600000u) a[k++] = &x;      // all asleep: call them one by one
+  Near* a[24]; int k = 0; for (int last = 0; last < 2 && !k; last++) for (Near& x : nears) if (ghost(&x) == last && x.number && x.number != not1 && x.number != not2 && (not1 || x.number != dest) && x.missed < 4 && now - x.at < 6 * 3600000u) a[k++] = &x;      // all asleep: call them one by one
   if (!k) return ANYONE; known = true; return a[turn++ % k]->number;
 }
 Node::Seen* Node::seenId(uint32_t from, uint32_t to, uint16_t s, uint8_t ty, bool make) {
@@ -601,7 +607,7 @@ void Node::meshIn(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   else if (!mine && next != ANYONE) return;
   if (e->passedAt && now - e->passedAt < 15000) return;                       // done a moment ago
   Pass* x = nullptr; for (Pass& q : pass) if (!q.used) x = &q; if (!x) for (Pass& q : pass) if (q.type == POSITION) x = &q; if (!x) return;
-  x->used = true; x->called = false; x->type = ty; x->from = from; x->to = to; x->sealed = sealed; x->wTo = wTo; x->wFrom = wFrom; x->before = by; x->next = ANYONE; x->dev = dev; x->seq = s; x->hops = hops + 1; x->tries = x->others = 0; x->how = how; x->n = l; memcpy(x->d, b, l);
+  x->used = true; x->called = false; x->type = ty; x->from = from; x->to = to; x->sealed = sealed; x->wTo = wTo; x->wFrom = wFrom; x->before = by; x->next = ANYONE; x->dev = dev; x->seq = s; x->hops = hops + 1; x->tries = x->others = x->calls = 0; x->how = how; x->n = l; memcpy(x->d, b, l);
   bool known; if (ty != POSITION) x->next = nextHop(to, by, from, 0, known); else known = false;
   // The one who was asked goes first. Otherwise those with a known path, then those far from the last sender, because they reach furthest
   x->at = now + (mine ? 200 : (how == M_LONG ? 3000u : 700u) * (hal.rnd() % 3 + (known ? 0 : 1) + (rssi > -95 ? 1 : 0)) + hal.rnd() % 400);
@@ -609,8 +615,8 @@ void Node::meshIn(const uint8_t* p, size_t n, int rssi, uint8_t how) {
 size_t Node::passPacket(uint8_t* o, Pass& x, uint32_t now) {
   if (Seen* e = seenId(x.from, x.to, x.seq, x.type, true)) { if (e->done) { x.used = false; return 0; } e->passedAt = now | 1; }
   if (!x.called && x.tries && !x.others) silent(x.next);
-  bool known = false; if (!x.called) x.next = x.type == POSITION ? ANYONE : nextHop(x.to, x.before, x.from, x.tries, known);
-  if (!x.called && mustCall(x.next)) { x.called = true; x.at = now + 9000; lastPass = &x - pass; lastWait = 6500; return callNear(o, x.next); }
+  unanswered(x, x.before, x.from); bool known = false; if (!x.called) x.next = x.type == POSITION ? ANYONE : nextHop(x.to, x.before, x.from, x.tries, known);
+  if (!x.called && mustCall(x.next)) { x.called = true; x.callAt = now; x.at = now + 9000; lastPass = &x - pass; lastWait = 6500; return callNear(o, x.next); }
   known = x.next != ANYONE; x.called = false; size_t n = rawMesh(o, x.sealed, x.type, x.hops, x.wTo, x.wFrom, x.dev, x.seq, x.next); memcpy(o + n, x.d, x.n); n += x.n;
   mode = x.type == POSITION ? x.how : modeTo(x.next, x.tries); twice = x.type != POSITION && mode == M_LONG && n <= (size_t)MAX_TWICE; answer = x.type != POSITION; x.tries++; sentPackets++; passedOn++;
   if (x.type == POSITION || x.tries >= 3) { x.used = false; return n; }
@@ -642,7 +648,8 @@ bool Node::wakesMe(const uint8_t* p, size_t n, uint32_t sentAt) {
   if (fromWire(to) != number) return false;
   if (sealed) { uint8_t x[1]; size_t l = n - HEAD; uint32_t ctr = (uint32_t)g16(p + 9) << 16 | g16(p + 11); if (g24(p + 6) <= NUMBER_MAX) if (uint32_t w = opener(from, [&](uint32_t who) { size_t j = n - HEAD; return unseal(WAKE, who, ctr, p + HEAD, j, x); })) from = w; Contact* c = find(from); return c && c->state != NONE && (!c->wakeCtr || (int32_t)(ctr - c->wakeCtr) > 0) && unseal(WAKE, from, ctr, p + HEAD, l, x) && !l; }
   if (p[2] >> 4 != OPEN) return false;
-  uint32_t now = t(); if (strangerAt && now - strangerAt < (relay && nearOf(from) ? 30000u : 600000u)) return false; strangerAt = now; return true;   // someone new, at most every 10 minutes
+  uint32_t now = t(); if (strangerAt && now - strangerAt >= 600000) strangers = 0;
+  if (strangerAt && now - strangerAt < (relay && strangers < 8 && (nearOf(from) || to > NUMBER_MAX) ? 30000u : 600000u)) return false; strangerAt = now; if (strangers < 8) strangers++; return true;   // someone new, at most every 10 minutes. A neighbour who has something to pass on a little more often: they know our label
 }
 
 // Saved state: a small header, contacts, then messages. Kept field by field so later versions can still read it.

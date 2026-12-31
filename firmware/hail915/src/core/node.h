@@ -167,12 +167,12 @@ class Node {
   bool near(const Contact* c); uint8_t pick(const Contact* c, int tries);
   uint32_t clipWait = 0;
   int lastTry = -1; int lastOut = -1; uint32_t lastWait = 0;     // the try that was handed over last. Its waiting time starts when it has left
-  uint32_t usedAt = 0, strangerAt = 0; bool saidNight = false;
+  uint32_t usedAt = 0, strangerAt = 0, strangers = 0; bool saidNight = false;
   // mesh
   struct Near { uint32_t number = 0, real = 0, at = 0; int16_t rssi = 0; uint8_t wakeCh = 255, calls = 0, missed = 0; bool asleep = false; } nears[24];        // heard directly
   struct Path { uint32_t dest = 0, via = 0, at = 0; uint8_t hops = 0; } paths[24];                                                    // heard through someone
   struct Seen { uint32_t from = 0, to = 0, at = 0, passedAt = 0; uint16_t seq = 0; uint8_t type = 0; bool done = false, sealed = false; uint16_t dev = 0; } seenM[32]; uint8_t seenMN = 0;
-  struct Pass { bool used = false, called = false; Type type; uint32_t from, to, before, next, at; uint16_t dev, seq; uint8_t hops, tries, others, how, n; bool sealed; uint32_t wTo, wFrom; uint8_t d[TEXT_LEN + SEAL]; } pass[8];
+  struct Pass { uint32_t callAt = 0; uint8_t calls = 0; bool used = false, called = false; Type type; uint32_t from, to, before, next, at; uint16_t dev, seq; uint8_t hops, tries, others, how, n; bool sealed; uint32_t wTo, wFrom; uint8_t d[TEXT_LEN + SEAL]; } pass[8];
   struct Back { uint32_t to, from, next; uint16_t seq; uint8_t hops, how; bool sealed; uint16_t dev; uint32_t wTo, wFrom; } back[8]; int nBack = 0;                                    // answers on their way back
   uint32_t viaNow = 0; uint8_t hopsNow = 0; uint32_t meshPosAt = 0; uint8_t meshPos = 0, turn = 0; int lastPass = -1;
   Near* nearOf(uint32_t n) { for (Near& x : nears) if (x.number && (x.number == n || x.real == n)) return &x; return nullptr; }      // strangers go by their label, and by their number too if they show themselves
@@ -184,15 +184,16 @@ class Node {
   void meshIn(const uint8_t* p, size_t n, int rssi, uint8_t how); void arrivedAt(uint32_t from, uint32_t to, uint16_t s, uint16_t dev, bool sealed); void sendBack(Back b);
   size_t rawMesh(uint8_t* o, bool sealed, Type ty, uint8_t hops, uint32_t wTo, uint32_t wFrom, uint16_t dev, uint16_t s, uint32_t next);
   size_t passPacket(uint8_t* o, Pass& x, uint32_t now); uint8_t modeTo(uint32_t n, int tries); bool mustCall(uint32_t n);
-  void silent(uint32_t n);                    // they were asked to pass something on, and nothing was heard
+  bool ghost(const Near* x) { return x->number > NUMBER_MAX && !x->asleep && t() - x->at > 170000; }      // no sign and no good night: left, or they go by another label now
+  template <class X> void unanswered(X& x, uint32_t not1, uint32_t not2); void silent(uint32_t n);                    // they were asked to pass something on, and nothing was heard
   size_t callNear(uint8_t* o, uint32_t n);
-  struct Out { uint32_t next = 0; bool mesh = false, carried = false; bool called = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; uint32_t wTo = 0, wFrom = 0, per = 0; };       // wTo, wFrom: the labels it went out with, kept for as long as they are good
+  struct Out { uint32_t next = 0; uint32_t callAt = 0; uint8_t calls = 0; bool mesh = false, carried = false; bool called = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; uint32_t wTo = 0, wFrom = 0, per = 0; };       // wTo, wFrom: the labels it went out with, kept for as long as they are good
   static constexpr int OUT = 24;
   Hal& hal; Out out[OUT]; uint32_t metAt = 0;
   // Every packet we make has its own number, never used twice, also not after a restart: seqLimit is saved ahead of time
   uint32_t seq = 1, seqLimit = 0; uint16_t next() { if (!(uint16_t)seq) seq++; if ((int32_t)(seqLimit - seq) < 512) { seqLimit = seq + 4096; touch(); } return seq++; } uint32_t full(uint16_t s) const { return seq - (uint16_t)(seq - s); }
   // encryption and labels, see seal.cpp
-  uint8_t pool[32] = {0}, tag[16] = {0}, posKey[16] = {0}, posKeyId = 0; Labels mine; uint32_t nightLabel = 0; bool replySealed = false; uint16_t replyDev = 0; uint32_t replyTo = 0, replyFrom = 0; Out* wiring = nullptr;
+  uint8_t pool[32] = {0}, tag[16] = {0}, posKey[16] = {0}, posKeyId = 0; Labels mine; uint32_t nightLabel[3] = {0}; bool replySealed = false; uint16_t replyDev = 0; uint32_t replyTo = 0, replyFrom = 0; Out* wiring = nullptr;
   struct Gone { uint32_t number = 0, real = 0; Keys k; } gone[6]; uint8_t goneN = 0;      // removed a moment ago: still needed to tell them
   void random(uint8_t* o, size_t n); Keys* keysOf(uint32_t n, bool removed = false); void newKeys(Contact& c); static void print(uint8_t* o16, const uint8_t* pub); bool agree(Contact& c, const uint8_t* pub); void newPosKey();
   uint32_t atTime = 0; uint32_t period(); uint32_t label(); uint32_t farLabel(uint32_t n); uint32_t toWire(uint32_t n, bool removed = false); uint32_t fromWire(uint32_t v); uint32_t meFor(uint32_t to, bool removed = false);
