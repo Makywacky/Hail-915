@@ -210,7 +210,7 @@ size_t Link::damaged(uint32_t ms, uint8_t* p, size_t n) {
       heardAt = now; r = join(p, n); if (!r) { if (p[STAMP] == FIRST) awaitSecond(n); listenNow(); return 0; }
       longUntil = 0; listenNow(); return r == (size_t)-1 ? 0 : r;
     }
-    if (!r && n >= STAMP + 26 && p[STAMP] == 'M' && mine(number(p + STAMP + 3))) {
+    if (!r && n >= STAMP + 26 && p[STAMP] == 'M' && (mine(number(p + STAMP + 3)) || ((p[STAMP + 2] & 15) == 15 && mine(number(p + STAMP + 18))))) {      // for us, or for us to pass on
       memcpy(hurt, p, n); hurtN = n; hurtSp = sp; hurtId = id; hurtTries = 0; hurtAt = now; fixN = 0; report(); r = (size_t)-1;
     }
   }
