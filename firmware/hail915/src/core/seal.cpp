@@ -135,7 +135,8 @@ size_t Node::sealSpeech(uint8_t* p, size_t n, uint32_t to) {        // FAR: fram
 // Opens in place. good: which pairs of frames are whole (FAR). Returns the length without check values, or 0
 size_t Node::openSpeech(uint8_t* p, size_t n, uint32_t from, uint32_t& good) {
   Keys* k = keysOf(from); if (!k || !k->ready || n < HEAD + 5) return 0; from = realOf(from); uint8_t *b = p + HEAD, *d = b + 5; bool clear = b[1] & 1; size_t l = n - HEAD - 5; uint8_t ek[32], mk[32], iv[12], h[16], t[16]; sub(ek, k->root, 's', from, number); sub(mk, k->root, 'c', from, number);
-  if (clear) { if (l < 4) return 0; l -= 4; } static const int8_t when[3] = {0, -1, 1};
+  if (clear) { if (l < 4) return 0; l -= 4; } else if (l % 27 != 0 && l % 27 != 14) return 0;      // 26 bytes of frames and a check, or 13 and a check: no other length is ours
+  static const int8_t when[3] = {0, -1, 1};
   for (int8_t w : when) {
     uint32_t per = period() + w; speechTop(h, from, number, p, per, clear ? 255 : 0, clear ? b[4] : 0); cmac(mk, h, d, clear ? l : 0, t); uint8_t is[6] = {p[11], p[12]}; if (clear) memcpy(is + 2, d + l, 4); else is[2] = b[4]; if (!same(is, t, clear ? 6 : 3)) continue;
     size_t f = clear ? l : l / 27 * 26 + (l % 27 ? 13 : 0); good = 0;
