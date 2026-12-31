@@ -9,7 +9,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - A number you pick is checked over the radio for 3 minutes: a Hail in range that has it says so, without giving its name. **Nobody can check the ones out of range**, because there is no central list. A duplicate elsewhere cannot read your messages: a friend is whoever has the key, the number is only bound to it. You can even have two friends with the same number, as separate contacts. The second one has to ask you.
 - Add someone by number, or from Nearby. They accept or decline. Only friends can write to you.
 - A tick means the text arrived. Without one it is still waiting, and goes out when the friend is heard again.
-- Positions go out every 9 to 14 s while moving and every minute while still, only to the friends you pick (up to 8), for the time you pick.
+- Positions go out every 9 to 14 s while moving with one other Hail around, less often with more of them (every 35 to 55 s with eight), and every minute while still, only to the friends you pick (up to 8), for the time you pick.
 - Up to 32 contacts. The last 150 messages are kept.
 - **Left or right hand:** Settings (on the Me page) swaps Talk and Power, so Talk is always under your thumb. It is remembered, also when off. Update mode does not change: hold the button on the left side and tap Reset.
 
@@ -113,16 +113,16 @@ Every Hail passes on texts, friend requests and live positions for others, up to
 - **Live positions** go through others about every 75 seconds or slower, only when a friend is out of direct reach. Voice clips are never passed on.
 - **Private:** those in between cannot read what they carry, and do not learn who it is from or for.
 
-Simulated hunting groups in forest: 1 W, full whips, everyone in a random spot in a square and sharing their position. The average of four runs of 48 texts, each given 4 minutes:
+Simulated hunting groups in forest: 1 W, full whips, everyone walking around in a square and sharing their position with all (`tools/sim/walk.sh`). Each number comes from 40 runs with 480 texts, and each text had 4 minutes:
 
-| Group | Area | Texts arrive, direct only | With the mesh | Half arrive within | Friends live on the map, direct / mesh |
+| Group | Area | Texts arrive, direct only | With the mesh | Half of all texts there within | Friends live on the map, direct / mesh |
 | --- | --- | --- | --- | --- | --- |
-| 5 people | 2.5 x 2.5 km | 100% | 100% | 8 s | 93% / 99% |
-| 5 people | 4 x 4 km | 82% | 99% | 11 s | 80% / 93% |
-| 5 people | 5.5 x 5.5 km | 75% | 86% | 18 s | 57% / 74% |
-| 8 people | 2.5 x 2.5 km | 90% | 100% | 22 s | 86% / 92% |
-| 8 people | 4 x 4 km | 73% | 96% | 34 s | 58% / 77% |
-| 8 people | 5.5 x 5.5 km | 44% | 64% | 38 s | 36% / 49% |
+| 5 people | 2.5 x 2.5 km | 92% | 100% | 10 s | 89% / 98% |
+| 5 people | 4 x 4 km | 72% | 95% | 22 s | 64% / 83% |
+| 5 people | 5.5 x 5.5 km | 52% | 72% | 54 s | 43% / 53% |
+| 8 people | 2.5 x 2.5 km | 94% | 100% | 19 s | 88% / 93% |
+| 8 people | 4 x 4 km | 77% | 97% | 31 s | 64% / 79% |
+| 8 people | 5.5 x 5.5 km | 56% | 83% | 70 s | 44% / 57% |
 
 More people means more traffic on the same channels, so it gets slower. This has never run on real radios.
 

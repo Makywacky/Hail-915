@@ -293,7 +293,8 @@ size_t Node::makePacket(uint8_t* o) {
     if (!posAtMs || gap > 60000 || (gap > posGap && moved > 15)) {
       uint16_t q = next(); n = whereAmI(o, head(o, POSITION, ANYONE, q), q);
       bool lost = false; for (int i = 0; i < nContacts; i++) lost |= contacts[i].sharing && (!contacts[i].heard || now - contacts[i].heardAt > 90000);
-      mode = lost && ++broadcasts % 3 == 0 ? M_LONG : M_FAR; posAtMs = now; posGap = 9000 + hal.rnd() % 5000; lastSent = fix; sentPackets++; return n;
+      mode = lost && ++broadcasts % 3 == 0 ? M_LONG : M_FAR; posAtMs = now; int around = 1; for (Near& r : nears) around += r.number && now - r.at < 180000; if (around < 2) around = 2; posGap = (9000 + hal.rnd() % 5000) * around / 2;      // more Hails around: less often, so that texts get their turn
+      lastSent = fix; sentPackets++; return n;
     }
   }
   if (past(now, helloAt)) {

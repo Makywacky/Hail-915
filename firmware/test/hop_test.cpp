@@ -26,12 +26,13 @@ struct Unit : Hal, hop::Phy {
   void listen(int c, Speed s) override { rx = nullptr; ch = c; sp = s; } void send(int c, Speed s, const uint8_t* p, size_t n) override; int hearing() override; void burst(int c) override; void endBurst() override;
   bool sleeps = false, asleep = false; int sniffN = 0, sniffCh = 0; double sniffAt = 0, waitUntil = 0, sleptAt = 0, wakeAt = 0, asleepMs = 0, listenMs = 0; int stage = 0, falseWakes = 0; Wave* bw = nullptr; unsigned ghosts = 0; uint32_t fixSeen = 0, metSeen = 0;
 };
+static std::function<void()> each;                      // called every second, for people who walk around
 struct World {
   std::vector<Unit*> u; std::vector<Wave*> air; std::vector<std::vector<bool>> cut, noFast; double loss = 0; std::function<bool(int, double)> jam; std::function<bool(Unit*, Unit*, Wave*)> hears; std::function<bool(Unit*, Unit*, Wave*, Piece&)> clear; bool repairs = true; double blur = 0; int mended = 0; long worstDwell = 0; std::vector<std::vector<Piece>> log; int tx = 0, rxok = 0, broken = 0, jammed = 0;
   Unit* add(const char* name, double ppm = 0) { Unit* x = new Unit; x->w = this; x->id = u.size(); x->ppm = ppm; x->boot = T; x->l = new Link(*x); x->l->begin(x->local()); x->n = new Node(*x); x->n->begin(100 + x->id); x->n->setName(name); u.push_back(x); log.push_back({}); return x; }
   bool link(Unit* a, Unit* b, Speed s) { if (!a->on || !b->on) return false; if (cut.size() && cut[a->id][b->id]) return false; return !((s == hop::FAST || s == hop::CLEAR) && noFast.size() && noFast[a->id][b->id]) && !(s == hop::CLEAR && noClear); } bool noClear = false; int strong = -80;
   void run(double ms) {
-    for (double e = T + ms; T < e; T += 1) for (size_t i = 0; i < u.size(); i++) {
+    for (double e = T + ms; T < e; T += 1) { if (each && (long)T % 1000 == 0) each(); for (size_t i = 0; i < u.size(); i++) {
       Unit& x = *u[i]; if (!x.on) continue; uint32_t t = x.local(); if (x.asleep) { x.asleepMs++; standby(x); continue; }
       if ((long)T % 5 == 0) x.audio();
       if (x.tx) { if (T >= x.tx->b) { finish(x.tx); x.tx = nullptr; x.l->sent(t); } continue; }
@@ -40,7 +41,7 @@ struct World {
       if (x.gps && (long)T % 1000 == (i * 37) % 1000) x.l->gpsTime(t, 1798000000000ull + (uint64_t)(T + x.gpsErr));
       if ((long)T % 5 == 0) { x.n->loop(); x.l->earClear(x.n->earClear()); x.l->clearOut = x.n->nextClear(); if (x.l->wantsBurst()) { uint8_t b[256], how; while (size_t k = x.n->nextTalk(b, how)) x.l->addBurst(b, k, Speed(how)); } x.n->names(x.l->me); x.l->home = Node::homeChannel(x.n->number); x.l->friendsN = x.n->homes(x.l->friendAt, 6); if (x.fixSeen != x.l->fixes) { x.fixSeen = x.l->fixes; x.n->beingRepaired(); } if (x.n->dropCall) { x.n->dropCall = false; x.l->dropCall(); } if (x.metSeen != x.l->meets) { x.metSeen = x.l->meets; x.n->met(); } x.l->voice(x.n->voiceMode(), x.n->voiceShared()); if (x.n->urgent()) x.l->dropReply(); if (x.l->wantsReply()) { uint8_t b[64]; if (size_t k = x.n->nextReply(b)) x.l->offerReply(b, k, Speed(x.n->mode)); } if (x.l->wantsPacket()) { uint8_t b[256]; if (size_t k = x.n->nextPacket(b)) { if (k > (size_t)MAX_PACKET) { puts("TOO LONG"); exit(1); } if (x.n->mode == M_CALL) x.l->wakeCall(x.n->callCh, b, k); else { memcpy(x.l->ackTag, x.n->answerTag, 2); x.l->ackSealed = x.n->answerSealed; x.l->offer(b, k, Speed(x.n->mode), x.n->answer, x.n->twice); } } }
         if (x.sleeps && !x.l->busy() && x.n->readyToSleep()) { x.asleep = true; x.sleptLocal = t; x.rx = nullptr; x.stage = 0; x.sniffAt = T; x.sleptAt = T; x.wakeAt = T + x.n->sleepFor(); } }
-    }
+    } }
   }
   // the sleeping side, the way radio.h does it: listen 66 ms every 300 ms, on the agreed channel, every third time also on the spare one
   void wake(Unit& x, bool person) { x.asleep = false; x.stage = 0; x.l->slept(x.local()); x.n->wokeUp(person); x.l->listenNowPublic(); }
