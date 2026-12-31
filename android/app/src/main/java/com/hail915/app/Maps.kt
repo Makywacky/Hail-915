@@ -48,7 +48,7 @@ object Maps {
 
     private fun job(f: () -> String) {
         if (work != null) { said = "Something is still running."; return }; going = true; work = Work("Starting", "", null)
-        thread(name = "maps") { val r = try { f() } catch (_: Stopped) { "Stopped." } catch (e: OutOfMemoryError) { "This area has too much in it. Choose a smaller one." } catch (e: Exception) { android.util.Log.w("Hail", "map", e); if (going) (e as? Said)?.message ?: "Could not finish: ${e.message ?: "no connection"}" else "Stopped." }; going = false; main.post { work = null; said = r } }
+        thread(name = "maps") { val r = try { f() } catch (_: Stopped) { "Stopped." } catch (e: OutOfMemoryError) { "This area has too much in it. Choose a smaller one." } catch (_: java.net.UnknownHostException) { if (going) "This phone has no internet connection now. Try again later." else "Stopped." } catch (e: Exception) { android.util.Log.w("Hail", "map", e); if (going) (e as? Said)?.message ?: "Could not finish: ${e.message ?: "no connection"}" else "Stopped." }; going = false; main.post { work = null; said = r } }
     }
     private class Said(m: String) : Exception(m)
 

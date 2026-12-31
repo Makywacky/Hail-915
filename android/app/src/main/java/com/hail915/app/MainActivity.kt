@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 
 val Ink = Color(0xFF121514); val Card = Color(0xFF1F2423); val Card2 = Color(0xFF2D3432); val Paper = Color(0xFFF2F4F1); val Dim = Color(0xFFA3ADA8); val Hot = Color(0xFFFF8348); val OnHot = Color(0xFF1E0D04); val Good = Color(0xFF5BD18B); val Bad = Color(0xFFFF6B62)
 private val colors = darkColorScheme(primary = Hot, onPrimary = OnHot, background = Ink, onBackground = Paper, surface = Ink, onSurface = Paper, surfaceVariant = Card, onSurfaceVariant = Dim, surfaceContainer = Card, surfaceContainerHigh = Card, surfaceContainerHighest = Card2, secondaryContainer = Card2, onSecondaryContainer = Paper, outline = Dim, outlineVariant = Card2, error = Bad)
@@ -57,13 +59,13 @@ enum class Tab(val title: String) { CHATS("Chats"), MAP("Map"), FRIENDS("Friends
 class MainActivity : ComponentActivity(), LocationListener {
     private var goTo by mutableIntStateOf(0)
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); goTo = intent.getIntExtra("chat", 0)
+        super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (b == null) goTo = intent.getIntExtra("chat", 0)      // not again after the phone is turned
         if (BuildConfig.DEBUG) intent.getStringExtra("test")?.let { Hail.choose(it) }
         setContent { MaterialTheme(colorScheme = colors) { Surface(Modifier.fillMaxSize()) { Root(goTo, { goTo = 0 }, ::lend) } } }
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); i.getIntExtra("chat", 0).let { if (it != 0) goTo = it } }
-    override fun onStart() { super.onStart(); if (Hail.chosen != null) LinkService.start(this); lend() }
-    override fun onStop() { super.onStop(); getSystemService(LocationManager::class.java).removeUpdates(this) }
+    override fun onStart() { super.onStart(); Hail.visible = true; if (Hail.chosen != null) LinkService.start(this); lend() }
+    override fun onStop() { super.onStop(); Hail.visible = false; getSystemService(LocationManager::class.java).removeUpdates(this) }
     /** Lends the phone's position to a Hail without GPS, only while the app is on screen. */
     @SuppressLint("MissingPermission") private fun lend() {
         val m = getSystemService(LocationManager::class.java); m.removeUpdates(this)
@@ -77,8 +79,10 @@ class MainActivity : ComponentActivity(), LocationListener {
 
 @Composable fun Root(goTo: Int, went: () -> Unit, lend: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.CHATS) }; var chat by rememberSaveable { mutableIntStateOf(0) }; val snack = remember { SnackbarHostState() }
-    LaunchedEffect(goTo) { if (goTo != 0) { chat = goTo; went() } }
-    LaunchedEffect(Hail.problem) { Hail.problem?.let { Hail.problem = null; snack.showSnackbar(it, duration = SnackbarDuration.Long) } }
+    LaunchedEffect(goTo) { if (goTo == LinkService.FRIENDS_PAGE) { chat = 0; tab = Tab.FRIENDS; went() } else if (goTo != 0) { chat = goTo; went() } }
+    // Clearing the line must not end the effect that shows it, so it is watched from inside. A newer line replaces an older one.
+    LaunchedEffect(Unit) { snapshotFlow { Hail.problem }.filterNotNull().collectLatest { Hail.problem = null; snack.showSnackbar(it, duration = SnackbarDuration.Long) } }
+    LaunchedEffect(Maps.said) { Maps.said?.let { Maps.said = null; Hail.problem = it } }
     if (Hail.chosen == null) { Scaffold(snackbarHost = { SnackbarHost(snack) }) { Setup(Modifier.padding(it)) }; return }
     val info = Hail.info
     if (Hail.connected && info != null && info.name.isEmpty()) NameDialog("What should others call you?", "", null) { Hail.name(it) }
@@ -141,7 +145,7 @@ class MainActivity : ComponentActivity(), LocationListener {
 // ---------------------------------------------------------------- chats
 @Composable private fun Title(s: String, extra: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(20.dp, 16.dp, 12.dp, 8.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) { Text(s, Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.SemiBold); extra() }
 @Composable private fun Empty(a: String, b: String, button: String? = null, on: () -> Unit = {}) = Column(Modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) { Text(a, fontSize = 18.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center); Spacer(Modifier.height(8.dp)); Text(b, color = Dim, textAlign = TextAlign.Center); if (button != null) { Spacer(Modifier.height(20.dp)); Button(on) { Text(button) } } }
-@Composable fun Face(c: Contact, size: Int = 46) = Box(Modifier.size(size.dp).clip(CircleShape).background(faceColor(c.number)), Alignment.Center) { Text(c.title.first().uppercase(), color = Ink, fontWeight = FontWeight.Bold, fontSize = (size * .42).sp) }
+@Composable fun Face(c: Contact, size: Int = 46) = Box(Modifier.size(size.dp).clip(CircleShape).background(faceColor(c.number)), Alignment.Center) { Text(initial(c.title), color = Ink, fontWeight = FontWeight.Bold, fontSize = (size * .42).sp) }
 fun faceColor(n: Int) = listOf(0xFFFFB38A, 0xFF9FD8C0, 0xFFA9C7F5, 0xFFE8C46C, 0xFFD9B3E8, 0xFFB9D67A).let { Color(it[n % it.size]) }
 fun ago(s: Long) = when { s < 60 -> "just now"; s < 3600 -> "${s / 60} min ago"; s < 86400 -> "${s / 3600} h ago"; else -> "${s / 86400} d ago" }
 fun state(c: Contact) = when { c.state == Friendship.ASKED -> "Waiting for them to accept"; c.state == Friendship.ASKS_ME -> "Wants to be friends"; c.calling -> "Waking their Hail"; c.asleep -> "On standby"; c.heardAgo == null -> "Not heard yet"; else -> "Heard ${ago(c.heardAgo)}" + over(c) }

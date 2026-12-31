@@ -41,6 +41,11 @@ fun bytesOf(s: String) = s.toByteArray(Charsets.UTF_8).size
 /** Shortens to at most max bytes without cutting a letter in half. */
 fun fit(s: String, max: Int): String { var t = s; while (bytesOf(t) > max) t = t.substring(0, t.offsetByCodePoints(t.length, -1)); return t }
 
+/** The way the Hail stores a text: line ends become spaces. */
+fun plain(s: String) = String(CharArray(s.length) { if (s[it] < ' ') ' ' else s[it] })
+/** The first letter for a round picture. An emoji is two characters long and stays whole. */
+fun initial(s: String): String = if (s.isEmpty()) "?" else s.substring(0, s.offsetByCodePoints(0, 1)).uppercase()
+
 class BadFrame : Exception()
 
 private class Reader(val b: ByteArray, var at: Int) {
