@@ -17,18 +17,17 @@
 #include "src/board/oled.h"
 #include "src/board/sound.h"
 #include "src/board/wifi.h"
+#include "src/board/keeper.h"
 
 SET_LOOP_TASK_STACK_SIZE(12 * 1024);      // the usual 8 kB is enough by calculation, but not by much with keys, files and the mesh on top of each other
-SPIClass lcdSpi(FSPI); Screen screen(lcdSpi); Radio radio; Gps gps; Bt bt; Oled oled(lcdSpi); Sound sound; MapWifi wifi; bool bigScreen = true; msg::Phone* phone = nullptr; uint32_t gpsAt = 0, clockAt = 0; bool sdOk = false;
+SPIClass lcdSpi(FSPI); Screen screen(lcdSpi); Radio radio; Gps gps; Bt bt; Oled oled(lcdSpi); Sound sound; MapWifi wifi; Keeper keeper; bool bigScreen = true; msg::Phone* phone = nullptr; uint32_t gpsAt = 0, clockAt = 0; bool sdOk = false;
 
 struct Machine : msg::Hal, UiHal {
   uint32_t ms() override { return millis(); }
   uint32_t rnd() override { return esp_random(); }
   uint32_t epoch() override { return gps.epoch ? gps.epoch + (millis() - clockAt) / 1000 : phone ? phone->epoch() : 0; }
   uint32_t radioTime() override { return netSeconds + (millis() - netAt) / 1000; } uint32_t netSeconds = 0, netAt = 0;      // the clock all Hails in range share
-  void save(const void* p, size_t n) override {            // new file first, then swap, so a power cut never loses the old one
-    File f = LittleFS.open("/new.bin", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/new.bin", "/state.bin");
-  }
+  void save(const void* p, size_t n) override { keeper.put(Keeper::STATE, p, n); }
   size_t load(void* p, size_t max) override { File f = LittleFS.open("/state.bin", "r"); if (!f) return 0; size_t n = f.read((uint8_t*)p, max); f.close(); return n; }
   bool readTile(int z, int x, int y, uint8_t* to) override { if (!sdOk) return false; char p[48]; snprintf(p, sizeof p, "/maps/%d/%d/%d.til", z, x, y); File f = SD.open(p);
 #if BOARD >= 18
@@ -36,8 +35,8 @@ struct Machine : msg::Hal, UiHal {
 #endif
     if (!f) return false; bool ok = f.read(to, TILE) == TILE; f.close(); return ok; }
   void buzz() override; void click() override { digitalWrite(PIN_VIB, HIGH); if (!vibOff) vibOff = mark(millis() + 18); }
-  void keepLook(const void* p, size_t n) override { File f = LittleFS.open("/look.new", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/look.new", "/look.bin"); }
-  void keepTrack(const void* p, size_t n) override { File f = LittleFS.open("/track.new", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/track.new", "/track.bin"); }
+  void keepLook(const void* p, size_t n) override { keeper.put(Keeper::LOOK, p, n); }
+  void keepTrack(const void* p, size_t n) override { keeper.put(Keeper::TRACK, p, n); }
   size_t trackKept(void* p, size_t n) override { File f = LittleFS.open("/track.bin", "r"); if (!f) return 0; size_t k = f.read((uint8_t*)p, n); f.close(); return k; }
   size_t lookKept(void* p, size_t n) override { File f = LittleFS.open("/look.bin", "r"); if (!f) return 0; size_t k = f.read((uint8_t*)p, n); f.close(); return k; }
   uint32_t vibOff = 0;
@@ -177,7 +176,7 @@ void setup() {
   pinMode(PIN_POWER, INPUT_PULLUP); pinMode(PIN_TALK, INPUT_PULLUP); pinMode(PIN_VBUS, INPUT); pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   if (!(pixels = (uint16_t*)ps_malloc(W * H * 2))) { while (true) { Serial.println("No PSRAM: choose PSRAM: OPI PSRAM in the Tools menu (N16R8 module)."); delay(2000); } }
   xTaskCreatePinnedToCore([](void*) { uint32_t t = millis(); squeeze::learn(); Serial.printf("Learned to compress texts in %lu ms\n", (unsigned long)(millis() - t)); vTaskDelete(nullptr); }, "learn", 8192, nullptr, 1, nullptr, 0);
-  sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat");
+  sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat"); keeper.begin();
   if (!(bigScreen = screenThere())) oled.begin();
 #if BOARD >= 18
   if (bigScreen) loadTouch();
@@ -185,7 +184,8 @@ void setup() {
   batteryMv(); Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin(); delay(30); keepTime(true);
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
-  machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); screen.light(ui->look.pwm());
+  machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); keeper.settle();      // the numbers of the packets to come have to be reserved before the first one goes out
+  ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); screen.light(ui->look.pwm());
   phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "18"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
@@ -211,7 +211,7 @@ void standby() {
   radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
   bt.end(); phone->closed(); ui->phone = false;                                                                                   // it cannot run while the ESP32 sleeps
   if (partsOn) { parts(false); node->fix.ok = false; gps.ok = false; }
-  static Radio::Packet in; auto why = radio.standby(node->wakeCh, msg::Node::homeChannel(node->number), node->sleepFor(), in, [](const uint8_t* p, size_t n, uint32_t sentAt) { return node->wakesMe(p, n, sentAt); });
+  keeper.settle(); static Radio::Packet in; auto why = radio.standby(node->wakeCh, msg::Node::homeChannel(node->number), node->sleepFor(), in, [](const uint8_t* p, size_t n, uint32_t sentAt) { return node->wakesMe(p, n, sentAt); });
   radio.with([&](hop::Link& l) { machine.netAt = millis(); machine.netSeconds = l.net() / 1000; });                  // a call has set our clock
   node->wokeUp(why != Radio::TIME_UP); if (why == Radio::TIME_UP) return;                                            // only a retry: leave the screen and GPS off
   parts(true);
@@ -259,7 +259,7 @@ void loop() {
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) { bool looking = awake && ui->unseen; ui->unseen = false; ui->noticed(); wake(looking || !awake); } }       // power button: screen on and off. When a text has just switched it on, the first press only says that you are there
-  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); ui->keepNow(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); keepTime(false); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
+  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); ui->keepNow(); keeper.settle(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); keepTime(false); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false;
 #if BOARD >= 18
     if (k >= 0 && !awake) { eat = k != 2; k = -1; }                                                                // a pocket presses on this kind of screen too: only the buttons switch it on
