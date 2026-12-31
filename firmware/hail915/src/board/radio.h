@@ -9,6 +9,7 @@
 #include "../core/link.h"
 struct Radio : hop::Phy {
   static constexpr uint8_t SYNC = 0x5D;                  // everyone must use the same
+  volatile bool weak = false;                            // battery below 3.6 V: the module needs the booster for listening too
   int chipDbm = 2;                                       // SX1276 drive, 2 to 17. The module's amplifier adds to it. 2 = desk testing
   struct Packet { uint8_t n, mode; int16_t rssi; uint8_t d[255]; };
   SPIClass spi{HSPI}; bool ok = false; hop::Link link{*this}; SemaphoreHandle_t lock = nullptr; QueueHandle_t inbox = nullptr; TaskHandle_t task = nullptr; volatile bool stop = false; bool tx = false;
@@ -28,7 +29,7 @@ struct Radio : hop::Phy {
   void burst(int ch) override { mode(1); amplifier(); speed(hop::LONG); tune(ch); wr(0x20, 0xFF); wr(0x21, 0xFF); wr(0x24, 0); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, 1); wr(0x00, 0); wr(0x40, 0xF0); tx = false; mode(3); }
   void endBurst() override { mode(1); digitalWrite(PIN_TXEN, LOW); wr(0x12, 0xFF); }
   void listen(int ch, hop::Speed s) override {
-    tx = false; digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, HIGH); digitalWrite(PIN_5V_EN, LOW);
+    tx = false; digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, HIGH); digitalWrite(PIN_5V_EN, weak);
     mode(1); speed(s); tune(ch); wr(0x12, 0xFF); wr(0x0F, 0); wr(0x0D, 0); wr(0x40, 0x10); mode(5);        // DIO0 packet in, DIO1 change channel
   }
   void send(int ch, hop::Speed s, const uint8_t* p, size_t n) override {
@@ -67,6 +68,7 @@ struct Radio : hop::Phy {
   }
   // Standby. The ESP32 and the radio both sleep. Every 0.3 s the radio listens for two chirps (66 ms) on the agreed channel, every third time
   // also on the spare one. The ESP32 sleeps through that too, and the radio's DIO0 line wakes it. After a hit it listens for the call.
+  void checkBattery(uint32_t mV) { if (mV < 3600) weak = true; else if (mV > 3700) weak = false; }
   enum Woken { BUTTON, CALL, TIME_UP };
   uint32_t sniffs = 0, hits = 0;
   static void napPins() { for (int p : {PIN_LORA_CS, PIN_RXEN, PIN_TXEN, PIN_5V_EN, PIN_PER_EN, PIN_LCD_BL, PIN_VIB, PIN_AMP_EN, PIN_BAY_ON, PIN_POWER, PIN_TALK, PIN_LORA_DIO0}) gpio_sleep_sel_dis((gpio_num_t)p); }
@@ -77,14 +79,15 @@ struct Radio : hop::Phy {
     if (untilRadio) gpio_wakeup_enable((gpio_num_t)PIN_LORA_DIO0, GPIO_INTR_HIGH_LEVEL); else gpio_wakeup_disable((gpio_num_t)PIN_LORA_DIO0);
     esp_sleep_enable_gpio_wakeup(); esp_sleep_enable_timer_wakeup((uint64_t)ms * 1000); esp_light_sleep_start();
   }
+  void boost(bool on) { if (!weak) return; digitalWrite(PIN_5V_EN, on); if (on) delay(3); }
   bool sniff(int ch) {
-    mode(1); speed(hop::LONG); tune(ch); wr(0x12, 0xFF); wr(0x40, 0xA0); digitalWrite(PIN_RXEN, HIGH); mode(7); sniffs++;                      // DIO0: listening done
+    boost(true); mode(1); speed(hop::LONG); tune(ch); wr(0x12, 0xFF); wr(0x40, 0xA0); digitalWrite(PIN_RXEN, HIGH); mode(7); sniffs++;                      // DIO0: listening done
     uint32_t t0 = millis(); while (!(rd(0x12) & 0x04) && millis() - t0 < 120 && !pressed()) nap(100, true);
-    bool hit = rd(0x12) & 0x01; wr(0x12, 0xFF); mode(0); digitalWrite(PIN_RXEN, LOW); return hit;
+    bool hit = rd(0x12) & 0x01; wr(0x12, 0xFF); mode(0); digitalWrite(PIN_RXEN, LOW); boost(false); return hit;
   }
   // Listens for the call that follows a burst. True when a whole packet came in.
   bool hearCall(int wake, Packet& in) {
-    digitalWrite(PIN_RXEN, HIGH); mode(1); speed(hop::LONG); tune(hop::callChannel(wake, 0)); wr(0x12, 0xFF); wr(0x0F, 0); wr(0x0D, 0); wr(0x40, 0x10); mode(5);
+    boost(true); digitalWrite(PIN_RXEN, HIGH); mode(1); speed(hop::LONG); tune(hop::callChannel(wake, 0)); wr(0x12, 0xFF); wr(0x0F, 0); wr(0x0D, 0); wr(0x40, 0x10); mode(5);
     uint32_t t0 = millis(); bool got = false, coming = false;
     while (millis() - t0 < (coming ? 5000u : (uint32_t)hop::CALL_WAIT_MS)) {
       uint8_t f = rd(0x12); if (f & 0x02) { tune(hop::callChannel(wake, rd(0x1C) & 0x3F)); wr(0x12, 0x02); }
@@ -92,7 +95,7 @@ struct Radio : hop::Phy {
       if (f & 0x40) { size_t n = rd(0x13); if (!(f & 0x20) && rd(0x1C) & 0x40 && n <= sizeof in.d) { in.rssi = rd(0x1A) - 157; wr(0x0D, rd(0x10)); for (size_t i = 0; i < n; i++) in.d[i] = rd(0x00); in.n = n; in.mode = hop::LONG; got = true; } break; }
       delay(1);
     }
-    wr(0x12, 0xFF); mode(0); digitalWrite(PIN_RXEN, LOW); return got;
+    wr(0x12, 0xFF); mode(0); digitalWrite(PIN_RXEN, LOW); boost(false); return got;
   }
   // wanted(packet, length) decides whether a call is for us. in then holds the call, already without its time stamp.
   template <class F> Woken standby(uint8_t agreed, uint8_t spare, uint32_t maxMs, Packet& in, F wanted) {
@@ -100,6 +103,7 @@ struct Radio : hop::Phy {
     Woken why = TIME_UP; uint32_t start = millis(), next = start; size_t n = 0;
     for (uint32_t i = 1; millis() - start < maxMs; i++) {
       if (pressed()) { why = BUTTON; break; }
+      if (i % 1000 == 0) checkBattery(analogReadMilliVolts(PIN_BAT) * 2);                      // every 5 minutes
       int ch = agreed; bool hit = sniff(ch); if (!hit && i % hop::SPARE_EVERY == 0) hit = sniff(ch = spare);
       if (hit) { hits++; if (hearCall(ch, in) && in.n > hop::STAMP && wanted(in.d + hop::STAMP, in.n - hop::STAMP, hop::Link::stamped(in.d))) { why = CALL; break; } next = millis(); }
       next += hop::SNIFF_EVERY_MS; int32_t left = next - millis(); if (left > 0) nap(left, false); else next = millis();

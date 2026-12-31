@@ -11,6 +11,8 @@ struct Ui {
   int battery = 0; bool charging = false, radioOk = true, cardOk = true; int satellites = 0;
   int code = -1; bool phone = false;                     // pairing code to show, and whether a phone is connected
   char banner[40] = {0}; uint8_t bannerKind = 0;         // over the title: 0 you talk, 1 they talk, 2 only news
+  int waiting() const { int n = 0; for (int i = 0; i < me.nContacts; i++) n += me.contacts[i].unread + (me.contacts[i].state == msg::ASKS_ME); return n; }       // unread texts and requests
+  bool unseen = false;                                   // a text switched the screen on: it does not count as read until someone touches the Hail
   uint32_t talkTo() const { return page == CHAT || page == CONTACT ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
   void mapsChanged() { for (Slot& s : slot) { s.ok = false; s.z = -1; s.used = 0; } for (Miss& m : miss) m.z = -1; dirty = true; }      // new tiles on the card
   void ownNumber(); void keypad(); void goTo(double lat, double lon, int zoom);           // map start position

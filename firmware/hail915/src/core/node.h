@@ -77,6 +77,7 @@ class Node {
   explicit Node(Hal& h) : hal(h) {}
   void begin(uint16_t deviceId);
   void loop();                                // call often
+  void flush() { if (dirty) store(); }        // before the power goes: save now instead of in a moment
 
   // radio side
   void beingRepaired();                       // a friend has most of our last packet and is fetching the rest: do not send it again yet
@@ -140,7 +141,7 @@ class Node {
 
   char name[NAME_LEN + 1] = {0};
   uint32_t number = 0; uint16_t device = 0;
-  bool visible = true, numberClash = false;
+  bool visible = true, numberClash = false; void setVisible(bool v) { visible = v; touch(); }
   uint8_t relay = 1; uint32_t passedOn = 0;   // for others: 0 nothing, 1 pass on, 2 pass on and never go to standby for it
   void setRelay(uint8_t v) { relay = v > 2 ? 1 : v; touch(); }
   bool rightHand = false;                     // true: Talk and Power swap places, for holding it in the right hand

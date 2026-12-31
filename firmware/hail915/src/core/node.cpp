@@ -650,7 +650,7 @@ struct SavedKeys { uint32_t limit; uint8_t tag[16]; };
 static constexpr uint32_t MAGIC = 0x317A4D53, MAGIC2 = 0x327A4D53, MAGIC3 = 0x337A4D53;
 void Node::store() {
   dirty = false; if ((int32_t)(seqLimit - seq) < 2048) seqLimit = seq + 4096; size_t sz = sizeof(SavedHead) + sizeof(SavedKeys) + nContacts * sizeof(SavedFriend) + nMessages * sizeof(Message);
-  uint8_t* buf = (uint8_t*)calloc(1, sz); if (!buf) return;
+  uint8_t* buf = (uint8_t*)calloc(1, sz); if (!buf) { dirty = true; dirtyAt = hal.ms(); return; }
   SavedHead h; memset(&h, 0, sizeof h); h.magic = MAGIC3; h.number = number; h.nC = nContacts; h.nM = nMessages; memcpy(h.name, name, sizeof name); h.visible = visible | relay << 1 | 8 | rightHand << 4 | clipMode << 5 | volume << 6; h.picked = picked; memcpy(buf, &h, sizeof h);
   uint8_t* q = buf + sizeof h; SavedKeys w; w.limit = seqLimit; memcpy(w.tag, tag, 16); memcpy(q, &w, sizeof w); q += sizeof w;
   for (int i = 0; i < nContacts; i++, q += sizeof(SavedFriend)) {
