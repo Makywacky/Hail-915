@@ -222,7 +222,8 @@ size_t Node::makePacket(uint8_t* o) {
   }
   if (talkWait) { talkAt = now + talkWait; talkWait = 0; }
   if (talking != SILENT || talkFrom) return 0;                                    // texts wait until the talking is over
-  if ((n = clipPacket(o, now))) { sentPackets++; return n; }
+  bool text = false; if (clipState == SENDING_FAR && clipWent) for (Out& x : out) if (x.used && x.type == TEXT && past(now, x.at) && canSend(x)) { Contact* c = find(x.to); text |= c && c->heard && !c->asleep && now - c->heardAt < 120000; }
+  clipWent = false; if (!text && (n = clipPacket(o, now))) { clipWent = true; sentPackets++; return n; }      // a voice message can take minutes: a text may go between two of its parts
   Out* best = nullptr; for (Out& x : out) if (x.used && past(now, x.at) && canSend(x) && (!best || (best->type == KEY) > (x.type == KEY) || ((best->type == KEY) == (x.type == KEY) && (int32_t)(best->at - x.at) > 0))) best = &x;      // labels can wait, texts not
   Pass* help = nullptr; if (!fastOn) for (Pass& x : pass) if (x.used && past(now, x.at) && (!help || (int32_t)(help->at - x.at) > 0)) help = &x;
   if (help && (!best || (int32_t)(best->at - help->at) > 0)) return passPacket(o, *help, now);
