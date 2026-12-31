@@ -1,19 +1,19 @@
-# Hail 915 hardware: board v18 and case v10
+# Hail 915 hardware: board v18 and case v11
 
-**Current design:** board v18 draft 8 and case v10. Checked by computer, **never built**. Order the smallest batch first.
+**Current design:** board v18 draft 11 and case v11. Checked by computer, **never built**. Order the smallest batch first.
 
-![Case v10: front, back, battery bay, inside](case-v10/hail-915-case-v10.png)
+![Case v11: front, back, battery bay, inside](case-v11/hail-915-case-v11.png)
 
-65 x 111.6 x 11.1 mm, with a swappable BL-5C battery behind a door that opens without tools.
+65 x 112.6 x 11.1 mm, with a swappable BL-5C battery behind a door that opens without tools.
 
 | Folder or file | For |
 | --- | --- |
-| [`v18-draft8/`](v18-draft8/) | the board: overview, KiCad files, circuit as PDF, 3D model |
-| [`v18-draft8/factory-files/`](v18-draft8/factory-files/) | gerbers, parts list and placement for JLCPCB |
-| [`v18-draft8/PARTS.md`](v18-draft8/PARTS.md), [`QUOTE.md`](v18-draft8/QUOTE.md), [`ASSEMBLY.md`](v18-draft8/ASSEMBLY.md) | what to buy, what the board costs, how to put it together |
-| [`case-v10/`](case-v10/) | the case: STEP to edit, print files, and [what a new case must respect](case-v10/NEW-CASE-RULES.md) |
+| [`v18-draft11/`](v18-draft11/) | the board: overview, KiCad files, circuit as PDF, 3D model |
+| [`v18-draft11/factory-files/`](v18-draft11/factory-files/) | gerbers, parts list and placement for JLCPCB |
+| [`v18-draft11/PARTS.md`](v18-draft11/PARTS.md), [`QUOTE.md`](v18-draft11/QUOTE.md), [`ASSEMBLY.md`](v18-draft11/ASSEMBLY.md), [`FIRST-POWER-UP.md`](v18-draft11/FIRST-POWER-UP.md) | what to buy, what the board costs, how to put it together and test it |
+| [`case-v11/`](case-v11/) | the case: STEP to edit, print files, and [what a new case must respect](case-v11/NEW-CASE-RULES.md) |
 
-The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft8/README.md#measured-gaps).
+The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft11/README.md#measured-gaps).
 
 **Older, replaced:** board v17 (files in this folder and `order/`, [its build guide](README-v17.md)), `v18-draft7/` and `case-v9-draft/`.
 
