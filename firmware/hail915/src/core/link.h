@@ -109,7 +109,7 @@ class Link {
   int callStage = 0, callCh = 0; struct Called { int ch = -1; uint64_t at = 0; } called[6]; int calledN = 0; bool calling = false; uint64_t callAt = 0, expectUntil = 0; uint8_t callP[64]; size_t callN = 0;
   uint64_t longBlock = ~0ull; uint8_t longPerm[CHANNELS]; bool repAgain = false; uint64_t heldRep = 0;     // a LONG answer goes out a second time in the next LONG second
   int longChannel(uint64_t slot, int k);
-  bool inTheWay(uint64_t slot, size_t n, Speed sp);
+  bool inTheWay(uint64_t slot, size_t n, Speed sp), touches(uint64_t slot, size_t n, Speed sp);
   int pieceChannel(uint64_t slot, int k, Speed sp) { return slot >= FIXED ? (slot - FIXED + 7 * k) % CHANNELS : calling ? callChannel(callCh, k) : sp == LONG ? longChannel(slot, k) : sp == CLEAR ? walkChannel(slot, turn + k, TURNS) : sp == FAST ? walkChannel(slot, k, 5) : channel(slot, k); }
   Speed plan(uint64_t slot) const { return fast && slot % SHARED ? FAST : fast || slot % LONG_EVERY ? FAR : LONG; }
   bool lost() const { return !heardAt || now - heardAt > 1800000; }      // half an hour without company: the clocks may have drifted apart

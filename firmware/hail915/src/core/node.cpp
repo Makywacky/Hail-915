@@ -262,7 +262,8 @@ size_t Node::makePacket(uint8_t* o) {
     // asleep, or silent for so long that they must be in standby by now: wake them first
     bool quick = x.type == TEXT && !x.called && !x.tries && maybeUp(c) && now - c->heardAt > 170000 && !(c->quickAt && now - c->quickAt < 60000 && now - c->quickAt > 9000); if (quick) c->quickAt = mark(now);
     if (c && !quick && (!x.called || (c->calling && c->calls % 2)) && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
-      x.called = true; x.at = now + 9000; callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
+      x.called = true; x.at = now + 9000; if (helloLast && now - helloLast < 15000 && helloAt - now > 12000) { helloAt = now + 12000; helloLast = 0; }      // the call goes first; our name did not get out yet, perhaps
+       callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
       lastOut = &x - out; lastWait = 6500; mode = M_CALL; sentPackets++; return head(o, WAKE, x.to, next());
     }
     x.called = false; wiring = &x; n = contents(o, head(o, x.type, x.to, x.seq), x); if (!n) { x.used = false; return 0; }
@@ -298,7 +299,9 @@ size_t Node::makePacket(uint8_t* o) {
       lastSent = fix; sentPackets++; return n;
     }
   }
-  if (past(now, helloAt)) {
+  bool woken = false; for (Out& o : out) woken |= o.used && o.called;       // we are waking someone: our name can wait until they have the text
+  if (past(now, helloAt) && (!woken || sayMine || now - helloAt > 15000)) {
+    helloLast = now;
     helloAt = now + 240000 + hal.rnd() % 120000; bool only = sayMine && !visible; if (!visible && !sayMine) return 0; if (sayMine) broadcasts = 0; sayMine = false;
     n = head(o, HELLO, ANYONE, next()); p24(o + n, label()); n += 3; size_t l = only ? 0 : strlen(name); memcpy(o + n, name, l); mode = ++broadcasts & 1 ? M_FAR : M_LONG; sentPackets++; return n + l;
   }
@@ -405,6 +408,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
   if (ty == VOICE_ON && nAck && ack[0].voice && ack[0].to == from) nAck--, memmove(ack, ack + 1, nAck * sizeof(Ack));      // they called again before we could answer: one answer is enough
   if (nAck < 8) { int i = nAck++; if (ty == VOICE_ON) { memmove(ack + 1, ack, i * sizeof(Ack)); i = 0; }      // a voice call first: they start as soon as they have the answer
     ack[i] = {from, viaNow, s, dev, how, sealed, g24(p + 6), g24(p + 3), ty == VOICE_ON}; } else if (ty == VOICE_ON) return;
+  if (ty == WAKE && !sayMine && (int32_t)(helloAt - now) < 9000) helloAt = now + 9000;                     // they have something for us: listen, our name can wait
   if (ty == WAKE) return;                     // the answer is all they need
   if (ty == VOICE_ON && l) expectAt = mark(now);
   if (ty == VOICE_ON) { if (fastOn) fastUntil = now + 45000; else if (!enterFast) enterFast = 1; hurry = true; return; }

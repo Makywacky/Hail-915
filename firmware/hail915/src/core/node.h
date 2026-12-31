@@ -219,7 +219,7 @@ class Node {
   bool canSend(const Out& x); size_t whereAmI(uint8_t* o, size_t n, uint16_t s); int wrapFast = 0; uint32_t shareAt = 0; uint8_t wrapNext = 0, wrapTurn = 0;
   uint32_t seenFrom[128] = {0}, seenSeq[128] = {0}; uint8_t seenN = 0;
   struct Ack { uint32_t to, via; uint16_t seq, dev; uint8_t mode; bool sealed; uint32_t wTo, wFrom; bool voice; } ack[8]; int nAck = 0; uint8_t broadcasts = 0;
-  uint32_t helloAt = 0, posAtMs = 0, posGap = 9000; Fix lastSent; bool dirty = false; uint32_t dirtyAt = 0;
+  uint32_t helloAt = 0, helloLast = 0, posAtMs = 0, posGap = 9000; Fix lastSent; bool dirty = false; uint32_t dirtyAt = 0;
   uint8_t clipOut[MAX_CLIP], clipIn[MAX_CLIP]; size_t clipN = 0, inN = 0; uint16_t clipId = 0, inId = 0; uint32_t left = 0, round = 0, inGot = 0, inFrom = 0, clipAt = 0, fastUntil = 0, gotFor = 0; uint16_t gotId = 0; uint32_t gotMap = 0;
   uint8_t enterFast = 0, callTries = 0, rounds = 0, inParts = 0; bool fastOn = false,  inDone = false; uint32_t quietAt = 0;
   size_t clipPacket(uint8_t* o, uint32_t now); uint32_t noFastTo = 0, noFastUntil = 0; bool gotAny = false;

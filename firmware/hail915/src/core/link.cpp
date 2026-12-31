@@ -84,6 +84,9 @@ bool Link::allowed(uint64_t slot, size_t n, Speed sp) {
 // A wake-up call needs nearly all the airtime we may use on its channels. A packet that can wait, such as our position, stays off those for a while.
 bool Link::inTheWay(uint64_t slot, size_t n, Speed sp) {
   int type = out[STAMP + 2] & 15; if (!dozingN || out[STAMP] != 'M' || (type != 1 && type != 8) || now - outSince > 12000) return false;      // 1 and 8: who I am, where I am
+  return touches(slot, n, sp);
+}
+bool Link::touches(uint64_t slot, size_t n, Speed sp) {        // would this packet use a channel that a call to a sleeping friend needs?
   uint16_t ms[MAX_PIECES]; int k = pieces(n, sp, ms); for (int i = 0; i < k; i++) { int c = pieceChannel(slot, i, sp); for (int d = 0; d < dozingN; d++) { if (c == dozing[d]) return true; for (int j = 0; j < 5; j++) if (c == callChannel(dozing[d], j)) return true; } } return false;
 }
 void Link::transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n, int which) {
@@ -146,7 +149,8 @@ void Link::tick(uint32_t ms) {
     bool lone = alone(), eager = lone && (now < seekUntil || (now < searchUntil && lost()));      // with company, only now and then and at a quiet moment
     if (!sharedOnly && !callStage && (!outN || (eager && outSp == LONG && plan(slot) != LONG)) && now >= probeAt && now >= waitUntil && (lone || (phase > 700 && phase < 740))) {
       probeAt = now + (eager ? 380 + phy.rnd() % 150 : lone ? 5000 + phy.rnd() % 2000 : now < searchUntil + 120000 ? 1200 + phy.rnd() % 800 : 9000 + phy.rnd() % 4000);
-      uint8_t e[STAMP]; uint64_t probeSlot = (slot - slot % 75 + phy.rnd() % 75); if (probeSlot % LONG_EVERY == 0) probeSlot++; if (int e = doubt / 1000 + 1; doubt && e <= NEARLY && (now - syncAt < 90000 || phy.rnd() % 4)) { if (phy.rnd() & 1) e = (e + 1) / 2; probeSlot = slot + phy.rnd() % (2 * e + 1) - e; }      // our time is nearly right: call around it
+      uint8_t e[STAMP]; uint64_t probeSlot; for (int i = 0; i < 3; i++) { probeSlot = (slot - slot % 75 + phy.rnd() % 75); if (probeSlot % LONG_EVERY == 0) probeSlot++; if (int e = doubt / 1000 + 1; doubt && e <= NEARLY && (now - syncAt < 90000 || phy.rnd() % 4)) { if (phy.rnd() & 1) e = (e + 1) / 2; probeSlot = slot + phy.rnd() % (2 * e + 1) - e; }      // our time is nearly right: call around it
+        if (!touches(probeSlot, STAMP, FAR)) break; }
       bool taken = false; for (Called& c : called) taken |= now - c.at < 600000 && c.ch == channel(probeSlot, 0);      // keep the channels of our wake calls free
       if (!taken && (probeSlot != slot || doubt) && allowed(probeSlot, STAMP)) { probes++; if (eager) answersTill = now + 1800; transmit(probeSlot, FAR, e, STAMP); }
     }
@@ -300,7 +304,7 @@ size_t Link::join(uint8_t* p, size_t n) {
 }
 
 // Standby and waking someone
-bool Link::wakeCall(int ch, const uint8_t* p, size_t n) { if (callStage || (outN && !held) || n + STAMP > sizeof callP) return false; memcpy(callP + STAMP, p, n); callN = n + STAMP; callCh = ch % CHANNELS; callStage = 1; callAt = now; return true; }
+bool Link::wakeCall(int ch, const uint8_t* p, size_t n) { if (callStage || (outN && !held) || n + STAMP > sizeof callP) return false; if (held) { outN = 0; held = false; } memcpy(callP + STAMP, p, n); callN = n + STAMP; callCh = ch % CHANNELS; callStage = 1; callAt = now; return true; }
 bool Link::call() {
   // A sleeper listens on its spare channel every SPARE_EVERY sniffs, and a burst covers only one sniff. So each burst on the same channel starts one sniff later
   // in that rhythm than the one before: after SPARE_EVERY bursts one of them must have met it, instead of leaving that to luck.
