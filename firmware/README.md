@@ -80,6 +80,7 @@ The app is in `../android`. Its texts, friends, map and settings all go through 
 
 - **Pairing:** once, with a six-digit code that the Hail shows. After that the link is encrypted. The app does not show the code to compare with a friend yet, the Hail does.
 - **Range to the phone:** when the phone gets weak, the Hail asks it for Bluetooth 5's long distance mode, which is eight times slower and by its specification meant to be heard two to four times as far in the open; less in a pocket. Phones without it stay at the normal speed instead of the double one. Not tried with a real phone.
+- **Holding on:** the Hail asks the phone to keep the connection through 10 s of silence (many give up after 5), and with nothing to say it listens only about every 0.2 s, which saves power. The phone may say no.
 - **Standby:** a connected phone does not keep the Hail awake. After 2.5 minutes without use the app shows a warning with a "Stay connected" button, and 30 seconds later the Hail disconnects and sleeps. Typing counts as use, and unsent text is saved on the phone. Asleep, Bluetooth is off and the phone cannot find it until you press the power button or a friend's text wakes it.
 - **Without GPS:** the app can lend the phone's position while it is on screen.
 - **Look:** the same eight themes as on the Hail, or the one your phone uses. On the Hail page of the app.

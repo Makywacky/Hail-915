@@ -12,7 +12,7 @@ struct Bt {
   static constexpr int MAXWRITE = 512; enum { SVC, RX_D, RX_V, TX_D, TX_V, TX_C, COUNT };
   volatile bool up = false, connected = false, subscribed = false, waiting = false, trusted = false; volatile int32_t code = -1;   // code: the six digits to show, -1 = none
   uint16_t h[COUNT] = {0}, conn = 0, mtu = 23; esp_gatt_if_t gif = 0; esp_bd_addr_t peer; StreamBufferHandle_t in = nullptr; char name[24] = "Hail"; uint32_t since = 0, sentAt = 0;
-  volatile int rssi = 0; volatile bool far = false; bool plain = false; int lost = 0, weak = 0, strong = 0; uint32_t askedAt = 0, changedAt = 0;      // far: the slow mode for long distances is on. lost: how often the connection broke right after asking for it
+  volatile int rssi = 0; volatile bool far = false; bool plain = false, calm = false; int lost = 0, weak = 0, strong = 0; uint32_t askedAt = 0, changedAt = 0;      // far: the slow mode for long distances is on. lost: how often the connection broke right after asking for it
   static Bt*& self() { static Bt* s = nullptr; return s; }
   static uint8_t* uuid(uint8_t k) {     // 7d0a915k-6f1c-4c7e-9a43-2f1e5b9c7a10, lowest byte first
     static uint8_t u[3][16]; static const uint8_t b[16] = {0x10, 0x7a, 0x9c, 0x5b, 0x1e, 0x2f, 0x43, 0x9a, 0x7e, 0x4c, 0x1c, 0x6f, 0x50, 0x91, 0x0a, 0x7d}; memcpy(u[k], b, 16); u[k][12] += k; return u[k];
@@ -58,7 +58,7 @@ struct Bt {
       default: break;
     }
   }
-  void clear() { rssi = 0; far = plain = false; weak = strong = 0; changedAt = 0; connected = false; subscribed = false; trusted = false; waiting = false; code = -1; }
+  void clear() { rssi = 0; far = plain = calm = false; weak = strong = 0; changedAt = 0; connected = false; subscribed = false; trusted = false; waiting = false; code = -1; }
   // btStart(), but between its signals the Bluetooth radio may sleep. Arduino leaves that off. The main crystal keeps its time, so a connection holds.
   static bool radioOn() {
     if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_IDLE) {
@@ -89,7 +89,11 @@ struct Bt {
   // Bluetooth 5 has a mode that is eight times slower and is heard about twice as far. When the phone gets weak we ask for it, and leave it when the phone is
   // close again. A phone that does not know the mode says no.
   void reach() {
-    if (!ready() || millis() - askedAt < 3000) return; askedAt = millis(); int r = rssi; esp_ble_gap_read_rssi(peer); if (!r || r > 20) return;
+    if (!ready() || millis() - askedAt < 3000) return; askedAt = millis();
+    if (!calm && millis() - since > 6000) {     // once the phone has asked for everything: the connection ends after 10 s of silence instead of the phone's usual 5, and with nothing to say the Hail listens only every 0.2 s
+      calm = true; esp_ble_conn_update_params_t c = {}; memcpy(c.bda, peer, 6); c.min_int = 24; c.max_int = 40; c.latency = 3; c.timeout = 1000; esp_ble_gap_update_conn_params(&c);
+    }
+    int r = rssi; esp_ble_gap_read_rssi(peer); if (!r || r > 20) return;
     weak = r < -84 ? weak + 1 : 0; strong = r > -70 ? strong + 1 : 0; if (far && changedAt && millis() - changedAt > 20000) lost = 0;      // it works with this phone
     auto ask = [&](esp_ble_gap_phy_mask_t m) { esp_ble_gap_set_preferred_phy(peer, 0, m, m, m & ESP_BLE_GAP_PHY_CODED_PREF_MASK ? ESP_BLE_GAP_PHY_OPTIONS_PREF_S8_CODING : ESP_BLE_GAP_PHY_OPTIONS_NO_PREF); };
     if (plain) { plain = false; if (!far) ask(ESP_BLE_GAP_PHY_1M_PREF_MASK); }                                        // it said no. Then at least not the double speed that many phones choose, which is heard less far
