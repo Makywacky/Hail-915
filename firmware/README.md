@@ -2,7 +2,7 @@
 
 Radio numbers, friends, texts and live positions on a map, with no internet. Encrypted between friends, see [Encryption](#encryption). Friends from v12 or older connect again by themselves, once both have v13.
 
-It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated radios. It has never run on real hardware, so expect to fix things in the screen, radio, GPS and SD parts first.
+It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated radios, and the compiled firmware starts, shows its pages, reads the map card, texts and goes to standby on an emulated chip (`tools/emulator`). It has never run on real hardware, so expect to fix things in the screen, radio, GPS and SD parts first.
 
 ## How it works
 - Each messenger starts with a random seven-digit number. While setting it up, or in Settings until you add a friend, you can pick your own, from 100-0000 to 999-9999.

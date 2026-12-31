@@ -327,7 +327,7 @@ void Ui::chat() {
   if (row) {                                             // the words that fit, the best one in the middle of the thumbs' way: on the left
     offerWords(); int x = 10, n = offer.n; for (int i = 0; i < n; i++) { int w = (300 - 6 * (n - 1)) / n; char s[words::LONGEST + 1]; strcpy(s, offer.w[i]); bool p = down && pressed >= 0 && hits[pressed].act == WORD && hits[pressed].arg == i; g.round(x, bot + 3, w, 36, rad(10), p ? HOT : CARD2); mid(x + 4, bot + 3, w - 8, 36, s, i ? F16 : B16, p ? ONHOT : i ? DIM : INK); hit(x - 3, bot, w + 6, 42, WORD, i); x += w + 6; }
     bot += 42; }
-  if (*edit) field(10, bot + 2, 300, "Message"); else { field(10, bot + 2, 210, "Message"); button(228, bot + 2, 82, "Quick", OPENQUICK, 0, 1); } if (folded) hit(0, bot, *edit ? W : 222, 50, UNFOLD); else keyboard("Send", *edit);
+  if (*edit) field(10, bot + 2, 300, "Message"); else { field(10, bot + 2, 210, "Message"); button(228, bot + 2, 82, "Quick", OPENQUICK, 0, 1); } if (folded) hit(0, bot, *edit ? W : 222, 50, UNFOLD); else keyboard("Send", edit[strspn(edit, " ")]);
 }
 void Ui::mePage() {
   header("Me", false); char b[48]; area(LISTH); int y = TOP - scroll + (look.size ? 6 : 0); g.text(16, y + 25 - L(), "Your number", F16, DIM); numberText(me.number, b); g.text(16, y + 26, b, B34, INK); { const Font& f = fit(me.name, B22, 190); g.text(16, y + 89 - f.line / 2, me.name, f, INK, 190); } button(218, y + 66, 86, "Edit", EDITME, 0, 1); y += 118; button(16, y, 288, "Settings", OPENSET, 0, 1); y += 56;

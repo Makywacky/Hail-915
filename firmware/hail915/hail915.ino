@@ -4,6 +4,8 @@
 #include <bootloader_random.h>
 #include <Preferences.h>
 #include <LittleFS.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <SD.h>
 #include "src/board/pins.h"
 #include "src/board/radio.h"
@@ -29,11 +31,11 @@ struct Machine : msg::Hal, UiHal {
   uint32_t radioTime() override { return netSeconds + (millis() - netAt) / 1000; } uint32_t netSeconds = 0, netAt = 0;      // the clock all Hails in range share
   void save(const void* p, size_t n) override { keeper.put(Keeper::STATE, p, n); }
   size_t load(void* p, size_t max) override { File f = LittleFS.open("/state.bin", "r"); if (!f) return 0; size_t n = f.read((uint8_t*)p, max); f.close(); return n; }
-  bool readTile(int z, int x, int y, uint8_t* to) override { if (!sdOk) return false; char p[48]; snprintf(p, sizeof p, "/maps/%d/%d/%d.til", z, x, y); File f = SD.open(p);
+  bool readTile(int z, int x, int y, uint8_t* to) override { if (!sdOk) return false; char p[48]; snprintf(p, sizeof p, "/sd/maps/%d/%d/%d.til", z, x, y); int f = open(p, O_RDONLY);      // not with SD.open(): that asks the card for 4 kB at a time, this for as much as lies in one piece
 #if BOARD >= 18
-    if (!f) { static uint32_t at = 0; if (millis() - at > 1000) { File d = SD.open("/"); if (d) d.close(); else sdOk = false; at = millis(); } return false; }      // no such tile, or no card any more? Each question to a missing card takes half a second
+    if (f < 0) { static uint32_t at = 0; if (millis() - at > 1000) { File d = SD.open("/"); if (d) d.close(); else sdOk = false; at = millis(); } return false; }      // no such tile, or no card any more? Each question to a missing card takes half a second
 #endif
-    if (!f) return false; bool ok = f.read(to, TILE) == TILE; f.close(); return ok; }
+    if (f < 0) return false; int got = 0, n; while (got < TILE && (n = read(f, to + got, TILE - got)) > 0) got += n; close(f); return got == TILE; }
   void buzz() override; void click() override { digitalWrite(PIN_VIB, HIGH); if (!vibOff) vibOff = mark(millis() + 18); }
   void keepLook(const void* p, size_t n) override { keeper.put(Keeper::LOOK, p, n); }
   void keepTrack(const void* p, size_t n) override { keeper.put(Keeper::TRACK, p, n); }

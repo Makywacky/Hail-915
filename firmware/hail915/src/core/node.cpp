@@ -87,7 +87,7 @@ void Node::addMessage(uint32_t n, uint16_t s, Sent st, const char* txt) {
   Message& m = messages[nMessages++]; m.number = n; m.seq = s; m.state = st; m.epoch = hal.epoch(); copy(m.text, txt, TEXT_LEN); touch(); if (st == INCOMING) dirtyAt = hal.ms() - 1501;      // saved before the tick has left, so a power cut cannot lose a text that the sender believes is here
 }
 bool Node::sendText(uint32_t n, const char* s) {
-  Contact* c = find(n); if (!c || c->state != FRIENDS || !*s) return false;
+  Contact* c = find(n); if (!c || c->state != FRIENDS || !s[strspn(s, " ")]) return false;      // a text of only spaces is a slip of the finger
   uint16_t q = next(); addMessage(n, q, WAITING, s); queue(TEXT, n, q); return true;
 }
 bool Node::share(uint32_t n, uint32_t sec) {
