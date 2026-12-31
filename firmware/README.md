@@ -204,7 +204,7 @@ With noise instead of lost pieces, v18 against v17. Texts whose tick came within
 
 That is worth about 1 dB, so a little more range, and far fewer texts that hang at the edge of it.
 
-**Tuning.** The receiver measures how far a friend's radio is off in frequency and corrects its own for it. It also measures the noise on every channel, also while the screen is being sent, for the signal page and the serial log.
+**Tuning.** The receiver measures how far a friend's radio is off in frequency and corrects its own for it. It also measures the noise on every channel, also while the screen is being sent, for the signal page and the serial log. At every start, and about every 5 to 10 minutes, the receiver also calibrates itself against the mirror image of nearby channels, because that shifts with the temperature.
 
 **Close by.** The answer to a packet in far mode may start at once, before anyone else's turn. Without GPS, Hails that have found company still look for other groups every 1 to 2 s during the first five minutes. Simulated (`tools/sim/near.sh` and `first.sh`):
 

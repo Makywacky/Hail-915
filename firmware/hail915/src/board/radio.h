@@ -33,6 +33,15 @@ struct Radio : hop::Phy {
     wr(0x20, 0); wr(0x21, hop::PREAMBLE[s]); wr(0x24, s == hop::CLEAR ? 0 : hop::HOP_SYMBOLS[s]);
     bool wide = s == hop::CLEAR; wr(0x36, wide ? 0x02 : 0x03); if (wide) wr(0x3A, 0x64); wr(0x31, wide ? 0xC3 : 0x43); if (!wide) { wr(0x2F, 0x40); wr(0x30, 0x00); }      // Semtech's fixes: sensitivity at 500 kHz, false signals at 125 and 250 kHz
   }
+  // The receiver also hears a mirror image of what is a little beside its channel. The chip measures how to cancel that (the chip's maker does it at every
+  // start too). By itself it only does so for the 434 MHz band when it gets power, and it shifts with the temperature, so it is measured again from time to time. About 10 ms
+  uint32_t calibratedAt = 0; bool calibrated = false;
+  void calibrate() {
+    wr(0x01, 0x80); delay(1); wr(0x01, 0x00); delay(1); wr(0x01, 0x01); delay(1); tune(hop::CHANNELS / 2); uint8_t was = rd(0x09); wr(0x09, 0);
+    wr(0x3B, (rd(0x3B) & 0x3F) | 0x40); uint32_t t0 = millis(); delay(1); while (rd(0x3B) & 0x20 && millis() - t0 < 30) delay(1); calibrated = !(rd(0x3B) & 0x20); wr(0x09, was);
+    wr(0x01, 0x00); delay(1); wr(0x01, 0x80); delay(1); basics(); calibratedAt = millis();
+  }
+  void basics() { wr(0x09, 0x80 | (constrain(chipDbm, 2, 17) - 2)); wr(0x4D, 0x84); wr(0x0B, 0x2B); wr(0x0C, 0x23); wr(0x0E, 0); wr(0x0F, 0); wr(0x39, SYNC); }
   void amplifier() { digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, HIGH); vTaskDelay(pdMS_TO_TICKS(4)); digitalWrite(PIN_TXEN, HIGH); delayMicroseconds(200); }
   // Plain chirps: start a packet with an endless warm-up, and cut it off again in endBurst
   void burst(int ch) override { mode(1); amplifier(); speed(hop::LONG, true); tune(ch); wr(0x20, 0xFF); wr(0x21, 0xFF); wr(0x24, 0); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, 1); wr(0x00, 0); wr(0x40, 0xF0); tx = false; mode(3); }
@@ -62,7 +71,9 @@ struct Radio : hop::Phy {
           if ((n = good ? link.received(at, in.d, n) : link.damaged(at, in.d, n))) { in.n = n; in.mode = link.heardAs | (good || !link.torn ? 0 : 0x80); in.rssi = rs; xQueueSend(inbox, &in, 0); }
         } else link.broken(at);
       }
-      link.tick(millis()); if (!tx && millis() - noiseAt >= 97) { noiseAt = millis(); listenIn(); } xSemaphoreGive(lock);
+      link.tick(millis()); if (!tx && millis() - noiseAt >= 97) { noiseAt = millis(); listenIn(); }
+      if (!tx && millis() - calibratedAt > 600000 && !link.busy() && link.airSpeed() == hop::FAR && !hearing()) { calibrate(); link.listenNowPublic(); }
+      xSemaphoreGive(lock);
     }
     mode(0); digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_5V_EN, LOW); task = nullptr; vTaskDelete(nullptr);
   }
@@ -71,8 +82,7 @@ struct Radio : hop::Phy {
     digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, LOW); spi.begin(PIN_LORA_SCK, PIN_LORA_MISO, PIN_LORA_MOSI, -1);
     delay(20); if (rd(0x42) != 0x12) return ok = false;
     wr(0x01, 0x00); delay(5); wr(0x01, 0x80); delay(5);  // LoRa can only be chosen while asleep
-    wr(0x09, 0x80 | (constrain(chipDbm, 2, 17) - 2)); wr(0x4D, 0x84); wr(0x0B, 0x2B); wr(0x0C, 0x23); wr(0x0E, 0); wr(0x0F, 0);
-    speed(hop::FAR); wr(0x39, SYNC); 
+    calibrate(); speed(hop::FAR);
     lock = xSemaphoreCreateMutex(); inbox = xQueueCreate(6, sizeof(Packet)); if (!lock || !inbox || xTaskCreatePinnedToCore(run, "radio", 6144, this, 20, &task, 0) != pdPASS) return ok = false;
     attachInterruptArg(PIN_LORA_DIO0, isr, this, RISING); attachInterruptArg(PIN_LORA_DIO1, isr, this, RISING); return ok = true;
   }
@@ -109,11 +119,11 @@ struct Radio : hop::Phy {
   }
   // wanted(packet, length) decides whether a call is for us. in then holds the call, already without its time stamp.
   template <class F> Woken standby(uint8_t agreed, uint8_t spare, uint32_t maxMs, Packet& in, F wanted) {
-    xSemaphoreTake(lock, portMAX_DELAY); detachInterrupt(PIN_LORA_DIO0); detachInterrupt(PIN_LORA_DIO1); napPins(); mode(0); digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, LOW);
+    xSemaphoreTake(lock, portMAX_DELAY); detachInterrupt(PIN_LORA_DIO0); detachInterrupt(PIN_LORA_DIO1); napPins(); mode(0); digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, LOW); calibrate();
     Woken why = TIME_UP; uint32_t start = millis(), next = start; size_t n = 0;
     for (uint32_t i = 1; millis() - start < maxMs; i++) {
       if (pressed()) { why = BUTTON; break; }
-      if (i % 1000 == 0) checkBattery(analogReadMilliVolts(PIN_BAT) * 2);                      // every 5 minutes
+      if (i % 1000 == 0) { checkBattery(analogReadMilliVolts(PIN_BAT) * 2); calibrate(); }                      // every 5 minutes
       int ch = agreed; bool hit = sniff(ch); if (!hit && i % hop::SPARE_EVERY == 0) hit = sniff(ch = spare);
       if (hit) { hits++; if (hearCall(ch, in) && in.n > hop::STAMP && wanted(in.d + hop::STAMP, in.n - hop::STAMP, hop::Link::stamped(in.d))) { why = CALL; break; } next = millis(); }
       next += hop::SNIFF_EVERY_MS; int32_t left = next - millis(); if (left > 0) nap(left, false); else next = millis();
