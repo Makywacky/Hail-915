@@ -361,11 +361,13 @@ const uint8_t* Ui::tile(int z, int x, int y) {
   int n = 1 << z; if (y < 0 || y >= n) return nullptr; x &= n - 1; Slot* s = nullptr;
   for (Slot& k : slot) if (k.ok && k.z == z && k.x == x && k.y == y) { k.used = ++useN; return k.d; }
   for (Miss& m : miss) if (m.z == z && m.x == x && m.y == y) return nullptr;
+  if ((int32_t)(hal.ms() - loadingFrom) >= 25) { mapMore = true; return nullptr; }      // reading one from the card takes about 50 ms: show what there is, and the rest in the next pictures
   for (Slot& k : slot) if (!s || k.used < s->used) s = &k;
   if (!s->d && !(s->d = (uint8_t*)malloc(TILE))) return nullptr;
   s->ok = io.readTile(z, x, y, s->d); s->z = z; s->x = x; s->y = y; if (s->ok) { s->used = ++useN; return s->d; } s->used = 0; miss[missN] = {z, x, y}; missN = (missN + 1) % 48; return nullptr;
 }
 void Ui::mapTiles(int h) {
+  mapMore = false; loadingFrom = hal.ms();
   static uint16_t night[256]; const bool red = look.theme == NIGHT; auto dim = [](uint16_t c) { int v = ((c >> 11) * 2 + (c >> 5 & 63) * 2 + (c & 31)) * 23 / 219; return (uint16_t)(v << 11 | (v / 7) << 5); };      // on the red theme the map only has red light too
   const uint16_t land = red ? dim(LAND) : LAND, grid = red ? dim(rgb(0xD8D4C8)) : rgb(0xD8D4C8); double s = 256.0 * (1 << mz); int ox = (int)floor(mx * s) - W / 2, oy = (int)floor(my * s) - h / 2;
   for (int ty = oy >> 8; ty <= (oy + h - 1) >> 8; ty++) for (int tx = ox >> 8; tx <= (ox + W - 1) >> 8; tx++) {
@@ -653,6 +655,7 @@ bool Ui::draw() {
   if (torch) { if (!dirty) return false; dirty = false; g.unclip(); g.rect(0, 0, W, H, 0xFFFF); top = 0; bottom = H; return true; }
   if (code >= 0 && sheet != SHUT) { sheet = SHUT; dirty = true; }
   if (sheet != SHUT) return drawSheet(now);
+  if (mapMore && page == MAP) dirty = true;
   if (!dirty) return false; dirty = false; drawnAt = now; top = 0; bottom = H; renderPage(); return true;
 }
 void Ui::renderPage() {

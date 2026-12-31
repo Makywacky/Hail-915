@@ -66,7 +66,7 @@ struct Ui {
   char edit[msg::TEXT_LEN + 1] = {0}; bool shift = true, syms = false; char dial[8] = {0}; bool sure = false; uint32_t sureAt = 0;
   double mx = .5, my = .5; int mz = 13; bool follow = true, placed = false; uint32_t pick = 0;
   struct Slot { int z = -1, x = 0, y = 0; bool ok = false; uint32_t used = 0; uint8_t* d = nullptr; }; static constexpr int SLOTS = 12; Slot slot[SLOTS]; uint32_t useN = 0;
-  struct Miss { int z = -1, x = 0, y = 0; } miss[48]; int missN = 0;
+  struct Miss { int z = -1, x = 0, y = 0; } miss[48]; int missN = 0; bool mapMore = false; uint32_t loadingFrom = 0;      // mapMore: tiles are still to be read
   bool dirty = true; uint32_t seen = 0, drawnAt = 0; int unreadWas = 0; uint32_t remindAt = 0; int reminded = 0; void remind();
   void hit(int x, int y, int w, int h, Act a, int32_t arg = 0);
   void doit(Act a, int32_t arg); void open(Page p); void typed(const char* s);
