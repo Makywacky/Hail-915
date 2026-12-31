@@ -86,7 +86,7 @@ void Ui::doit(Act a, int32_t v) {
     case ACCEPTA: me.accept(v); break;
     case DECLINE: me.remove(v); if (page == CONTACT) open(FRIENDSP); break;
     case SENDT: if (me.sendText(who, edit)) { edit[0] = 0; shift = true; stick = true; } break;
-    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == QUICKP) open(CHAT); else if (page == SETUP || page == SETTINGS) open(ME); else if (page == TIP) open(TIPS); else if (page == LOOKP || page == EASY || page == TIPS || page == AIR) open(SETTINGS); break;
+    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == QUICKP) open(CHAT); else if (page == SETUP || page == SETTINGS) open(ME); else if (page == TIP) open(TIPS); else if (page == PINP) open(MAP); else if (page == LOOKP || page == EASY || page == TIPS || page == AIR) open(SETTINGS); break;
     case RENAME: if (c) { strcpy(edit, c->name); shift = false; syms = false; backTo = CONTACT; open(NAME); } break;
     case SAMECODE: me.checked(who); break;
     case REMOVEA: if (wasSure) { me.remove(who); open(FRIENDSP); } else { sure = true; sureAt = hal.ms(); } break;
@@ -103,7 +103,7 @@ void Ui::doit(Act a, int32_t v) {
     case PLAY: if (v >= 0 && v < me.nMessages) io.play(me.messages[v].number, me.messages[v].seq); break;
     case STOPALL: for (int i = 0; i < me.nContacts; i++) me.stopSharing(me.contacts[i].number); break;
     case ONMAP: if (c && c->pos.ok) { pick = who; follow = false; placed = true; centre(c->pos); if (mz < 14) mz = 14; open(MAP); } break;
-    case PICK: pick = v; if (Contact* k = me.find(v)) if (k->pos.ok) { centre(k->pos); follow = false; } break;
+    case PICK: pinOpen = false; pick = v; if (Contact* k = me.find(v)) if (k->pos.ok) { centre(k->pos); follow = false; } break;
     case ZIN: if (mz < 17) mz++; break;
     case ZOUT: if (mz > 3) mz--; break;
     case LOCATE: follow = true; pick = 0; if (mz < 13) mz = 14; break;
@@ -123,6 +123,12 @@ void Ui::doit(Act a, int32_t v) {
     case OPENLOOK: open(LOOKP); break;
     case OPENEASY: open(EASY); break;
     case OPENAIR: open(AIR); break;
+    case TRAIL: look.noTrail = !look.noTrail; lookDirty = true; lookAt = hal.ms(); if (look.noTrail) { track.n = 0; track.step = 20; lastFix.ok = false; trackDirty = true; } break;
+    case PINCARD: pinOpen = !pinOpen; break;
+    case DROPPIN: track.pin = 0; pinOpen = false; trackDirty = true; break;
+    case SENDPIN: open(PINP); break;
+    case PINTO: { char b[60]; snprintf(b, 60, "Meet here: %.5f, %.5f", track.pinLat / 1e7, track.pinLon / 1e7); if (me.sendText(v, b)) doit(OPENCHAT, v); } break;
+    case SHOWPIN: { Fix f; if (v >= 0 && v < me.nMessages && placeIn(me.messages[v].text, f)) { track.pin = 1; track.pinLat = f.lat; track.pinLon = f.lon; trackDirty = true; pinOpen = true; pick = 0; follow = false; placed = true; open(MAP); centre(f); if (mz < 14) mz = 14; } } break;
     case OPENTIPS: open(TIPS); break;
     case UNFOLD: folded = false; stick = true; break;
     case OPENTIP: tipN = v; open(TIP); break;
@@ -299,7 +305,7 @@ void Ui::chat() {
   bool row = *edit && !folded && !look.noWords && c->state == FRIENDS; int bot = (folded ? H - 4 : kbTop()) - (row ? 92 : 50); g.clip(0, TOP, W, bot - TOP); int total = 8; for (int i = 0; i < me.nMessages; i++) if (me.messages[i].number == who) { char q[24]; total += wrap(0, 0, 214, me.messages[i].shown(), F16, INK, false) + 24 + (gap(i, q, 24) ? S() + 7 : 0); }
   scrollMax = total - (bot - TOP); if (scrollMax < 0) scrollMax = 0; if (stick || scroll > scrollMax) scroll = scrollMax; int y = TOP + 6 - scroll; if (total < bot - TOP) y = bot - total;
   for (int i = 0; i < me.nMessages; i++) { Message& m = me.messages[i]; if (m.number != who) continue; char q[24]; if (gap(i, q, 24)) { mid(0, y + 1, W, S(), q, F13, DIM); y += S() + 7; } int w, h = wrap(0, 0, 214, m.shown(), F16, INK, false, &w); bool mine = m.state != INCOMING; int bw = w + 24 + (mine ? 16 : 0), x = mine ? W - 12 - bw : 12;
-    if (y + h + 18 > TOP && y < bot) { g.round(x, y, bw, h + 16, rad(14), mine ? MINE : CARD2); wrap(x + 12, y + 7, 214, m.shown(), F16, m.voice() ? HOT : INK, true); if (m.voice()) hit(x, y, bw, h + 16, PLAY, i); if (mine) { if (m.state == DELIVERED) tick(x + bw - 20, y + h + 3, INK); else { g.disc(x + bw - 14, y + h + 2, 4.4f, INK); g.disc(x + bw - 14, y + h + 2, 2.6f, MINE); } } } y += h + 24; }
+    if (y + h + 18 > TOP && y < bot) { g.round(x, y, bw, h + 16, rad(14), mine ? MINE : CARD2); wrap(x + 12, y + 7, 214, m.shown(), F16, m.voice() ? HOT : INK, true); if (m.voice()) hit(x, y, bw, h + 16, PLAY, i); else if (Fix f; placeIn(m.text, f)) { g.disc(x + (mine ? -14 : bw + 14), y + h / 2 + 8, 9, HOT); g.disc(x + (mine ? -14 : bw + 14), y + h / 2 + 8, 3.5f, BG); hit(mine ? x - 28 : x, y, bw + 28, h + 16, SHOWPIN, i); } if (mine) { if (m.state == DELIVERED) tick(x + bw - 20, y + h + 3, INK); else { g.disc(x + bw - 14, y + h + 2, 4.4f, INK); g.disc(x + bw - 14, y + h + 2, 2.6f, MINE); } } } y += h + 24; }
   if (total == 8) mid(0, 150, W, L(), "No messages yet", F16, DIM); g.unclip();
   if (c->state != FRIENDS) { g.rect(0, bot, W, H - bot, BG); wrap(24, bot + 40, 272, "You can write once you are friends.", F16, DIM, true); return; }
   if (row) {                                             // the words that fit, the best one in the middle of the thumbs' way: on the left
@@ -325,6 +331,7 @@ void Ui::settingsPage() {                       // one row for each setting, a t
   row("Talk button", me.clipMode ? "Records, then sends it when you let go" : "They hear you while you speak", me.clipMode ? "Voice message" : "Walkie-talkie", TALKMODE);
   row("Holding hand", me.rightHand ? "Talk is on the right, Power on the left" : "Talk is on the left, Power on the right", me.rightHand ? "Right" : "Left", HAND);
   row("Speaker", "For talking and voice messages", me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet", VOLUME);
+  row("Trail on the map", look.noTrail ? "The way you walked is not kept" : "Shows the way you walked, to find back. Only on this Hail", look.noTrail ? "Off" : "On", TRAIL);
   row("Show me nearby", me.visible ? "People in range can find you" : "Only friends know you are here", me.visible ? "On" : "Off", VISIBLE);
   row("Pass on for others", me.relay == 2 ? "Never sleeps, uses more battery" : me.relay ? "Helps messages reach further" : "Only your own messages", me.relay == 2 ? "Always" : me.relay ? "On" : "Off", RELAY);
   if (!me.nContacts) row("Your number", me.checking() ? "Asking nearby if it is free..." : "Fixed once you add a friend", "Change", OPENNUM);
@@ -350,19 +357,43 @@ void Ui::mapTiles(int h) {
     for (int j = y0 < 0 ? -y0 : 0; j < 256 && y0 + j < h; j++) { uint16_t* d = g.px + (y0 + j) * W; const uint8_t* r = t ? t + 512 + ((by + j) >> up) * 256 : nullptr; int a = x0 < 0 ? -x0 : 0, e = x0 + 256 > W ? W - x0 : 256; for (int i = a; i < e; i++) d[x0 + i] = r ? pal[r[(bx + i) >> up]] : (i & 63) && (j & 63) ? land : grid; }
   }
 }
+// Adds the place we are at now to the trail, every 20 m. When there is no room left, every second point goes and the steps get twice as long
+void Ui::follows() {
+  if (look.noTrail || !me.fix.ok || (me.fix.lat == lastFix.lat && me.fix.lon == lastFix.lon && lastFix.ok)) return; if (track.n && lastFix.ok && metres(lastFix, me.fix) < track.step) return;
+  double kx = mx, ky = my; centre(me.fix); Track::P q = {(uint32_t)(mx * 4294967295.0), (uint32_t)(my * 4294967295.0)}; mx = kx; my = ky; lastFix = me.fix;
+  if (track.n == Track::SIZE) { for (int i = 0; i < Track::SIZE / 2; i++) track.p[i] = track.p[i * 2]; track.n = Track::SIZE / 2; if (track.step < 5000) track.step *= 2; } track.p[track.n++] = q; if (!trackDirty) trackAt = hal.ms(); trackDirty = true; if (page == MAP) dirty = true;
+}
+void Ui::trail(double s, int h) {
+  if (track.n < 2) return; double ox = mx * s - W / 2, oy = my * s - h / 2, k = s / 4294967295.0; uint16_t c = look.theme == NIGHT ? HOT : rgb(0xD0257A); float px = 0, py = 0; bool first = true;
+  for (int i = 0; i <= track.n; i++) { float x, y; if (i < track.n) { x = (float)(track.p[i].x * k - ox); y = (float)(track.p[i].y * k - oy); } else { if (!me.fix.ok || look.noTrail) break; double kx = mx, ky = my; centre(me.fix); x = (float)(mx * s - ox); y = (float)(my * s - oy); mx = kx; my = ky; }
+    if (!first && fabsf(x - px) + fabsf(y - py) < 3 && i < track.n - 1) continue; bool far = fabsf(x - px) > 2000 || fabsf(y - py) > 2000; if (!first && !far && !((x < 0 && px < 0) || (x > W && px > W) || (y < 0 && py < 0) || (y > h && py > h))) g.line(px, py, x, y, 3.2f, c); if (first && x > -20 && x < W + 20 && y > -20 && y < h + 20) { g.disc(x, y, 7, rgb(0xFFFFFF)); g.disc(x, y, 5, c); } px = x; py = y; first = false; }
+}
+bool Ui::placeIn(const char* s, Fix& f) {      // the first place in a text, written like 43.62050, -79.51320
+  for (const char* p = s; *p; p++) { if (p > s && ((p[-1] >= '0' && p[-1] <= '9') || p[-1] == '.' || p[-1] == '-')) continue; double v[2]; const char* q = p; int k = 0;
+    for (; k < 2; k++) { bool neg = *q == '-'; if (neg) q++; int d = 0; double x = 0; while (*q >= '0' && *q <= '9' && d < 4) { x = x * 10 + *q++ - '0'; d++; } if (!d || d > 3 || *q != '.') break; q++; double u = .1; int m = 0; while (*q >= '0' && *q <= '9') { x += (*q++ - '0') * u; u /= 10; m++; } if (m < 3) break; v[k] = neg ? -x : x; if (!k) { if (*q != ',') break; q++; while (*q == ' ') q++; } }
+    if (k == 2 && fabs(v[0]) <= 85 && fabs(v[1]) <= 180) { f = Fix(); f.ok = true; f.lat = (int32_t)(v[0] * 1e7 + (v[0] < 0 ? -.5 : .5)); f.lon = (int32_t)(v[1] * 1e7 + (v[1] < 0 ? -.5 : .5)); return true; } }
+  return false;
+}
+void Ui::pinPage() {                            // who gets the pin
+  header("Send the pin to", true); g.clip(0, TOP, W, H - TOP); int y = TOP + 8 - scroll; bool any = false;
+  for (int i = 0; i < me.nContacts; i++) { const Contact& c = me.contacts[i]; if (c.state != FRIENDS) continue; any = true; if (down && pressed >= 0 && hits[pressed].act == PINTO && hits[pressed].arg == (int32_t)c.number) g.rect(0, y, W, 63, CARD); face(38, y + 32, 20, c); g.text(76, y + 32 - L() / 2, titled(c).s, B16, INK, 200); chevron(W - 26, y + 32, false, DIM); g.rect(76, y + 63, W - 76, 1, CARD); hit(0, y, W, 64, PINTO, c.number); y += 64; }
+  if (!any) empty("No friends yet", "Add a friend first, then you can send places.", 150); scrollMax = y + scroll - H; g.unclip();
+}
 void Ui::map() {
   int h = H - BAR, ch = 24 + L() + S() + 4; if (follow && me.fix.ok) centre(me.fix); else if (!placed && !me.fix.ok) for (int i = 0; i < me.nContacts; i++) if (me.contacts[i].pos.ok) { centre(me.contacts[i].pos); break; } placed = true;
-  double kx = mx, ky = my, s = 256.0 * (1 << mz); g.clip(0, 0, W, h); mapTiles(h); scrollMax = 0;
+  double kx = mx, ky = my, s = 256.0 * (1 << mz); g.clip(0, 0, W, h); mapTiles(h); trail(s, h); scrollMax = 0; if (!track.pin) pinOpen = false; if (pinOpen) pick = 0; const bool card = pick || pinOpen;
   auto at = [&](const Fix& f, float& x, float& y) { centre(f); x = (mx - kx) * s + W / 2; y = (my - ky) * s + h / 2; mx = kx; my = ky; };
-  float x, y; int live = 0; if (me.fix.ok) { at(me.fix, x, y); g.disc(x, y, 11, rgb(0xFFFFFF)); g.disc(x, y, 8, BLUE); }
+  Fix pf; pf.ok = track.pin; pf.lat = track.pinLat; pf.lon = track.pinLon; float x, y; int live = 0; if (me.fix.ok) { at(me.fix, x, y); g.disc(x, y, 11, rgb(0xFFFFFF)); g.disc(x, y, 8, BLUE); }
   for (int i = 0; i < me.nContacts; i++) { Contact& c = me.contacts[i]; if (!c.pos.ok) continue; live += c.live; at(c.pos, x, y); int low = h - (pick ? ch + 34 : 20); bool off = x < 20 || y < 70 || x > W - 20 || y > low; if (off) { x = x < 20 ? 20 : x > W - 20 ? W - 20 : x; y = y < 70 ? 70 : y > low ? low : y; }
     bool p = pick == c.number; g.disc(x, y, p ? 20 : 17, p ? HOT : BG); face(x, y, off ? 11 : 15, c); if (!c.live) g.line(x - 11, y + 11, x + 11, y - 11, 2.5f, BG); hit((int)x - 22, (int)y - 22, 44, 44, PICK, c.number); }
-  auto ctl = [&](int cy, Act a) { g.round(W - 64, cy, 56, 54, rad(14), BG); hit(W - 68, cy - 2, 68, 58, a); return cy + 27; }; float cx = W - 36; int base = pick ? h - ch - 246 : h - 238; int c1 = ctl(base, ZIN), c2 = ctl(base + 58, ZOUT), c3 = ctl(base + 116, LOCATE), c4 = ctl(base + 174, FIT);      // big enough for gloves
+  if (track.pin) { at(pf, x, y); if (x > -20 && x < W + 20 && y > -10 && y < h + 40) { for (int k = 0; k < 14; k++) g.line(x - 9 + k * .64f, y - 16 + k * 1.15f, x + 9 - k * .64f, y - 16 + k * 1.15f, 1.7f, rgb(0xFFFFFF)); g.disc(x, y - 21, 13, rgb(0xFFFFFF)); g.disc(x, y - 21, 10.5f, HOT); g.disc(x, y - 21, 4, rgb(0xFFFFFF)); hit((int)x - 22, (int)y - 42, 44, 48, PINCARD); } }
+  auto ctl = [&](int cy, Act a) { g.round(W - 64, cy, 56, 54, rad(14), BG); hit(W - 68, cy - 2, 68, 58, a); return cy + 27; }; float cx = W - 36; int base = card ? h - ch - 246 : h - 238; int c1 = ctl(base, ZIN), c2 = ctl(base + 58, ZOUT), c3 = ctl(base + 116, LOCATE), c4 = ctl(base + 174, FIT);      // big enough for gloves
   g.line(cx - 10, c1, cx + 10, c1, 3, INK); g.line(cx, c1 - 10, cx, c1 + 10, 3, INK); g.line(cx - 10, c2, cx + 10, c2, 3, INK); g.disc(cx, c3, 9, follow ? BLUE : INK); g.disc(cx, c3, 6.4f, BG); g.disc(cx, c3, 3.4f, follow ? BLUE : INK); g.disc(cx - 7, c4 - 6, 4, INK); g.disc(cx + 7, c4 - 2, 4, INK); g.disc(cx - 1, c4 + 8, 4, INK);
   char b[64]; if (!me.fix.ok) snprintf(b, 64, "Searching for GPS"); else if (live) snprintf(b, 64, live == 1 ? "1 friend live" : "%d friends live", live); else snprintf(b, 64, "Nobody is sharing"); int bw = widthOf(b, B16) + 28, bh = L() + 13; g.round(10, 10, bw, bh, rad(17), BG); g.text(24, 17, b, B16, INK); g.round(W / 2 - 18, 3, 36, 4, 2, rgb(0x55524A));
   if (int k = me.sharingWith()) { snprintf(b, 64, "You share with %d", k); int w2 = widthOf(b, F13) + 24; g.round(10, 16 + bh, w2, S() + 9, rad(13), HOT); g.text(22, 21 + bh, b, F13, ONHOT); }
   if (Contact* c = pick ? me.find(pick) : nullptr) { int y0 = h - ch - 10; g.round(10, y0, W - 20, ch, rad(16), BG); face(44, y0 + ch / 2, 20, *c); g.text(76, y0 + 12, titled(*c).s, B16, INK, 130); char q[24], a[24]; away(*c, q, 24); ago(hal.ms() - c->posAt, a, 24); snprintf(b, 64, "%s, %s", q, a); g.text(76, y0 + 15 + L(), b, fit(b, F13, 148), c->live ? GOOD : DIM, 148); hit(10, y0, W - 100, ch, OPENCONTACT, pick); button(W - 92, y0 + ch / 2 - 22, 72, "Chat", OPENCHAT, pick); } else pick = 0;
-  g.text(6, h - (pick ? ch + 26 : 16), "\xC2\xA9 OpenStreetMap", FAMILIES[look.family].r[0], look.theme == NIGHT ? DIM : rgb(0x55524A)); g.unclip(); tabs();
+  if (pinOpen) { int y0 = h - ch - 10; Contact t; t.pos = pf; g.round(10, y0, W - 20, ch, rad(16), BG); g.text(24, y0 + 12, "Pin", B16, INK, 120); char q[32]; away(t, q, 32); g.text(24, y0 + 15 + L(), q, fit(q, F13, 126), DIM, 126); hit(10, y0, 140, ch, NOTHING); button(156, y0 + ch / 2 - 22, 72, "Clear", DROPPIN, 0, 1); button(W - 86, y0 + ch / 2 - 22, 70, "Send", SENDPIN); }
+  g.text(6, h - (card ? ch + 26 : 16), "\xC2\xA9 OpenStreetMap", FAMILIES[look.family].r[0], look.theme == NIGHT ? DIM : rgb(0x55524A)); g.unclip(); tabs();
 }
 
 // ------------------------------------------------------------------ the look
@@ -370,8 +401,8 @@ void Ui::applyLook() {
   const Theme& t = THEMES[look.theme]; BG = rgb(t.bg); CARD = rgb(t.card); CARD2 = rgb(t.card2); INK = rgb(t.ink); DIM = rgb(t.dim); HOT = rgb(accentOf(look)); ONHOT = rgb(onAccent(look)); GOOD = rgb(t.good); BAD = rgb(t.bad); MINE = rgb(t.mine);
   const Family& f = FAMILIES[look.family]; const Font* r = look.bold ? f.b : f.r; int k = look.size; F13 = {r + k}; F16 = {r + 1 + k}; B16 = {f.b + 1 + k}; B22 = {f.b + (k == 2 ? 4 : 3)}; B34 = {f.b + 5}; BAR = 58 + k * 5; LISTH = H - TOP - BAR; dirty = sheetStale = true;
 }
-void Ui::begin() { Look l; if (io.lookKept(&l, sizeof l) == sizeof l && l.sane()) look = l; applyLook(); }
-void Ui::keepNow() { if (lookDirty) { lookDirty = false; io.keepLook(&look, sizeof look); } }
+void Ui::begin() { Look l; if (io.lookKept(&l, sizeof l) == sizeof l && l.sane()) look = l; Track* t = new Track; if (io.trackKept(t, sizeof *t) == sizeof *t && t->magic == Track::MAGIC && t->n <= Track::SIZE && t->step >= 20 && abs(t->pinLat) <= 850000000 && abs(t->pinLon) <= 1800000000) track = *t; delete t; applyLook(); }
+void Ui::keepNow() { if (trackDirty) { trackDirty = false; io.keepTrack(&track, sizeof track); } if (lookDirty) { lookDirty = false; io.keepLook(&look, sizeof look); } }
 void Ui::set(Field f, int v) {
   auto theme = [&](int t) { if (THEMES[t].dark != THEMES[look.theme].dark) look.other = look.theme; look.theme = t; };
   switch (f) {
@@ -537,7 +568,8 @@ bool Ui::drawSheet(uint32_t now) {
 bool Ui::draw() {
   uint32_t now = hal.ms(); if (!me.ready() && page != SETUP && page != OWNNUM && !(page >= SETTINGS && page != QUICKP)) { page = SETUP; edit[0] = 0; shift = true; dirty = true; } if (me.ready() && page == SETUP) { page = tab = CHATS; dirty = true; }     // named on the phone
   if (down && !drag && pressed >= 0 && pressed < nHits && hits[pressed].act == BACKSP && now - heldAt >= (held ? 80u : 500u)) { held = true; heldAt = now; doit(BACKSP, 0); }
-  int un = waiting(); if (un > unreadWas && !look.quiet) io.buzz(); unreadWas = un; if (lookDirty && now - lookAt > 1500) keepNow();
+  int un = waiting(); if (un > unreadWas && !look.quiet) io.buzz(); unreadWas = un; if (lookDirty && now - lookAt > 1500) keepNow(); follows(); if (trackDirty && now - trackAt > 300000) keepNow();
+  if (page == MAP && sheet == SHUT && down && !drag && !held && pressed < 0 && now - heldAt >= 600) { held = true; double kx = mx, ky = my, s = 256.0 * (1 << mz); mx += (downX - W / 2) / s; my += (downY - (H - BAR) / 2) / s; double n = 3.141592653589793 * (1 - 2 * my); track.pinLat = (int32_t)(atan(sinh(n)) * 57.29577951308232 * 1e7); track.pinLon = (int32_t)((mx - .5) * 3.6e9); mx = kx; my = ky; if (abs(track.pinLat) < 850000000 && abs(track.pinLon) < 1800000000) track.pin = pinOpen = true; pick = 0; trackDirty = true; trackAt = now; dirty = true; pull = false; if (!look.quiet) io.click(); }      // held on the map: a pin
   if (sure && now - sureAt > 4000) { sure = false; dirty = true; }
   if (speed != 0) { float dt = now - scrollAt; if (dt >= 5) { scrollAt = now; int to = scroll + (int)(speed * dt + (speed > 0 ? .5f : -.5f)); speed *= expf(-dt / 280); if (to < 0) to = 0; if (to > scrollMax) to = scrollMax; if (to == scroll || fabsf(speed) < .03f) speed = 0; if (to != scroll) { scroll = to; stick = scroll >= scrollMax; dirty = true; } } }
   bool news = me.changed != seen || now - drawnAt > 5000; if (me.changed != seen) seen = me.changed; if (news) { drawnAt = now; dirty = true; if (sheet == OPEN) sheetStale = true; }
@@ -553,7 +585,7 @@ void Ui::renderPage() {
     wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return;
   }
   if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == QUICKP) scrollMax = 0;
-  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; }
+  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; case PINP: pinPage(); break; }
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); mid(4, 0, W - 8, TOP - 4, banner, B16, bannerKind == 2 ? INK : bannerKind == 1 ? BG : ONHOT); }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
   if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { pressed = i; break; } }

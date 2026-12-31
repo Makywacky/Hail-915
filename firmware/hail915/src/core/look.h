@@ -25,8 +25,8 @@ struct Look {
   uint8_t accent = 0, family = 0, size = 0, bold = 0;      // size: 0 normal, 1 large, 2 largest
   uint8_t shape = 0;                          // 0 soft, 1 round, 2 square
   uint8_t calm = 0, bigKeys = 0, keyBuzz = 0; // calm: no moving pictures
-  uint8_t stay = 1, light = 85, quiet = 0, before = 0, noWords = 0;     // light: 5 to 100. quiet: no sound and no buzzing. before: the theme before strong contrast. noWords: no words over the keyboard
-  uint8_t spare[13] = {0};
+  uint8_t stay = 1, light = 85, quiet = 0, before = 0, noWords = 0, noTrail = 0;     // light: 5 to 100. quiet: no sound and no buzzing. before: the theme before strong contrast. noWords: no words over the keyboard. noTrail: do not keep the way walked
+  uint8_t spare[12] = {0};
   bool sane() const { return magic == MAGIC && theme < NTHEMES && other < NTHEMES && accent < NACCENTS && family < 4 && size < 3 && shape < 3 && stay < 4 && light >= 5 && light <= 100; }
   int pwm() const { return 3 + light * light * 252 / 10000; }         // the eye sees steps, not amounts
 };

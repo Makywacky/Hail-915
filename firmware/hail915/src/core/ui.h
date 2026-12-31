@@ -7,7 +7,10 @@
 constexpr int TILE = 512 + 256 * 256;                    // a 256-colour palette (16-bit colours), then one byte per pixel
 struct UiHal { virtual bool readTile(int z, int x, int y, uint8_t* to) = 0; virtual void buzz() {} virtual void play(uint32_t number, uint16_t seq) {}
   virtual void click() {}                                  // a very short buzz under the finger
-  virtual void keepLook(const void*, size_t) {} virtual size_t lookKept(void*, size_t) { return 0; } virtual ~UiHal() {} };
+  virtual void keepLook(const void*, size_t) {} virtual size_t lookKept(void*, size_t) { return 0; }
+  virtual void keepTrack(const void*, size_t) {} virtual size_t trackKept(void*, size_t) { return 0; } virtual ~UiHal() {} };
+// The way walked, and the pin. Places are kept the way the map needs them: 0 to 2^32 from west to east and from north to south, steps of 1 cm
+struct Track { static constexpr uint32_t MAGIC = 0x316B7254; static constexpr int SIZE = 600; uint32_t magic = MAGIC; int32_t step = 20, pinLat = 0, pinLon = 0; uint16_t n = 0; uint8_t pin = 0, spare = 0; struct P { uint32_t x, y; } p[SIZE]; };
 struct Ui {
   Ui(msg::Node& n, msg::Hal& h, UiHal& u, uint16_t* px) : g(px), me(n), hal(h), io(u) { applyLook(); }
   void begin();                                          // the look that was kept
@@ -28,8 +31,8 @@ struct Ui {
   void mapsChanged() { for (Slot& s : slot) { s.ok = false; s.z = -1; s.used = 0; } for (Miss& m : miss) m.z = -1; dirty = true; }      // new tiles on the card
   void ownNumber(); void keypad(); void goTo(double lat, double lon, int zoom);           // map start position
  private:
-  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP, AIR };
-  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR };
+  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP, AIR, PINP };
+  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN };
   enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG, F_WORDS };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
@@ -65,7 +68,8 @@ struct Ui {
   void face(float x, float y, float r, const msg::Contact& c); void chevron(int x, int y, bool left, uint16_t c); void tick(int x, int y, uint16_t c);
   void lookPage(); void easyPage(); void tipsPage(); void tipPage(); int tipN = 0; int kbTop() const { return look.bigKeys ? 256 : 300; }
   void segments(int y, const char* const* names, int n, int on, Field f, bool letters = false); int toggle(int y, const char* name, const char* about, bool on, Field f); int entry(int y, const char* name, const char* about, Act a); int section(int y, const char* s);
-  void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage(); void quickPage(); void airPage();
+  void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage(); void quickPage(); void airPage(); void pinPage();
+  Track track; bool trackDirty = false, pinOpen = false; uint32_t trackAt = 0; msg::Fix lastFix; void follows(); void trail(double s, int h); static bool placeIn(const char* s, msg::Fix& f);
   const uint8_t* tile(int z, int x, int y); void mapTiles(int h); void centre(const msg::Fix& f); void away(const msg::Contact& c, char* o, size_t n); void ago(uint32_t ms, char* o, size_t n);
   struct Title { char s[msg::NAME_LEN + 12]; }; Title titled(const msg::Contact& c);      // the name, or the number of someone without one
   bool gap(int i, char* o, size_t n);                    // how long ago, over the first message after a pause

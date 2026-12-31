@@ -36,6 +36,8 @@ struct Machine : msg::Hal, UiHal {
     if (!f) return false; bool ok = f.read(to, TILE) == TILE; f.close(); return ok; }
   void buzz() override; void click() override { digitalWrite(PIN_VIB, HIGH); if (!vibOff) vibOff = mark(millis() + 18); }
   void keepLook(const void* p, size_t n) override { File f = LittleFS.open("/look.new", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/look.new", "/look.bin"); }
+  void keepTrack(const void* p, size_t n) override { File f = LittleFS.open("/track.new", "w"); if (!f) return; bool ok = f.write((const uint8_t*)p, n) == n; f.close(); if (ok) LittleFS.rename("/track.new", "/track.bin"); }
+  size_t trackKept(void* p, size_t n) override { File f = LittleFS.open("/track.bin", "r"); if (!f) return 0; size_t k = f.read((uint8_t*)p, n); f.close(); return k; }
   size_t lookKept(void* p, size_t n) override { File f = LittleFS.open("/look.bin", "r"); if (!f) return 0; size_t k = f.read((uint8_t*)p, n); f.close(); return k; }
   uint32_t vibOff = 0;
   void hear(uint32_t from) override; void sound(msg::Quality q, uint16_t at, const uint8_t* d) override { ::sound.add(q, at, d); } void hearEnd() override { ::sound.liveEnd(); }
