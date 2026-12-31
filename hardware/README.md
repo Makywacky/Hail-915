@@ -1,6 +1,6 @@
 # Hail 915 hardware: board v18 and case v13
 
-**Current design:** board v18 draft 12 and case v13. Checked by computer, **never built**. Order the smallest batch first.
+**Current design:** board v18 draft 13 and case v13. Checked by computer, **never built**. Order the smallest batch first.
 
 ![Case v13: front, back, battery bay, inside](case-v13/hail-915-case-v13.png)
 
@@ -8,13 +8,13 @@
 
 | Folder or file | For |
 | --- | --- |
-| [`v18-draft12/`](v18-draft12/) | the board: overview, KiCad files, circuit as PDF, 3D model |
-| [`v18-draft12/factory-files/`](v18-draft12/factory-files/) | gerbers, parts list and placement for JLCPCB |
-| [`v18-draft12/PARTS.md`](v18-draft12/PARTS.md), [`QUOTE.md`](v18-draft12/QUOTE.md), [`BUILD-GUIDE.md`](v18-draft12/BUILD-GUIDE.md), [`FIRST-POWER-UP.md`](v18-draft12/FIRST-POWER-UP.md) | what to buy, what the board costs, how to build it with a picture for each step, and how to test it |
-| [`v18-draft12-checks/`](v18-draft12-checks/CHECKS.md) | proof that the factory files match the circuit, and what only a real board can show |
+| [`v18-draft13/`](v18-draft13/) | the board: overview, KiCad files, circuit as PDF, 3D model |
+| [`v18-draft13/factory-files/`](v18-draft13/factory-files/) | gerbers, parts list and placement for JLCPCB |
+| [`v18-draft13/PARTS.md`](v18-draft13/PARTS.md), [`QUOTE.md`](v18-draft13/QUOTE.md), [`BUILD-GUIDE.md`](v18-draft13/BUILD-GUIDE.md), [`FIRST-POWER-UP.md`](v18-draft13/FIRST-POWER-UP.md) | what to buy, what the board costs, how to build it with a picture for each step, and how to test it |
+| [`v18-draft13-checks/`](v18-draft13-checks/CHECKS.md) | proof that the factory files match the circuit, and what only a real board can show |
 | [`case-v13/`](case-v13/) | the case: STEP to edit, print files, and [what a new case must respect](case-v13/NEW-CASE-RULES.md) |
 
-The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft12/README.md#measured-gaps).
+The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft13/README.md#measured-gaps).
 
 **Older, replaced:** board v17 (files in this folder and `order/`, [its build guide](README-v17.md)), `v18-draft7/` and `case-v9-draft/`.
 

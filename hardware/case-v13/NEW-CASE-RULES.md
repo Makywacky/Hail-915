@@ -1,4 +1,4 @@
-# What a new case must respect (board v18 draft 12)
+# What a new case must respect (board v18 draft 13)
 Start from `hail-915-case-v13.step` (case only, five editable solids) or `hail-915-case-v13-with-parts.step` (with everything inside, to check against).
 
 **Coordinates, in mm:** x to the right seen from the front (0 = left inner wall), y down from the inner top (in the STEP file y is negative), z toward the viewer. The front face of the board is z = 0. All parts of the board are on its back.
