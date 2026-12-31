@@ -13,7 +13,7 @@ void Ui::hit(int x, int y, int w, int h, Act a, int32_t arg) {
   if (nHits < 72 && x1 > x && y1 > y) hits[nHits++] = {(int16_t)x, (int16_t)y, (int16_t)(x1 - x), (int16_t)(y1 - y), (uint8_t)a, arg};
 }
 void Ui::touch(int kind, int x, int y) {
-  unseen = false; noticed(); const uint32_t now = hal.ms(); if (torch) { if (kind == 2) torchOff(); return; }
+  unseen = false; noticed(); const uint32_t now = hal.ms(); if (cover) { if (kind == 0) { onCover = lamp && y >= H - 96 ? 2 : 1; dirty = true; } if (kind == 2) { onCover = 0; if (lamp && y >= H - 96) { cover = down = false; dirty = true; } else torchOff(); } return; }
   if (kind == 0) {
     if (sheet == GLIDE) { if (!edgeTo) return; edge = edgeTo; sheet = OPEN; }      // tapped before it had quite arrived
     down = true; drag = false; downX = lastX = x; downY = lastY = y; pressed = -1; speed = flick = 0; movedAt = now; pull = sheet == SHUT && pullZone(y); for (int i = nHits - 1; i >= 0; i--) { Hit& h = hits[i]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { pressed = i; break; } }
@@ -146,8 +146,13 @@ void Ui::doit(Act a, int32_t v) {
   dirty = true;
 }
 // ------------------------------------------------------------------ pieces
+void Ui::tint(int x, int y, int w, int h, int r) {
+  if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
+  auto light = [](uint16_t c) { return 2 * (c >> 11) + 2 * (c >> 5 & 63) + (c & 31); }; const int ink = light(INK), bg = light(BG); auto nearInk = [&](uint16_t c) { int v = light(c); return abs(v - ink) < abs(v - bg); };
+  for (int j = 0; j < h; j++) { int k = j < r ? r - j : j >= h - r ? r - (h - 1 - j) : 0, in = k ? r - (int)sqrtf((float)r * r - (k - .5f) * (k - .5f)) : 0, yy = y + j; if (yy < 0 || yy >= H) continue; uint16_t* q = g.px + yy * W; for (int i = x + in; i < x + w - in; i++) if (i >= 0 && i < W) q[i] = mix(q[i], nearInk(q[i]) ? BG : INK, 6); }
+}
 bool Ui::button(int x, int y, int w, const char* s, Act a, int32_t arg, int st) {   // 0 main, 1 quiet, 2 red text
-  bool p = pressed >= 0 && pressed < 72 && hits[pressed].act == a && hits[pressed].arg == arg && down;
+  bool p = isDown(a, arg);
   g.round(x, y, w, 44, rad(12), p ? (st ? mix(CARD2, INK, 5) : mix(HOT, BG, 8)) : st ? CARD2 : HOT); mid(x + 5, y, w - 10, 44, s, B16, st == 0 ? ONHOT : st == 2 ? BAD : INK); hit(x, y, w, 44, a, arg); return p;
 }
 void Ui::chevron(int x, int y, bool l, uint16_t c) { float a = l ? x + 8 : x, b = l ? x : x + 8; g.line(a, y - 8, b, y, 2.4f, c); g.line(b, y, a, y + 8, 2.4f, c); }
@@ -176,7 +181,7 @@ void Ui::tabs() {
 void Ui::keyboard(const char* done, bool can) {
   static const char *A[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"}, *S_[] = {"1234567890", "@#&-+()/:", ",?!'\";_"};
   int y = kbTop(); g.rect(0, y, W, H - y, CARD);
-  auto key = [&](int x, int yy, int w, const char* s, Act a, int32_t v, uint16_t bg, uint16_t fg) { bool p = down && pressed >= 0 && hits[pressed].act == a && hits[pressed].arg == v; g.round(x + 2, yy + 3, w - 4, 38, rad(7), p ? HOT : bg); mid(x + 3, yy + 3, w - 6, 38, s, strlen(s) > 1 ? (const Font&)F13 : w > 40 ? (const Font&)B22 : (const Font&)B16, p ? ONHOT : fg); hit(x, yy, w, 44, a, v); };
+  auto key = [&](int x, int yy, int w, const char* s, Act a, int32_t v, uint16_t bg, uint16_t fg) { bool p = isDown(a, v); g.round(x + 2, yy + 3, w - 4, 38, rad(7), p ? HOT : bg); mid(x + 3, yy + 3, w - 6, 38, s, strlen(s) > 1 ? (const Font&)F13 : w > 40 ? (const Font&)B22 : (const Font&)B16, p ? ONHOT : fg); hit(x, yy, w, 44, a, v); };
   char s[2] = {0};
   if (look.bigKeys) {                                    // a to z in rows of seven: half as wide again, for gloves and for whoever does not type often
     static const char B[] = "abcdefghijklmnopqrstuvwxyz", N[] = "1234567890@#&-+()/:,?!'\";_"; const char* k = syms ? N : B; int n = strlen(k); constexpr int KW = 45;
@@ -252,7 +257,7 @@ void Ui::keypad() {                              // what is typed so far, and th
   size_t l = strlen(dial); char b[12] = "___-____"; for (size_t i = 0; i < l; i++) b[i < 3 ? i : i + 1] = dial[i]; int x = (W - 7 * 21 - 16) / 2;
   for (int i = 0; i < 8; i++) { char s[2] = {b[i], 0}; g.text(x + (i == 3 ? 3 : 0), 72, i == 3 ? "-" : s, B34, i == 3 || b[i] == '_' ? DIM : INK); x += i == 3 ? 20 : 21; }
   static const char* K[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"};
-  for (int i = 0; i < 12; i++) if (*K[i]) { int kx = 34 + (i % 3) * 88, ky = 130 + (i / 3) * 62, v = i == 11 ? -1 : i == 10 ? 0 : i + 1; bool p = down && pressed >= 0 && hits[pressed].act == DIGIT && hits[pressed].arg == v; g.round(kx, ky, 76, 52, rad(14), p ? HOT : CARD); mid(kx, ky, 76, 52, K[i], i == 11 ? B16 : B22, p ? ONHOT : INK); hit(kx, ky, 76, 52, DIGIT, v); }
+  for (int i = 0; i < 12; i++) if (*K[i]) { int kx = 34 + (i % 3) * 88, ky = 130 + (i / 3) * 62, v = i == 11 ? -1 : i == 10 ? 0 : i + 1; bool p = isDown(DIGIT, v); g.round(kx, ky, 76, 52, rad(14), p ? HOT : CARD); mid(kx, ky, 76, 52, K[i], i == 11 ? B16 : B22, p ? ONHOT : INK); hit(kx, ky, 76, 52, DIGIT, v); }
 }
 void Ui::add() {
   header("Add a friend", true); keypad(); uint32_t n = atol(dial); size_t l = strlen(dial);
@@ -296,7 +301,7 @@ void Ui::sharePage() {
 }
 void Ui::quickPage() {                          // for gloves and in a hurry: one press sends it
   Contact* c = me.find(who); if (!c || c->state != FRIENDS) { open(c ? CHAT : CHATS); dirty = true; return; } char b[64]; snprintf(b, sizeof b, "Send to %s", titled(*c).s); header(b, true);
-  auto big = [&](int x, int y, int w, int i) { bool p = down && pressed >= 0 && hits[pressed].act == QUICK && hits[pressed].arg == i; g.round(x, y, w, 52, rad(12), p ? HOT : CARD2); bool help = i == NQUICK - 1; mid(x + 5, y + (help ? 4 : 0), w - 10, help ? 26 : 52, QUICKS[i], B16, p ? ONHOT : help ? BAD : INK); if (help) mid(x + 5, y + 29, w - 10, 18, "and shares your location for 1 hour", FAMILIES[look.family].r[0], p ? ONHOT : DIM); hit(x, y, w, 52, QUICK, i); };
+  auto big = [&](int x, int y, int w, int i) { bool p = isDown(QUICK, i); g.round(x, y, w, 52, rad(12), p ? HOT : CARD2); bool help = i == NQUICK - 1; mid(x + 5, y + (help ? 4 : 0), w - 10, help ? 26 : 52, QUICKS[i], B16, p ? ONHOT : help ? BAD : INK); if (help) mid(x + 5, y + 29, w - 10, 18, "and shares your location for 1 hour", FAMILIES[look.family].r[0], p ? ONHOT : DIM); hit(x, y, w, 52, QUICK, i); };
   for (int i = 0; i < 3; i++) big(12 + i * 101, 62, 94, i); for (int i = 3; i < NQUICK; i++) big(12, 62 + (i - 2) * 59, 296, i);
 }
 bool Ui::gap(int i, char* o, size_t n) {
@@ -312,7 +317,7 @@ int Ui::menuAt() const { for (int i = me.nMessages - 1; menu.on && i >= 0; i--) 
 void Ui::menuCard(int i) {                      // takes the place of the keyboard
   const Message& m = me.messages[i]; int y = kbTop() - 50; g.round(0, y, W, H - y + 20, rad(18), CARD); char b[64], q[24], t[12]; uint32_t e = hal.epoch(), ago_ = e && m.epoch && e >= m.epoch ? e - m.epoch : 0; bool when = m.epoch && clockText(m.epoch, t); if (ago_ < 0x3FFFFF) ago(ago_ * 1000, q, 24); else strcpy(q, "long ago");
   const char* s = m.state == INCOMING ? "Came" : m.state == DELIVERED ? "Arrived. Sent" : "Still waiting. Written"; if (when && ago_ < 72000) snprintf(b, 64, "%s at %s", s, t); else if (m.epoch) snprintf(b, 64, "%s %s", s, q); else snprintf(b, 64, "%s", m.state == INCOMING ? "From your friend" : m.state == DELIVERED ? "Arrived" : "Still waiting"); g.text(20, y + 12, b, fit(b, F13, 280), m.state == WAITING ? HOT : DIM, 280); y += S() + 22;
-  int h = (H - y - 10) / (m.voice() ? 2 : 4), k = h > 52 ? 46 : h - 6; auto row = [&](const char* n, Act a, int style) { bool p = down && pressed >= 0 && hits[pressed].act == a; g.round(12, y, W - 24, k, rad(12), p ? HOT : CARD2); mid(16, y, W - 32, k, n, B16, p ? ONHOT : style == 2 ? BAD : INK); hit(12, y, W - 24, k, a); y += k + 6; };
+  int h = (H - y - 10) / (m.voice() ? 2 : 4), k = h > 52 ? 46 : h - 6; auto row = [&](const char* n, Act a, int style) { bool p = isDown(a, 0); g.round(12, y, W - 24, k, rad(12), p ? HOT : CARD2); mid(16, y, W - 32, k, n, B16, p ? ONHOT : style == 2 ? BAD : INK); hit(12, y, W - 24, k, a); y += k + 6; };
   if (!m.voice()) { row("Send it on", PASSON, 0); row("Write it again", AGAIN, 0); } row(sure ? "Tap again to delete" : m.state == WAITING ? "Do not send, delete" : "Delete here", FORGET, 2); row("Close", SHUTMENU, 0);
 }
 void Ui::chat() {
@@ -325,7 +330,7 @@ void Ui::chat() {
   if (c->state != FRIENDS) { g.rect(0, bot, W, H - bot, BG); wrap(24, bot + 40, 272, "You can write once you are friends.", F16, DIM, true); return; }
   if (held_ >= 0) { menuCard(held_); return; }
   if (row) {                                             // the words that fit, the best one in the middle of the thumbs' way: on the left
-    offerWords(); int x = 10, n = offer.n; for (int i = 0; i < n; i++) { int w = (300 - 6 * (n - 1)) / n; char s[words::LONGEST + 1]; strcpy(s, offer.w[i]); bool p = down && pressed >= 0 && hits[pressed].act == WORD && hits[pressed].arg == i; g.round(x, bot + 3, w, 36, rad(10), p ? HOT : CARD2); mid(x + 4, bot + 3, w - 8, 36, s, i ? F16 : B16, p ? ONHOT : i ? DIM : INK); hit(x - 3, bot, w + 6, 42, WORD, i); x += w + 6; }
+    offerWords(); int x = 10, n = offer.n; for (int i = 0; i < n; i++) { int w = (300 - 6 * (n - 1)) / n; char s[words::LONGEST + 1]; strcpy(s, offer.w[i]); bool p = isDown(WORD, i); g.round(x, bot + 3, w, 36, rad(10), p ? HOT : CARD2); mid(x + 4, bot + 3, w - 8, 36, s, i ? F16 : B16, p ? ONHOT : i ? DIM : INK); hit(x - 3, bot, w + 6, 42, WORD, i); x += w + 6; }
     bot += 42; }
   if (*edit) field(10, bot + 2, 300, "Message"); else { field(10, bot + 2, 210, "Message"); button(228, bot + 2, 82, "Quick", OPENQUICK, 0, 1); } if (folded) hit(0, bot, *edit ? W : 222, 50, UNFOLD); else keyboard("Send", edit[strspn(edit, " ")]);
 }
@@ -342,7 +347,7 @@ void Ui::mePage() {
 void Ui::settingsPage() {                       // one row for each setting, a tap goes to the next choice
   header("Settings", true); area(H - TOP); int y = TOP - scroll;
   auto row = [&](const char* name, const char* about, const char* value, Act a) {
-    bool on = pressed >= 0 && hits[pressed].act == a; int hh = 26 + L() + wrap(0, 0, 288, about, F13, DIM, false); if (on) g.rect(0, y, W, hh - 1, CARD); int vw = widthOf(value, B16); const Font& f = fit(name, B16, 280 - vw); g.text(16, y + 11, name, f, INK, 280 - vw); g.text(W - 16 - vw, y + 11, value, B16, HOT); wrap(16, y + 13 + L(), 288, about, F13, DIM, true); g.rect(16, y + hh - 1, W - 32, 1, CARD); hit(0, y, W, hh, a); y += hh; };
+    int hh = 26 + L() + wrap(0, 0, 288, about, F13, DIM, false); int vw = widthOf(value, B16); const Font& f = fit(name, B16, 280 - vw); g.text(16, y + 11, name, f, INK, 280 - vw); g.text(W - 16 - vw, y + 11, value, B16, HOT); wrap(16, y + 13 + L(), 288, about, F13, DIM, true); g.rect(16, y + hh - 1, W - 32, 1, CARD); hit(0, y, W, hh, a); y += hh; };
   y += entry(y, "Look", "Themes, colours, letters", OPENLOOK); y += entry(y, "Easier to use", "Bigger text, stronger colours, bigger keys", OPENEASY); y += entry(y, "Tips", "What it can do, in short", OPENTIPS); y += entry(y, "Signal", "Radio power, how well you hear your friends, and how busy the air is", OPENAIR); y += entry(y, "Time and sun", "Clock, sunrise and sunset, dark at night", OPENSUN);
   row("Talk button", me.clipMode ? "Records, then sends it when you let go" : "They hear you while you speak", me.clipMode ? "Voice message" : "Walkie-talkie", TALKMODE);
   row("Holding hand", me.rightHand ? "Talk is on the right, Power on the left" : "Talk is on the left, Power on the right", me.rightHand ? "Right" : "Left", HAND);
@@ -395,8 +400,8 @@ bool Ui::placeIn(const char* s, Fix& f) {      // the first place in a text, wri
 }
 void Ui::pinPage() {                            // who gets the pin
   header("Send it to", true); area(H - TOP); int y = TOP + 8 - scroll; bool any = false; int all = 0; for (int i = 0; i < me.nContacts; i++) all += me.contacts[i].state == FRIENDS;
-  if (all > 1) { if (down && pressed >= 0 && hits[pressed].act == PINTO && !hits[pressed].arg) g.rect(0, y, W, 63, CARD); g.disc(38, y + 32, 20, HOT); icon(6, 38, y + 32, ONHOT, HOT); char b[32]; snprintf(b, 32, "All %d friends", all); g.text(76, y + 32 - L() / 2, b, B16, INK, 200); chevron(W - 26, y + 32, false, DIM); g.rect(76, y + 63, W - 76, 1, CARD); hit(0, y, W, 64, PINTO, 0); y += 64; }
-  for (int i = 0; i < me.nContacts; i++) { const Contact& c = me.contacts[i]; if (c.state != FRIENDS) continue; any = true; if (down && pressed >= 0 && hits[pressed].act == PINTO && hits[pressed].arg == (int32_t)c.number) g.rect(0, y, W, 63, CARD); face(38, y + 32, 20, c); g.text(76, y + 32 - L() / 2, titled(c).s, B16, INK, 200); chevron(W - 26, y + 32, false, DIM); g.rect(76, y + 63, W - 76, 1, CARD); hit(0, y, W, 64, PINTO, c.number); y += 64; }
+  if (all > 1) { g.disc(38, y + 32, 20, HOT); icon(6, 38, y + 32, ONHOT, HOT); char b[32]; snprintf(b, 32, "All %d friends", all); g.text(76, y + 32 - L() / 2, b, B16, INK, 200); chevron(W - 26, y + 32, false, DIM); g.rect(76, y + 63, W - 76, 1, CARD); hit(0, y, W, 64, PINTO, 0); y += 64; }
+  for (int i = 0; i < me.nContacts; i++) { const Contact& c = me.contacts[i]; if (c.state != FRIENDS) continue; any = true; face(38, y + 32, 20, c); g.text(76, y + 32 - L() / 2, titled(c).s, B16, INK, 200); chevron(W - 26, y + 32, false, DIM); g.rect(76, y + 63, W - 76, 1, CARD); hit(0, y, W, 64, PINTO, c.number); y += 64; }
   if (!any) empty("No friends yet", "Add a friend first, then you can send places.", 150); scrollMax = y + scroll - H; g.unclip();
 }
 void Ui::map() {
@@ -439,8 +444,7 @@ const Font& Ui::fit(const char* s, const Font& f, int w) const {
 }
 int Ui::section(int y, const char* s) { g.text(16, y + 14, s, FAMILIES[look.family].b[look.size], HOT, 288); return S() + 22; }
 int Ui::entry(int y, const char* name, const char* about, Act a) {
-  int hh = 26 + L() + wrap(0, 0, 260, about, F13, DIM, false); if (down && pressed >= 0 && hits[pressed].act == a) g.rect(0, y, W, hh - 1, CARD);
-  g.text(16, y + 11, name, fit(name, B16, 260), INK, 260); wrap(16, y + 13 + L(), 260, about, F13, DIM, true); chevron(W - 26, y + hh / 2, false, DIM); g.rect(16, y + hh - 1, W - 32, 1, CARD); hit(0, y, W, hh, a); return hh;
+  int hh = 26 + L() + wrap(0, 0, 260, about, F13, DIM, false);   g.text(16, y + 11, name, fit(name, B16, 260), INK, 260); wrap(16, y + 13 + L(), 260, about, F13, DIM, true); chevron(W - 26, y + hh / 2, false, DIM); g.rect(16, y + hh - 1, W - 32, 1, CARD); hit(0, y, W, hh, a); return hh;
 }
 int Ui::toggle(int y, const char* name, const char* about, bool on, Field f) {
   int hh = 26 + L() + wrap(0, 0, 220, about, F13, DIM, false); g.text(16, y + 11, name, fit(name, B16, 220), INK, 220); wrap(16, y + 13 + L(), 220, about, F13, DIM, true); int x = W - 70, k = y + hh / 2 - 15;
@@ -553,7 +557,7 @@ static const struct { const char *name, *text; } TIPS_[] = {
 static constexpr int NTIPS = sizeof TIPS_ / sizeof *TIPS_;
 void Ui::tipsPage() {
   header("Tips", true); area(H - TOP); int y = TOP - scroll;
-  for (int i = 0; i < NTIPS; i++) { int hh = 24 + wrap(0, 0, 230, TIPS_[i].name, B16, INK, false); if (down && pressed >= 0 && hits[pressed].act == OPENTIP && hits[pressed].arg == i) g.rect(0, y, W, hh - 1, CARD); char b[4]; snprintf(b, 4, "%d", i + 1); g.disc(30, y + hh / 2, 14, CARD2); mid(16, y + hh / 2 - 14, 28, 27, b, FAMILIES[look.family].b[0], HOT); wrap(56, y + 12, 230, TIPS_[i].name, B16, INK, true); chevron(W - 22, y + hh / 2, false, DIM); g.rect(56, y + hh - 1, W - 56, 1, CARD); hit(0, y, W, hh, OPENTIP, i); y += hh; }
+  for (int i = 0; i < NTIPS; i++) { int hh = 24 + wrap(0, 0, 230, TIPS_[i].name, B16, INK, false); char b[4]; snprintf(b, 4, "%d", i + 1); g.disc(30, y + hh / 2, 14, CARD2); mid(16, y + hh / 2 - 14, 28, 27, b, FAMILIES[look.family].b[0], HOT); wrap(56, y + 12, 230, TIPS_[i].name, B16, INK, true); chevron(W - 22, y + hh / 2, false, DIM); g.rect(56, y + hh - 1, W - 56, 1, CARD); hit(0, y, W, hh, OPENTIP, i); y += hh; }
   scrollMax = y + scroll - H; g.unclip();
 }
 void Ui::tipPage() {
@@ -569,7 +573,7 @@ void Ui::tilePress(int i) {
   switch (i) {
     case 0: if (look.quiet) look.quiet = 0; else me.setVolume(me.volume + 1); break;
     case 1: look.quiet = !look.quiet; break;
-    case 2: torch = true; sheet = SHUT; break;
+    case 2: if (torch) torchOff(); else { torch = cover = true; sheet = SHUT; } break;
     case 3: { uint8_t t = look.theme; look.theme = look.other; look.other = t; if (THEMES[look.theme].dark == THEMES[t].dark) look.theme = THEMES[t].dark ? 4 : 0; applyLook(); break; }
     case 4: me.setClipMode(!me.clipMode); break;
     case 5: if (me.sharingWith()) { for (int k = 0; k < me.nContacts; k++) me.stopSharing(me.contacts[k].number); } else { open(FRIENDSP); sheetStale = true; glide(0); } break;
@@ -593,9 +597,9 @@ void Ui::icon(int i, float x, float y, uint16_t c, uint16_t b) {      // about 2
 }
 void Ui::tileAtlas(int i, bool) {
   static const char* N[] = {"Sound", "Quiet mode", "Torch", "Dark", "Talk", "Location", "Nearby", "Text size"}; int x = 10 + (i & 1) * 152, y = 104 + i / 2 * 64; char b[20];
-  const char* v = i == 0 ? look.quiet ? "Off" : me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet" : i == 1 ? look.quiet ? "On" : "Off" : i == 2 ? "White screen" : i == 3 ? THEMES[look.theme].name : i == 4 ? me.clipMode ? "Message" : "Live" : i == 6 ? me.visible ? "Visible" : "Hidden" : look.size == 0 ? "Normal" : look.size == 1 ? "Large" : "Largest";
+  const char* v = i == 0 ? look.quiet ? "Off" : me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet" : i == 1 ? look.quiet ? "On" : "Off" : i == 2 ? lamp ? torch ? "On" : "Off" : "White screen" : i == 3 ? THEMES[look.theme].name : i == 4 ? me.clipMode ? "Message" : "Live" : i == 6 ? me.visible ? "Visible" : "Hidden" : look.size == 0 ? "Normal" : look.size == 1 ? "Large" : "Largest";
   if (i == 5) { if (int k = me.sharingWith()) { snprintf(b, 20, "Shared with %d", k); v = b; } else v = "Not shared"; }
-  int k = (int)(lit[i] * 32 + .5f); bool p = down && pressed >= 0 && pressed < 72 && hits[pressed].act == TILEA && hits[pressed].arg == i; uint16_t bg = mix(CARD2, HOT, k), fg = mix(INK, ONHOT, k), soft = mix(DIM, ONHOT, k); if (p) bg = mix(bg, fg, 5);
+  int k = (int)(lit[i] * 32 + .5f); bool p = isDown(TILEA, i); uint16_t bg = mix(CARD2, HOT, k), fg = mix(INK, ONHOT, k), soft = mix(DIM, ONHOT, k); if (p) bg = mix(bg, fg, 5);
   g.unclip(); g.rect(x, y, 148, 56, CARD); g.round(x, y, 148, 56, look.shape == 1 ? 28 : look.shape == 2 ? 4 : 18, bg); icon(i, x + 26, y + 28, fg, bg);
   const Family& f = FAMILIES[look.family]; int z = look.size > 1 ? 1 : look.size; const Font &a = fit(N[i], f.b[1 + z], 92), &c = fit(v, f.r[z], 92); int t = y + (56 - a.line - c.line) / 2 + 1; g.text(x + 48, t, N[i], a, fg, 94); g.text(x + 48, t + a.line, v, c, soft, 94);
 }
@@ -652,8 +656,10 @@ bool Ui::draw() {
   if (sure && now - sureAt > 4000) { sure = false; dirty = true; }
   if (speed != 0) { float dt = now - scrollAt; if (dt >= 5) { scrollAt = now; int to = scroll + (int)(speed * dt + (speed > 0 ? .5f : -.5f)); speed *= expf(-dt / 280); if (to < 0) to = 0; if (to > scrollMax) to = scrollMax; if (to == scroll || fabsf(speed) < .03f) speed = 0; if (to != scroll) { scroll = to; stick = scroll >= scrollMax; dirty = true; } } }
   bool news = me.changed != seen || now - drawnAt > 5000; if (me.changed != seen) seen = me.changed; if (news) { drawnAt = now; dirty = true; if (sheet == OPEN) sheetStale = true; }
-  if (torch) { if (!dirty) return false; dirty = false; g.unclip(); g.rect(0, 0, W, H, 0xFFFF);
-    g.round(W - 168, 14, 154, 68, 20, rgb(0x141414)); mid(W - 164, 14, 146, 68, "Turn off", B22, 0xFFFF);      // for whoever sees it the first time. A tap anywhere does it, and so does Talk
+  if (cover) {
+    if (!dirty) return false; dirty = false; g.unclip(); g.rect(0, 0, W, H, lamp ? BG : 0xFFFF);
+    g.round(W - 168, 14, 154, 68, 20, onCover == 1 ? lamp ? mix(HOT, BG, 8) : rgb(0x505050) : lamp ? HOT : rgb(0x141414)); mid(W - 164, 14, 146, 68, "Turn off", B22, lamp ? ONHOT : 0xFFFF);      // for whoever sees it the first time. A tap anywhere does it, and so does Talk
+    if (lamp) { g.disc(W / 2, 214, 30, CARD2); icon(2, W / 2, 214, HOT, CARD2); mid(20, 280, W - 40, 40, "The torch is on", B22, INK); mid(16, 322, W - 32, 30, "Talk turns it off too", F16, DIM); g.round(16, H - 84, W - 32, 68, 20, onCover == 2 ? mix(CARD2, INK, 6) : CARD2); mid(24, H - 84, W - 48, 68, "Leave it on, go back", B16, INK); }
     top = 0; bottom = H; return true; }
   if (code >= 0 && sheet != SHUT) { sheet = SHUT; dirty = true; }
   if (sheet != SHUT) return drawSheet(now);
@@ -666,10 +672,12 @@ void Ui::renderPage() {
     g.rect(0, 0, W, H, BG); char b[12]; snprintf(b, sizeof b, "%03d %03d", code / 1000, code % 1000); mid(8, 126, W - 16, 36, "Connect a phone", B22, INK); g.text((W - widthOf(b, B34)) / 2, 205, b, B34, HOT);
     wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return;
   }
-  if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == QUICKP) scrollMax = 0;
+  own = false; if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == QUICKP) scrollMax = 0;
   switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; case SUNP: sunPage(); break; case TRIALP: trialPage(); break; case PINP: pinPage(); break; }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; pressed = keep; if (keep >= 0) hits[keep] = kept; return renderPage(); }      // the page has become shorter: once more, from the right place
+  // Whatever does not show by itself that it is being pressed gets a tint in its own shape
+  if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { const Hit& h = hits[i]; bool here = downX >= h.x && downX < h.x + h.w && downY >= h.y && downY < h.y + h.h; if (here || pressed < 0) pressed = i; if (here) break; } }
+  if (down && !own && pressed >= 0 && hits[pressed].act != NOTHING && hits[pressed].act != UNFOLD) { const Hit& h = hits[pressed]; tint(h.x, h.y, h.w, h.h, h.w == W ? 0 : rad(12)); }
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); mid(4, 0, W - 8, TOP - 4, banner, B16, bannerKind == 2 ? INK : bannerKind == 1 ? BG : ONHOT); }
   { uint32_t key = (uint32_t)page << 24 ^ who * 40503u ^ (uint32_t)scrollMax << 3 ^ areaB ^ tipN << 20; roll.fresh = page != rollPage; roll.a = TOP; roll.b = areaB; roll.by = areaB && key == rollKey ? scroll - rollAt : 0; rollKey = key; rollPage = page; rollAt = scroll; }
-  if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { pressed = i; break; } }
 }

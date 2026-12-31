@@ -70,7 +70,7 @@ EX(start) void start(uint32_t seed, uint32_t epoch) {
   w->jam = [](int ch, double t) { return jam_ && (ch * 7 + (int)(t / 60000)) % 50 < jam_; };
   for (int i = 0; i < N; i++) {
     Hail* x = u[i] = new Hail; x->w = w; x->id = i; x->ppm = i * 7 - 7; x->boot = T; x->l = new Link(*x); x->l->begin(x->local()); x->n = new Node(*x); uint32_t r[8]; for (uint32_t& v : r) v = rnd_(); x->n->stir(r, sizeof r); x->n->begin(100 + i); x->n->setName(nm[i]); w->u.push_back(x); w->log.push_back({}); x->gps = true;
-    x->ui = new Ui(*x->n, *x, *x, x->px); x->ui->battery = 82 - i * 13; x->ui->satellites = 9; for (int c = 0; c < 50; c++) x->ui->noise[c] = -119 + (c * 7 + i * 5) % 6 + (c == 31 ? 18 : c > 11 && c < 15 ? 9 : 0); if (i == 1) { x->ui->look.theme = 4; x->ui->look.other = 1; x->ui->look.shape = 1; } if (i == 2) { x->ui->look.theme = 1; x->ui->look.family = 1; } x->ui->applyLook_(); x->ui->keepNow(); x->coder.begin(); gps(i);
+    x->ui = new Ui(*x->n, *x, *x, x->px); x->ui->lamp = true; x->ui->battery = 82 - i * 13; x->ui->satellites = 9; for (int c = 0; c < 50; c++) x->ui->noise[c] = -119 + (c * 7 + i * 5) % 6 + (c == 31 ? 18 : c > 11 && c < 15 ? 9 : 0); if (i == 1) { x->ui->look.theme = 4; x->ui->look.other = 1; x->ui->look.shape = 1; } if (i == 2) { x->ui->look.theme = 1; x->ui->look.family = 1; } x->ui->applyLook_(); x->ui->keepNow(); x->coder.begin(); gps(i);
   }
   Node &a = *u[0]->n, &b = *u[1]->n, &c = *u[2]->n; run(5000);
   auto friends_ = [&](int i, int j) { u[i]->n->add(u[j]->n->number); for (int k = 0; k < 120 && !(u[j]->n->find(u[i]->n->number)); k++) run(500); u[j]->n->accept(u[i]->n->number); for (int k = 0; k < 200; k++) { run(500); Contact *p = u[i]->n->find(u[j]->n->number), *q = u[j]->n->find(u[i]->n->number); if (p && q && p->k.knowsMe && q->k.knowsMe) break; } };
@@ -80,14 +80,14 @@ EX(step) void step(int ms) { run(ms); }
 EX(touch) void touch(int d, int k, int x, int y) { if (!u[d]->asleep) { u[d]->n->used(); u[d]->ui->touch(k, x, y); } }
 EX(draw) int draw(int d) { return u[d]->ui->draw(); }
 EX(pixels) uint16_t* pixels(int d) { return u[d]->px; }
-EX(light) int light(int d) { return u[d]->ui->torch ? 100 : u[d]->ui->look.light; }
+EX(light) int light(int d) { return u[d]->ui->cover && !u[d]->ui->lamp ? 100 : u[d]->ui->look.light; }
 EX(moving) int moving(int d) { return !u[d]->asleep && u[d]->ui->moving(); }
 EX(hears) void hears(int a, int b, int on) { w->cut[a][b] = w->cut[b][a] = !on; }
 EX(jam) void jam(int k) { jam_ = k; }
 EX(place) void place(int d, double la, double lo) { lat[d] = la; lon[d] = lo; gps(d); if (T - u[d]->shownAt > 500) { u[d]->shownAt = T; u[d]->n->changed++; } }
-EX(state) int state(int d) { Hail& x = *u[d]; return (x.tx || x.bw ? 1 : 0) | (x.asleep ? 2 : 0) | (x.wantSleep ? 4 : 0) | (x.doing == Hail::RECORD ? 8 : 0); }
+EX(state) int state(int d) { Hail& x = *u[d]; return (x.tx || x.bw ? 1 : 0) | (x.asleep ? 2 : 0) | (x.wantSleep ? 4 : 0) | (x.doing == Hail::RECORD ? 8 : 0) | (x.ui->torch ? 16 : 0); }
 EX(power) void power(int d) { Hail& x = *u[d]; if (x.asleep) { w->wake(x, true); x.n->changed++; } else if (x.n->sharingWith()) x.tell("Awake while you share"); else x.wantSleep = !x.wantSleep; }
-EX(renew) void renew(int d) { Hail& x = *u[d]; if (x.asleep) w->wake(x, true); x.wantSleep = x.down = x.mine = x.was = false; x.doing = Hail::NOTHING; x.disk.clear(); x.kept.clear(); x.look.clear(); int bat = x.ui->battery; x.n = new Node(x); uint32_t r[8]; for (uint32_t& v : r) v = rnd_(); x.n->stir(r, sizeof r); x.n->begin(200 + rnd_() % 1000); x.ui = new Ui(*x.n, x, x, x.px); x.ui->begin(); x.ui->battery = bat; x.ui->satellites = 9; x.news[0] = 0; gps(d); }
+EX(renew) void renew(int d) { Hail& x = *u[d]; if (x.asleep) w->wake(x, true); x.wantSleep = x.down = x.mine = x.was = false; x.doing = Hail::NOTHING; x.disk.clear(); x.kept.clear(); x.look.clear(); int bat = x.ui->battery; x.n = new Node(x); uint32_t r[8]; for (uint32_t& v : r) v = rnd_(); x.n->stir(r, sizeof r); x.n->begin(200 + rnd_() % 1000); x.ui = new Ui(*x.n, x, x, x.px); x.ui->lamp = true; x.ui->begin(); x.ui->battery = bat; x.ui->satellites = 9; x.news[0] = 0; gps(d); }
 EX(talk) void talk(int d, int on) { if (u[d]->asleep) { if (on) power(d); return; } u[d]->down = on; }
 EX(room) void* room(int bytes) { return malloc(bytes); }
 EX(mic) void mic(int d, const int16_t* p, int k) { Hail& x = *u[d]; if (x.doing == Hail::RECORD) x.mic.insert(x.mic.end(), p, p + k); }

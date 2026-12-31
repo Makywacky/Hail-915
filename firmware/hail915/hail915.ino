@@ -86,6 +86,13 @@ void Machine::play(uint32_t number, uint16_t seq) {
 }
 char news[40] = {0}; uint32_t newsAt = 0;
 void tellUser(const char* s) { strlcpy(news, s, sizeof news); newsAt = millis(); machine.buzz(); }
+// The light on the back of board v18. It goes on when the screen goes dark, for half an hour after the last touch, unless the battery is nearly empty.
+void torchLight(uint32_t now) {
+#if BOARD >= 18
+  static bool on = false; if (ui->torch && ((int32_t)(now - usedAt) > 1800000 || (ui->battery && ui->battery <= 5 && !ui->charging))) { ui->torchOff(); if (ui->battery <= 5) tellUser("Battery too low for the torch"); }
+  if (ui->torch == on) return; on = ui->torch; radio.torch = on; if (on) digitalWrite(PIN_5V_EN, HIGH); digitalWrite(PIN_TORCH, on);      // the radio switches the booster off again by itself, at its next change of channel
+#endif
+}
 void talk(uint32_t now) {
   static bool was = false; static uint32_t at = 0, startAt = 0, to = 0; static bool mine = false, asClip = false; static uint8_t* kept = (uint8_t*)ps_malloc(msg::MAX_CLIP); static size_t n = 0; static uint8_t endWas = 0; static msg::Clip clipWas = msg::NO_CLIP;
   bool down = !digitalRead(talkPin()) && node->ready(); if (down && !awake) wake(true); Sound::Frame f;
@@ -172,7 +179,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(PIN_PER_EN, OUTPUT); digitalWrite(PIN_PER_EN, LOW); pinMode(PIN_VIB, OUTPUT); digitalWrite(PIN_VIB, LOW); pinMode(PIN_AMP_EN, OUTPUT); digitalWrite(PIN_AMP_EN, LOW);
 #if BOARD >= 18
-  pinMode(PIN_TOUCH_INT, INPUT);
+  pinMode(PIN_TORCH, OUTPUT); digitalWrite(PIN_TORCH, LOW);
 #else
   pinMode(PIN_BAY_ON, OUTPUT); digitalWrite(PIN_BAY_ON, LOW);
 #endif
@@ -188,7 +195,7 @@ void setup() {
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
   machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); keeper.settle();      // the numbers of the packets to come have to be reserved before the first one goes out
-  ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); screen.light(ui->look.pwm());
+  ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); ui->lamp = BOARD >= 18; screen.light(ui->look.pwm());
   phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "18"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
@@ -209,7 +216,7 @@ void parts(bool on) {
 }
 // After three minutes without use: tell friends the channel to wake us on, then sleep until a call, a button or the next retry.
 void standby() {
-  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || sound.playing() || sound.recording() || wifi.on || !radio.ok || digitalRead(PIN_VBUS) || ui->look.noTrail == 2;             // not while pairing or charging
+  bool idle = false, busy = (bt.connected && !bt.ready()) || awake || ui->torch || sound.playing() || sound.recording() || wifi.on || !radio.ok || digitalRead(PIN_VBUS) || ui->look.noTrail == 2;             // not while pairing or charging
   if (!phone->mayStandby(busy) || busy) return;                                                                // a phone gets a warning 30 s before
   radio.with([&](hop::Link& l) { idle = !l.busy(); }); if (!idle || !node->readyToSleep()) return;
   bt.end(); phone->closed(); ui->phone = false;                                                                                   // it cannot run while the ESP32 sleeps
@@ -262,7 +269,7 @@ void loop() {
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) { bool looking = awake && ui->unseen; ui->unseen = false; ui->noticed(); wake(looking || !awake); } }       // power button: screen on and off. When a text has just switched it on, the first press only says that you are there
-  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); ui->keepNow(); keeper.settle(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); keepTime(false); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
+  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); ui->torchOff(); torchLight(now); node->changed++; bt.end(); delay(1000); node->flush(); ui->keepNow(); keeper.settle(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); keepTime(false); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false;
 #if BOARD >= 18
     if (k >= 0 && !awake) { eat = k != 2; k = -1; }                                                                // a pocket presses on this kind of screen too: only the buttons switch it on
@@ -272,7 +279,8 @@ void loop() {
 #endif
     if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
   static int waited = 0; int waiting = ui->waiting(); if (waiting > waited && !awake) { wake(true); ui->unseen = true; usedAt = now + 20000 - STAYS[ui->look.stay] * 1000; } if (waiting > waited && !bigScreen) machine.buzz(); waited = waiting;      // a text or a request: light the screen for 20 s, drawing it also buzzes
-  static int lightNow = -1; const int stay = ui->torch ? 600000 : STAYS[ui->look.stay] * 1000, idle = (int32_t)(now - usedAt); int want = !awake ? -1 : ui->torch ? 255 : idle > stay - 6000 ? max(3, ui->look.pwm() / 3) : ui->look.pwm(); if (want != lightNow) { lightNow = want; if (want >= 0) screen.light(want); }      // it dims for a moment before it goes dark
+  torchLight(now);
+  static int lightNow = -1; const bool white = ui->cover && !ui->lamp; const int stay = white ? 600000 : STAYS[ui->look.stay] * 1000, idle = (int32_t)(now - usedAt); int want = !awake ? -1 : white ? 255 : idle > stay - 6000 ? max(3, ui->look.pwm() / 3) : ui->look.pwm(); if (want != lightNow) { lightNow = want; if (want >= 0) screen.light(want); }      // it dims for a moment before it goes dark
   if (awake && idle > stay) {      // signed: wake() may have set usedAt a millisecond after this round began
     wake(false); ui->unseen = false; }
   // nobody touches it and nothing plays or loads: the processor can take it easy, also while the screen is on. The radio has its own task and does not notice

@@ -22,10 +22,10 @@ struct Ui {
   bool draw();                                           // true when the picture changed, and then only in the lines from top to bottom
   Roll roll;                                             // a list has moved: the panel can do that by itself
   int top = 0, bottom = H; bool moving() const { return (sheet == PULL && edge != edgeTo) || sheet == GLIDE || speed != 0 || tilesMove; }      // moving: draw again as soon as possible
-  Look look; bool torch = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // torch: a white screen at full power. applyLook_: after a change from outside
+  Look look; bool lamp = false, torch = false, cover = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // lamp: this board has a real light, otherwise the torch is a white screen. cover: the page of the torch is over everything. applyLook_: after a change from outside
   void behind() { follows(); remind(); if (lookDirty) keepNow(); if (trackDirty && hal.ms() - trackAt > 300000) keepNow(); }      // the screen is dark: the way walked goes on
-  bool torchOff() { bool was = torch; if (was) { torch = down = false; dirty = true; } return was; }      // true when it was on: then a press of Talk does nothing else
-  void settle() { sheet = SHUT; torch = false; speed = 0; down = false; pressed = -1; dirty = true; }      // the screen went dark
+  bool torchOff() { bool was = torch; if (was) { torch = cover = down = false; onCover = 0; dirty = sheetStale = true; } return was; }      // true when it was on: then a press of Talk does nothing else
+  void settle() { sheet = SHUT; cover = false; onCover = 0; torch &= lamp; speed = 0; down = false; pressed = -1; dirty = true; }      // the screen went dark
   int battery = 0; bool charging = false, radioOk = true, cardOk = true; int satellites = 0;
   int8_t noise[50] = {0}; uint32_t mended = 0;            // how loud each radio channel is in dBm (0 = not measured yet), and how many damaged packets were put right
   int code = -1; bool phone = false;                     // pairing code to show, and whether a phone is connected
@@ -52,7 +52,7 @@ struct Ui {
   // and the screen can follow the finger although a whole picture takes it 60 to 140 ms. It is drawn once in a picture of its own.
   enum Sheet : uint8_t { SHUT, PULL, GLIDE, OPEN } sheet = SHUT; uint16_t *under = nullptr, *over = nullptr; bool pull = false, sheetStale = false; int edge = 0, edgeShown = 0, edgeFrom = 0, edgeTo = 0, grab = 0, shade = 0; uint32_t glideAt = 0, glideMs = 0; float flick = 0; uint32_t movedAt = 0, pulledAt = 0; bool sliderStale = false;
   static constexpr int SHEET = 432, CAP = 24, NTILES = 8; float lit[NTILES] = {0}; bool tilesMove = false, sliding = false; uint32_t tileAt = 0;
-  bool pullZone(int y) const { return code < 0 && !torch && y < (page == MAP ? 44 : TOPH); } static constexpr int TOPH = 52; void startSheet(); void glide(int to); bool drawSheet(uint32_t now); void renderPage(); void renderSheet(); void tileAtlas(int i, bool animate); bool tileOn(int i) const; void tilePress(int i); void compose(int from, int to); void slide(int x);
+  bool pullZone(int y) const { return code < 0 && !cover && y < (page == MAP ? 44 : TOPH); } static constexpr int TOPH = 52; void startSheet(); void glide(int to); bool drawSheet(uint32_t now); void renderPage(); void renderSheet(); void tileAtlas(int i, bool animate); bool tileOn(int i) const; void tilePress(int i); void compose(int from, int to); void slide(int x);
   void icon(int i, float x, float y, uint16_t c, uint16_t b); void slider(int y); void battIcon(int x, int y);
   struct { bool on = false; uint32_t number = 0; uint16_t seq = 0; msg::Sent state = msg::INCOMING; } menu; int menuAt() const; void menuCard(int i); char passOn[msg::TEXT_LEN + 1] = {0};      // what can be done with a message, after holding it
   bool folded = false;                                   // the keyboard of a chat is out of the way
@@ -69,7 +69,8 @@ struct Ui {
   struct Slot { int z = -1, x = 0, y = 0; bool ok = false; uint32_t used = 0; uint8_t* d = nullptr; }; static constexpr int SLOTS = 12; Slot slot[SLOTS]; uint32_t useN = 0;
   struct Miss { int z = -1, x = 0, y = 0; } miss[48]; int missN = 0; bool mapMore = false; uint32_t loadingFrom = 0;      // mapMore: tiles are still to be read
   bool dirty = true; uint32_t seen = 0, drawnAt = 0; int unreadWas = 0; uint32_t remindAt = 0; int reminded = 0; void remind();
-  void hit(int x, int y, int w, int h, Act a, int32_t arg = 0);
+  void hit(int x, int y, int w, int h, Act a, int32_t arg = 0); void tint(int x, int y, int w, int h, int r); int onCover = 0;
+  bool own = false; bool isDown(int a, int32_t arg) { bool p = down && pressed >= 0 && pressed < 72 && hits[pressed].act == a && hits[pressed].arg == arg; own |= p; return p; }      // own: the drawing code shows the press itself
   void doit(Act a, int32_t arg); void open(Page p); void typed(const char* s);
   bool button(int x, int y, int w, const char* s, Act a, int32_t arg = 0, int style = 0);
   void header(const char* title, bool back); void tabs(); void keyboard(const char* done, bool can); void field(int x, int y, int w, const char* hint);

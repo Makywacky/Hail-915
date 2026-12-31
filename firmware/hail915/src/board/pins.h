@@ -22,7 +22,7 @@
 #define PIN_LCD_CS 13
 #define PIN_LORA_MOSI 14
 #if BOARD >= 18
-#define PIN_TOUCH_INT 15      // low while someone presses. Not needed: the software asks the touch chip itself
+#define PIN_TORCH 15          // high = the white light on the back. From draft 12 of the board on; it was the touch signal before, which is not needed
 #else
 #define PIN_BAY_ON 15
 #endif

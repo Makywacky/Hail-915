@@ -18,7 +18,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - **Battery:** boards v15 to v17 cut the power by themselves at 3.45 V, which is 0%. Board v18 with its swappable BL-5C goes down to 3.2 V.
 
 ## Settings, looks and help
-- **Swipe down from the top edge** for quick settings: eight buttons (sound, quiet mode, torch, dark, talk, location, nearby, text size) and a slider for the light. The panel follows your finger. Swipe up or press below it to close. The torch makes the screen white, with a "Turn off" button in the corner; a tap anywhere or a press of Talk turns it off too.
+- **Swipe down from the top edge** for quick settings: eight buttons (sound, quiet mode, torch, dark, talk, location, nearby, text size) and a slider for the light. The panel follows your finger. Swipe up or press below it to close. The torch is a light on the back of board v18 (draft 12 and later), and a white screen on older boards. A "Turn off" button, a tap anywhere or a press of Talk turns it off. The light can stay on while you use the Hail or while the screen is dark. It ends by itself after 30 minutes without use or when the battery is at 5%.
 - **Look:** themes, accent colours, button shapes and four fonts, in Settings.
 - **Easier to use:** bigger text, bold text, strong contrast, big keys, less movement, how long the screen stays on, and "Suggest words".
 - **Words over the keyboard:** three suggestions while you type, and a missed neighbouring key is corrected when you press the word. Two spaces make a full stop. The list is `core/words.h` and nothing you type is stored or learned.
