@@ -99,6 +99,19 @@ void talk(uint32_t now) {
 bool screenThere() { for (int i = 0; i < 6; i++) { Wire.beginTransmission(0x38); if (!Wire.endTransmission()) return true; delay(60); } return false; }   // its touch chip answers
 void startBt() { char s[24] = "Hail "; msg::numberText(node->number, s + 5); if (!bt.begin(s)) Serial.println("Bluetooth did not start"); }
 
+// For the first power-up: what answers and what does not, over USB. Ten seconds after the start, and again when a key is typed in the serial monitor.
+uint32_t gpsBytes = 0;
+void check(uint32_t now) {
+  auto there = [](uint8_t a) { Wire.beginTransmission(a); return !Wire.endTransmission(); }; auto say = [](const char* what, bool good, const char* more = "") { Serial.printf("  %-11s %s%s%s\n", what, good ? "ok" : "NOT FOUND", *more ? ", " : "", more); }; char s[64];
+  Serial.printf("Parts check, software %s\n", phone->version); snprintf(s, sizeof s, "%lu packets sent, %lu search calls", (unsigned long)radio.link.packets, (unsigned long)radio.link.probes); say("radio", radio.ok, radio.ok ? s : "");
+  if (partsOn) {
+    say("touch", there(0x38), bigScreen ? "4 inch screen in use" : "small test screen in use"); say("compass", there(0x2C)); snprintf(s, sizeof s, "%lu MB", (unsigned long)(sdOk ? SD.cardSize() >> 20 : 0)); say("memory card", sdOk, sdOk ? s : "");
+    snprintf(s, sizeof s, "%lu characters, %d satellites, %s", (unsigned long)gpsBytes, gps.sats, gps.ok ? "position found" : "no position yet"); say("GPS", gpsBytes > 0, gpsBytes ? s : "");
+  } else Serial.println("  screen, card and GPS are switched off in standby. Press the power button and try again");
+  say("sound", sound.ready); snprintf(s, sizeof s, "%s", bt.connected ? "a phone is connected" : "waiting for a phone"); say("Bluetooth", bt.up, bt.up ? s : "");
+  Serial.printf("  battery     %.2f V, about %d%%, USB power %s\n  buttons     power %s, talk %s\n  memory      %lu kB free, %lu kB large memory free\n  running     %lu s\n", volts, ui->battery, digitalRead(PIN_VBUS) ? "yes" : "no", digitalRead(PIN_POWER) ? "up" : "PRESSED", digitalRead(PIN_TALK) ? "up" : "PRESSED", (unsigned long)ESP.getFreeHeap() / 1024, (unsigned long)ESP.getFreePsram() / 1024, (unsigned long)now / 1000);
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_PER_EN, OUTPUT); digitalWrite(PIN_PER_EN, LOW); pinMode(PIN_VIB, OUTPUT); digitalWrite(PIN_VIB, LOW); pinMode(PIN_AMP_EN, OUTPUT); digitalWrite(PIN_AMP_EN, LOW); pinMode(PIN_BAY_ON, OUTPUT); digitalWrite(PIN_BAY_ON, LOW);
@@ -162,7 +175,7 @@ void loop() {
     if (node->urgent()) l.dropReply();
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
     if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else { memcpy(l.ackTag, node->answerTag, 2); l.ackSealed = node->answerSealed; l.offer(buf, n, hop::Speed(node->mode), node->answer, node->twice); } } });
-  while (Serial1.available()) if (gps.feed(Serial1.read())) {
+  while (Serial1.available()) if (gpsBytes++, gps.feed(Serial1.read())) {
     if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh); f.battery = ui->battery; static msg::Fix shown; if (!f.ok && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f = node->fix; node->setFix(f); ui->satellites = gps.sats;
     if (f.ok != shown.ok || msg::metres(f, shown) > 5) { shown = f; node->changed++; }
   }
@@ -175,6 +188,7 @@ void loop() {
   if (wifi.on) { wifi.loop(); static uint32_t shownAt = 0; if (wifi.changed && (now - shownAt > 3000 || !wifi.on)) { shownAt = now; wifi.changed = false; ui->mapsChanged(); } }
   if (phone->wifi == 1 && !wifi.on) { phone->wifi = 0; phone->wifiAsked = asked = false; ui->mapsChanged(); }
   node->loop(); talk(now);
+  static bool checked = false; if ((!checked && now > 10000) || Serial.available()) { checked = true; while (Serial.available()) Serial.read(); check(now); }
   static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); }
   static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = now | 1; ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); ui->charging = digitalRead(PIN_VBUS); }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
