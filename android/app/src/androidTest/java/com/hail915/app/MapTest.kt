@@ -12,7 +12,7 @@ import java.io.File
 /** Drawing with small answers written by hand, and one look at the real servers that may fail without failing the build. */
 @RunWith(AndroidJUnit4::class)
 class MapTest {
-    private val c = InstrumentationRegistry.getInstrumentation().targetContext; private val d = MapData("Hail915/test (https://github.com/woodenworkscanada-cell/Hail-915)") { true }
+    private val c = InstrumentationRegistry.getInstrumentation().targetContext; private val d = MapData("Hail915/test (https://github.com/Makywacky/Hail-915)") { true }
     private fun picture(name: String, shapes: List<Shape>, box: Area, z: Int) { val i = MapIndex(shapes, box); val g = Drawer(); val xs = box.columns(z).toList().let { it.drop((it.size - 3) / 2).take(3) }; val ys = box.rows(z).toList().let { it.drop((it.size - 3) / 2).take(3) }; val b = Bitmap.createBitmap(256 * xs.size, 256 * ys.size, Bitmap.Config.ARGB_8888); val k = android.graphics.Canvas(b); for ((m, x) in xs.withIndex()) for ((n, y) in ys.withIndex()) k.drawBitmap(g.draw(i, z, x, y), m * 256f, n * 256f, null); File(c.getExternalFilesDir(null), "map-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     @Test fun readsAndDraws() {
         val osm = """{"version":0.6,"elements":[{"type":"way","id":1,"geometry":[{"lat":44.0,"lon":-79.02},{"lat":44.0,"lon":-78.98}],"tags":{"highway":"secondary","name":"Test Road"}},{"type":"way","id":2,"geometry":[null,{"lat":43.99,"lon":-79.0},{"lat":44.01,"lon":-79.0}],"tags":{"highway":"track"}},

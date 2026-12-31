@@ -4,7 +4,7 @@ Hail 915 is a handheld LoRa radio messenger that works without internet or a pho
 
 The name: to hail someone is to call out to them, and the radio works around 915 MHz.
 
-**[Try it in your browser](https://woodenworkscanada-cell.github.io/Hail-915/demo/)** · [Project page](https://woodenworkscanada-cell.github.io/Hail-915/) · [Terms of Service](TERMS.md)
+**[Try it in your browser](https://makywacky.github.io/Hail-915/demo/)** · [Project page](https://makywacky.github.io/Hail-915/) · [Terms of Service](TERMS.md)
 
 ![Chats, a conversation, the map and a contact](docs/screens.png)
 

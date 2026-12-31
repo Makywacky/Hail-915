@@ -66,7 +66,7 @@ object Maps {
     }
     fun renew(m: SavedMap) = make(m.name, m.box, m.zoom, m.layers, m.id, m.onHail)
 
-    fun collect(box: Area, layers: Set<Layer>, live: MapData = MapData("Hail915/${BuildConfig.VERSION_NAME} (https://github.com/woodenworkscanada-cell/Hail-915)") { going }): List<Shape> {
+    fun collect(box: Area, layers: Set<Layer>, live: MapData = MapData("Hail915/${BuildConfig.VERSION_NAME} (https://github.com/Makywacky/Hail-915)") { going }): List<Shape> {
         val to = ArrayList<Shape>(); val seen = HashSet<Long>(); val cells = box.split(.25); val b = Area(box.south - .01, box.west - .01, box.north + .01, box.east + .01); val here = box.touches(ONTARIO); val steps = (if (Layer.BASE in layers) cells.size + 1 else 0) + layers.count { it != Layer.BASE }; var n = 0
         fun step(what: String) = show("Downloading", what, n++.toFloat() / steps)
         if (Layer.BASE in layers) { for ((i, c) in cells.withIndex()) { step("Roads and trails, part ${i + 1} of ${cells.size}"); live.osm(askWays(c), false, seen, to) }; step("Lakes and forests"); live.osm(askAreas(b), false, seen, to) }
