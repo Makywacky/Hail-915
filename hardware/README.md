@@ -1,20 +1,20 @@
-# Hail 915 hardware: board v18 and case v12
+# Hail 915 hardware: board v18 and case v13
 
-**Current design:** board v18 draft 11 and case v12. Checked by computer, **never built**. Order the smallest batch first.
+**Current design:** board v18 draft 12 and case v13. Checked by computer, **never built**. Order the smallest batch first.
 
-![Case v12: front, back, battery bay, inside](case-v12/hail-915-case-v12.png)
+![Case v13: front, back, battery bay, inside](case-v13/hail-915-case-v13.png)
 
-65 x 112.6 x 11.1 mm, with a swappable BL-5C battery behind a door that opens without tools.
+65 x 112.6 x 11.1 mm, with a swappable BL-5C battery behind a door that opens without tools, and a flashlight on the back.
 
 | Folder or file | For |
 | --- | --- |
-| [`v18-draft11/`](v18-draft11/) | the board: overview, KiCad files, circuit as PDF, 3D model |
-| [`v18-draft11/factory-files/`](v18-draft11/factory-files/) | gerbers, parts list and placement for JLCPCB |
-| [`v18-draft11/PARTS.md`](v18-draft11/PARTS.md), [`QUOTE.md`](v18-draft11/QUOTE.md), [`BUILD-GUIDE.md`](v18-draft11/BUILD-GUIDE.md), [`FIRST-POWER-UP.md`](v18-draft11/FIRST-POWER-UP.md) | what to buy, what the board costs, how to build it with a picture for each step, and how to test it |
-| [`v18-draft11-checks/`](v18-draft11-checks/CHECKS.md) | proof that the factory files match the circuit, and what only a real board can show |
-| [`case-v12/`](case-v12/) | the case: STEP to edit, print files, and [what a new case must respect](case-v12/NEW-CASE-RULES.md) |
+| [`v18-draft12/`](v18-draft12/) | the board: overview, KiCad files, circuit as PDF, 3D model |
+| [`v18-draft12/factory-files/`](v18-draft12/factory-files/) | gerbers, parts list and placement for JLCPCB |
+| [`v18-draft12/PARTS.md`](v18-draft12/PARTS.md), [`QUOTE.md`](v18-draft12/QUOTE.md), [`BUILD-GUIDE.md`](v18-draft12/BUILD-GUIDE.md), [`FIRST-POWER-UP.md`](v18-draft12/FIRST-POWER-UP.md) | what to buy, what the board costs, how to build it with a picture for each step, and how to test it |
+| [`v18-draft12-checks/`](v18-draft12-checks/CHECKS.md) | proof that the factory files match the circuit, and what only a real board can show |
+| [`case-v13/`](case-v13/) | the case: STEP to edit, print files, and [what a new case must respect](case-v13/NEW-CASE-RULES.md) |
 
-The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft11/README.md#measured-gaps).
+The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft12/README.md#measured-gaps).
 
 **Older, replaced:** board v17 (files in this folder and `order/`, [its build guide](README-v17.md)), `v18-draft7/` and `case-v9-draft/`.
 
@@ -39,7 +39,7 @@ When the battery falls to about 3.05 V, the board cuts the power to everything b
 | 12 | Radio SCK | 47 | Screen DC |
 | 13 | Screen CS | 48 | Screen / SD MOSI |
 | 14 | Radio MOSI | 35 to 37 | used by the module's memory |
-| 15 | Touch interrupt | | |
+| 15 | Flashlight LED, high = on | | |
 | 16 | Speaker data | | |
 | 17 | I2S bit clock | | |
 
@@ -49,7 +49,8 @@ When the battery falls to about 3.05 V, the board cuts the power to everything b
 - **Off with the Power button** is deep sleep: radio in sleep mode, RXEN and TXEN low, peripherals off. About 0.1 mA. At about 3.05 V the board cuts the power itself, without warning the software, so save as you go.
 - Before switching the peripherals off, set every pin that goes to them low or floating.
 - Hold the button on the left side (Talk) and tap Reset for update mode, also when the two buttons are swapped for right-hand use.
-- The radio has no reset line (it resets itself at power-up). Use DIO1 for the hop signal. The touch chip is an NS2009 at I2C address 0x48, its interrupt line is on GPIO15.
+- The radio has no reset line (it resets itself at power-up). Use DIO1 for the hop signal. The touch chip is an NS2009 at I2C address 0x48. Its interrupt line is not connected.
+- **Flashlight:** GPIO15 high. Keep the 5 V booster (GPIO5) on with it, otherwise the LED is only dim. Off before deep sleep.
 - Full 1 W in Canada is for hopping over 50 or more channels in 902 to 928 MHz (RSS-247). The anti-jam hopping needs that anyway.
 
 - The microphone shares the amplifier's clock, so never record and play at the same time.

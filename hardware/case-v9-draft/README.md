@@ -1,6 +1,6 @@
 # Hail 915 case v9
 
-> **Replaced** by [board v18 draft 11](../v18-draft11/) and [case v12](../case-v12/).
+> **Replaced** by [board v18 draft 12](./v18-draft12/) and [case v13](../case-v13/).
 
 > **UNBUILT DRAFT.** Nobody has printed this case. It fits [board v18 draft 7](../v18-draft7/), which has not been built either.
 
