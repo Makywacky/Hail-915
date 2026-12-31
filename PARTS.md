@@ -24,7 +24,7 @@ For **two** messengers with the v17 board. Prices are in Canadian dollars, befor
 | Part | For | Each |
 | --- | --- | --- |
 | Full-size whip, Linx [ANT-916-CW-HW-SMA](https://www.digikey.ca/en/products/detail/te-connectivity-linx/ANT-916-CW-HW-SMA/2694126) or a soft black 17 cm whip for 915 MHz | more range: about 1.8 km instead of 1.1 km in simulated forest | 14.49 |
-| 0.96 inch OLED, 128 x 64, SSD1306 | testing a bare ESP32-S3 without the 4 inch screen. Wiring is in the [newer firmware notes](https://github.com/woodenworkscanada-cell/Hail-915/blob/android-app/firmware/README.md) | |
+| 0.96 inch OLED, 128 x 64, SSD1306 | testing a bare ESP32-S3 without the 4 inch screen. Wiring is in the [firmware notes](firmware/README.md) | |
 | NanoVNA | only for making or tuning your own antenna | |
 
 Every antenna must be **SMA male with the pin inside, not RP-SMA**, and made for 902 to 928 MHz.

@@ -2,6 +2,8 @@
 
 Status: laid out, rule-checked and checked in 3D. **Never built.** Order the smallest batch first.
 
+**Known fault:** the radio's pads sit about 5 mm further right than the 3D model shows. The vibration motor and the GPS antenna do not fit beside it as described below. A thinner board, still an unbuilt draft, is in [`v18-draft7/`](v18-draft7/).
+
 ## Files
 | File | For |
 | --- | --- |

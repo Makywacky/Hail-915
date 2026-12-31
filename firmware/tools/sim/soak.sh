@@ -1,0 +1,2 @@
+D=${3:-/home/user/hail-915/firmware}; cd $D; g++ -std=c++17 -O2 -w test/soak_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o /tmp/w/s || exit; rm -f /tmp/w/so/*
+seq 1 $1 | xargs -P4 -I{} sh -c "timeout 250 /tmp/w/s {} $2 > /tmp/w/so/{}.txt"; grep -h "texts in" /tmp/w/so/*.txt | awk '{n+=$1;r+=$6} END{print NR" runs "n" texts "r" restarts"}'; grep -hE "FAIL " /tmp/w/so/*.txt | sort | uniq -c; grep -H "missing" /tmp/w/so/*.txt | head -20

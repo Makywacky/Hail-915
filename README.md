@@ -13,9 +13,10 @@ The name: to hail someone is to call out to them, and the radio works around 915
 | Part | State |
 | --- | --- |
 | Schematic (v17) | Done |
-| Circuit board (v17) | Laid out and rule-checked, never built |
-| Software | Newest is [v16, with the phone app](https://github.com/woodenworkscanada-cell/Hail-915/tree/android-app). This branch still holds v5. Tested on simulated radios, never run on real hardware |
-| Encryption | Texts, voice and positions between friends, from v13 on. Our own design, not checked by an expert. [What it hides](https://github.com/woodenworkscanada-cell/Hail-915/tree/android-app/firmware#encryption). The v5 in this branch has none |
+| Circuit board (v17) | Laid out and rule-checked, never built. **Known fault:** the vibration motor and the GPS antenna do not fit beside the radio as the build guide says |
+| Thinner board (v18) and its case | **Unbuilt draft**, in [`hardware/v18-draft7/`](hardware/v18-draft7/) and [`hardware/case-v9-draft/`](hardware/case-v9-draft/) |
+| Software (v17) | Compiles, tested on simulated radios, never run on real hardware |
+| Encryption | Between friends: texts, voice, live positions. Our own design, **not checked by an expert**. See [what it hides](firmware/README.md#encryption) |
 
 Do not rely on it in an emergency.
 
@@ -25,12 +26,16 @@ Do not rely on it in an emergency.
 - **Friends:** ask by number or from a list of people nearby. They accept or decline. Up to 32 contacts
 - **Texts:** a tick shows a text arrived. If a friend is out of range, it waits and sends when they are heard again
 - **Live location:** share with up to 8 friends for 15 minutes, 1 hour, 8 hours or until you stop
-- **Offline maps:** made from OpenStreetMap and kept on an SD card
+- **Quick texts:** nine ready-made texts, easy to press with gloves
+- **Offline maps:** pick an area in the phone app, with trails, snowmobile routes, Crown land and lot lines, and send it to the Hail over Wi-Fi. Kept on an SD card
+- **Android app:** texts, friends and map on your phone, over Bluetooth. First version, not yet tried with real Bluetooth
+- **Mesh:** every Hail passes on texts and positions for others who can't reach each other
 - **Two copies:** a long-range text goes out twice in a row, and the receiver combines the good parts of damaged copies
+- **Talking:** hold the Talk button. Your friend hears you a few seconds later, while you are still speaking. Out of reach, it goes as a voice message
 - **Channel hopping:** 50 channels, a new one every second, against interference and simple jammers
 - **Standby:** both radio and processor sleep, and a friend's call wakes them in about ten seconds
 
-New since v5, in [v16](https://github.com/woodenworkscanada-cell/Hail-915/tree/android-app): encryption, walkie-talkie and voice messages, passing messages on through other Hails, an Android app, maps over Wi-Fi, and picking your own number.
+Encrypted between friends since v13, with labels on the air that change every 15 minutes instead of your number.
 
 ## Hardware
 
@@ -53,8 +58,10 @@ Planned size: 65 x 111.6 x 15 mm. The board is 60.6 x 54.9 mm with four copper l
 
 - [`PARTS.md`](PARTS.md): everything to buy, with prices and links
 - `hardware/`: v17 schematic and board for KiCad 7, factory files in `order/`, a 3D model, and the [build guide](hardware/README.md)
-- `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md)
+- `hardware/v18-draft7/` and `hardware/case-v9-draft/`: a thinner board and its case, 65 x 111.6 x 10.4 mm. Drafts, never built
+- `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md). Scripts that measure it on simulated radios are in [`firmware/tools/sim/`](firmware/tools/sim/)
 - `docs/`: the project page and browser demo
+- `demo/`: the source of the browser demo. `demo/build.sh` builds it from the firmware
 
 ## Before you transmit
 
@@ -68,4 +75,4 @@ You may build and change it for personal use. You may not sell it, sell devices 
 
 ## Credits
 
-Demo map data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Font: Inter, SIL Open Font License 1.1.
+Demo map data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Font: Inter, SIL Open Font License 1.1. Speech: [Codec2](https://github.com/drowe67/codec2) (LGPL 2.1) and [Opus](https://opus-codec.org) (BSD).
