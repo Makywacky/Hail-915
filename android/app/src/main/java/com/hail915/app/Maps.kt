@@ -23,8 +23,8 @@ import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
-/** A map on this phone, ready for the Hail. sent counts the tiles the Hail has confirmed. */
-data class SavedMap(val id: String, val name: String, val box: Area, val zoom: Int, val layers: Set<Layer>, val tiles: Int, val bytes: Long, val made: Long, val sent: Int = 0) { val done get() = sent >= tiles }
+/** A map on this phone, ready for the Hail. sent counts the tiles the Hail has confirmed. half: taking it off the Hail was begun but not finished. */
+data class SavedMap(val id: String, val name: String, val box: Area, val zoom: Int, val layers: Set<Layer>, val tiles: Int, val bytes: Long, val made: Long, val sent: Int = 0, val half: Boolean = false) { val done get() = sent >= tiles && !half }
 data class Work(val title: String, val detail: String, val part: Float?)
 /** What the Hail says about its Wi-Fi for maps. */
 data class HailWifi(val state: Int, val port: Int, val key: String, val freeMB: Long, val name: String, val pass: String)
@@ -41,8 +41,8 @@ object Maps {
 
     fun begin(c: Context) { app = c.applicationContext; list = dir.listFiles().orEmpty().filter { it.name.endsWith(".json") }.mapNotNull { f -> runCatching { load(JSONObject(f.readText())) }.getOrNull() }.filter { data(it.id).exists() }.sortedByDescending { it.made }; look() }
     private fun look() { tracks = own.list().orEmpty().sorted() }
-    private fun load(o: JSONObject) = SavedMap(o.getString("id"), o.getString("name"), o.getJSONArray("box").let { Area(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getDouble(3)) }, o.getInt("zoom"), o.getJSONArray("layers").let { a -> (0 until a.length()).mapNotNull { i -> Layer.entries.firstOrNull { it.name == a.getString(i) } }.toSet() }, o.getInt("tiles"), o.getLong("bytes"), o.getLong("made"), o.getInt("sent"))
-    private fun save(m: SavedMap) { val t = File(dir, "${m.id}.new"); t.writeText(JSONObject().put("id", m.id).put("name", m.name).put("box", JSONArray(listOf(m.box.south, m.box.west, m.box.north, m.box.east))).put("zoom", m.zoom).put("layers", JSONArray(m.layers.map { it.name })).put("tiles", m.tiles).put("bytes", m.bytes).put("made", m.made).put("sent", m.sent).toString()); t.renameTo(info(m.id)); main.post { list = (list.filter { it.id != m.id } + m).sortedByDescending { it.made } } }
+    private fun load(o: JSONObject) = SavedMap(o.getString("id"), o.getString("name"), o.getJSONArray("box").let { Area(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getDouble(3)) }, o.getInt("zoom"), o.getJSONArray("layers").let { a -> (0 until a.length()).mapNotNull { i -> Layer.entries.firstOrNull { it.name == a.getString(i) } }.toSet() }, o.getInt("tiles"), o.getLong("bytes"), o.getLong("made"), o.getInt("sent"), o.optBoolean("half"))
+    private fun save(m: SavedMap) { val t = File(dir, "${m.id}.new"); t.writeText(JSONObject().put("id", m.id).put("name", m.name).put("box", JSONArray(listOf(m.box.south, m.box.west, m.box.north, m.box.east))).put("zoom", m.zoom).put("layers", JSONArray(m.layers.map { it.name })).put("tiles", m.tiles).put("bytes", m.bytes).put("made", m.made).put("sent", m.sent).put("half", m.half).toString()); t.renameTo(info(m.id)); main.post { list = (list.filter { it.id != m.id } + m).sortedByDescending { it.made } } }
     private fun show(title: String, detail: String, part: Float? = null) { main.post { if (going) work = Work(title, detail, part) } }
     fun stop() { going = false; wifi?.let { runCatching { it.close() } } }
 
@@ -102,8 +102,8 @@ object Maps {
                 val v = w; if (!remove && v.freeMB < m.tiles * TILE_BYTES.toLong() / 1_000_000 + 5) throw Said("The Hail's card has only ${v.freeMB} MB left. This map needs ${m.tiles * TILE_BYTES.toLong() / 1_000_000} MB.")
                 show("Connecting", if (net) "" else "Allow the connection to ${v.name}")
                 val at = if (net) null else @SuppressLint("NewApi") HailNetwork(app, v).also { wifi = it }; at?.wait { going }
-                var tries = 0; var now = if (remove) m.copy(sent = 0) else m.copy(sent = if (m.done) 0 else m.sent)
-                while (true) { val was = now.sent; try { now = carry(now, v, at?.net, if (net) Hail.chosen!!.split(":")[1] else "192.168.4.1", remove); break } catch (e: IOException) { now = progress ?: now; if (!going) throw Stopped(); tries = if (now.sent > was) 0 else tries + 1; if (tries > 4) throw Said("The connection to the Hail was lost. Send it again and it goes on from here."); show("Connecting", "Lost it for a moment, trying again"); Thread.sleep(1500) } }
+                var tries = 0; var now = if (remove) m.copy(sent = 0) else m.copy(sent = if (m.done || m.half) 0 else m.sent, half = false); if (remove) save(m.copy(half = true))
+                while (true) { val was = now.sent; try { now = carry(now, v, at?.net, if (net) Hail.chosen!!.split(":")[1] else "192.168.4.1", remove); break } catch (e: IOException) { now = progress ?: now; if (!going) throw Stopped(); tries = if (now.sent > was) 0 else tries + 1; if (tries > 4) throw Said(if (remove) "The connection to the Hail was lost. Tap Remove again to finish." else "The connection to the Hail was lost. Send it again and it goes on from here."); show("Connecting", "Lost it for a moment, trying again"); Thread.sleep(1500) } }
                 if (remove) { data(m.id).delete(); info(m.id).delete(); main.post { list = list.filter { it.id != m.id } }; "${m.name} is off your Hail and this phone." } else "${m.name} is on your Hail."
             } finally { wifi?.close(); wifi = null; main.post { Hail.mapWifi(false) } }
         }
@@ -117,7 +117,7 @@ object Maps {
             try { DataInputStream(BufferedInputStream(FileInputStream(data(m.id)), 1 shl 16)).use { f ->
                 for (i in 0 until m.tiles) {
                     if (!going) throw Stopped(); val z = f.readInt(); val x = f.readInt(); val y = f.readInt(); val n = f.readInt(); if (i < m.sent) { f.skipBytes(n).let { d -> if (d < n) f.readFully(ByteArray(n - d)) }; continue }; val p = ByteArray(n); f.readFully(p)
-                    if (remove && others(m, z, x, y)) { sent++; continue }
+                    if (remove && others(m, z, x, y)) { while (waiting > 0) answer(); sent++; continue }       // in order, so that going on after a lost connection leaves nothing behind
                     if (remove) { out.write(2); out.write(z); i32(x); i32(y) } else { out.write(1); out.write(z); i32(x); i32(y); i32(n); i32(crc(p)); out.write(p) }; out.flush(); moved += n; waiting++; while (waiting >= 4 || waiting > 0 && it.getInputStream().available() > 0) answer()
                     if (i % 10 == 0) { val sec = (System.nanoTime() - from) / 1e9; val left = if (sec > 4 && sent > m.sent) ((m.tiles - sent) * sec / (sent - m.sent)).toInt() else -1; show(if (remove) "Removing" else "Sending", "$sent of ${m.tiles} tiles" + if (left > 90) ", about ${(left + 30) / 60} min left" else if (left >= 0) ", under 2 min left" else "", sent.toFloat() / m.tiles); progress = m.copy(sent = sent); if (!remove && i % 100 == 0) save(m.copy(sent = sent)) }
                 }
