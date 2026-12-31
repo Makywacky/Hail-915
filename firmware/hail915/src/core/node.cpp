@@ -261,9 +261,10 @@ size_t Node::makePacket(uint8_t* o) {
     }
     // asleep, or silent for so long that they must be in standby by now: wake them first
     bool quick = x.type == TEXT && !x.called && !x.tries && maybeUp(c) && now - c->heardAt > 170000 && !(c->quickAt && now - c->quickAt < 60000 && now - c->quickAt > 9000); if (quick) c->quickAt = mark(now);
-    if (c && !quick && (!x.called || (c->calling && c->calls % 2)) && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
+    bool missed = c && !x.called && c->heard && !c->asleep && x.type != SLEEPING && x.tries % 5 == 4 && x.tries < 10 && now - c->heardAt > 20000;      // they were here a moment ago: perhaps we missed their good night
+    if (c && !quick && (!x.called || (c->calling && c->calls % 2)) && (missed || c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
       x.called = true; x.at = now + 9000; if (helloLast && now - helloLast < 15000 && helloAt - now > 12000) { helloAt = now + 12000; helloLast = 0; }      // the call goes first; our name did not get out yet, perhaps
-       callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
+      callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; if (!missed) c->calling = true; touch(false);
       lastOut = &x - out; lastWait = 6500; mode = M_CALL; sentPackets++; return head(o, WAKE, x.to, next());
     }
     x.called = false; wiring = &x; n = contents(o, head(o, x.type, x.to, x.seq), x); if (!n) { x.used = false; return 0; }
@@ -299,7 +300,7 @@ size_t Node::makePacket(uint8_t* o) {
       lastSent = fix; sentPackets++; return n;
     }
   }
-  bool woken = false; for (Out& o : out) woken |= o.used && o.called;       // we are waking someone: our name can wait until they have the text
+  bool woken = false; for (Out& o : out) if (o.used && o.called) { const Contact* c = find(o.to); woken |= c && (c->asleep || o.tries < 3); }       // we are waking someone: our name can wait until they have the text
   if (past(now, helloAt) && (!woken || sayMine || now - helloAt > 15000)) {
     helloLast = now;
     helloAt = now + 240000 + hal.rnd() % 120000; bool only = sayMine && !visible; if (!visible && !sayMine) return 0; if (sayMine) broadcasts = 0; sayMine = false;
