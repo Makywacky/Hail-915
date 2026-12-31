@@ -80,14 +80,14 @@ class Link {
   void search() { searchUntil = now + 180000; }            // look for others with a different rhythm
 
   Speed heardAs = FAR;                         // mode of the last packet received
-  bool sending = false; uint32_t calls = 0, packets = 0, probes = 0, deferred = 0, merges = 0;
+  bool sending = false; uint32_t calls = 0, packets = 0, probes = 0, deferred = 0, merges = 0, meets = 0;      // meets: heard someone with another rhythm
   int rank() const;                            // 0 GPS now, 1-199 minutes since GPS time, 200+ no GPS time
   uint64_t net() const { return now + offset; }
   int channel(uint64_t slot, int k);
  private:
   Phy& phy; uint32_t key, last32 = 0; uint64_t now = 0; int64_t offset = 0;
   bool gps = false; uint64_t syncAt = 0; uint8_t syncRank = 200;
-  uint64_t tuned = ~0ull, baseSlot = 0, holdSince = 0, heardAt = 0, searchUntil = 0, probeAt = 0, waitUntil = 0, replyAt = 0, sentAt = 0; uint32_t sendMs = 0;
+  uint64_t tuned = ~0ull, baseSlot = 0, holdSince = 0, heardAt = 0, searchUntil = 0, seekUntil = 0, probeAt = 0, waitUntil = 0, replyAt = 0, sentAt = 0; uint32_t sendMs = 0; int silent = 0;
   struct Burst { uint8_t d[256]; size_t n; } burst_[TURNS]; int burstN = 0, burstI = 0; Speed burstSp = FAST; uint64_t burstSlot = 0, lastBurst = 0; bool clearEar = false; uint64_t earFrom = 0; int turn = 0, tunedTurn = 0;
   static int turnAt(int phase) { return phase / TURN_MS < TURNS ? phase / TURN_MS : TURNS - 1; }
   uint64_t clearBlock = ~0ull; uint8_t clearPerm[CHANNELS]; int walkChannel(uint64_t slot, int k, int step); bool sendBurst(uint64_t slot, int phase);
@@ -102,8 +102,9 @@ class Link {
   int longChannel(uint64_t slot, int k);
   int pieceChannel(uint64_t slot, int k, Speed sp) { return calling ? callChannel(callCh, k) : sp == LONG ? longChannel(slot, k) : sp == CLEAR ? walkChannel(slot, turn + k, TURNS) : sp == FAST ? walkChannel(slot, k, 5) : channel(slot, k); }
   Speed plan(uint64_t slot) const { return fast && slot % SHARED ? FAST : fast || slot % LONG_EVERY ? FAR : LONG; }
+  bool lost() const { return !heardAt || now - heardAt > 1800000; }      // half an hour without company: the clocks may have drifted apart
   bool alone() const { return !heardAt || now - heardAt > 60000; }
-  Speed speedAt(uint64_t slot) const { if (!fast && now < longUntil) return LONG; return alone() && rank() >= 200 && now >= expectUntil && !fast ? FAR : (slot >= earFrom ? clearEar : !clearEar) && plan(slot) == FAST ? CLEAR : plan(slot); }   // lost units only listen for the quick search calls
+  Speed speedAt(uint64_t slot) const { if (!fast && now < longUntil) return LONG; return lost() && rank() >= 200 && now >= expectUntil && !fast ? FAR : (slot >= earFrom ? clearEar : !clearEar) && plan(slot) == FAST ? CLEAR : plan(slot); }   // lost units only listen for the quick search calls
   struct Use { uint64_t at = 0; uint16_t ms = 0; uint8_t ch = 0; }; Use used[96]; int usedN = 0;
   uint64_t permBlock = ~0ull; uint8_t perm[CHANNELS];
   void clock(uint32_t ms); void listenNow(); bool allowed(uint64_t slot, size_t n, Speed sp = FAR); void transmit(uint64_t slot, Speed sp, const uint8_t* p, size_t n);

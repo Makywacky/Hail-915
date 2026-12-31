@@ -80,6 +80,7 @@ class Node {
   void flush() { if (dirty) store(); }        // before the power goes: save now instead of in a moment
 
   // radio side
+  void met();                                 // someone with another rhythm turned up, perhaps the one we are waiting for: soon try again what is waiting
   void beingRepaired();                       // a friend has most of our last packet and is fetching the rest: do not send it again yet
   size_t nextReply(uint8_t* out);             // answers. Ask for these first
   size_t nextPacket(uint8_t* out);            // 0 = nothing to send. Call only when the channel is quiet
@@ -187,7 +188,7 @@ class Node {
   size_t callNear(uint8_t* o, uint32_t n);
   struct Out { uint32_t next = 0; bool mesh = false, carried = false; bool called = false; bool used = false; Type type; uint32_t to; uint16_t seq; uint8_t tries; uint32_t at; uint32_t wTo = 0, wFrom = 0, per = 0; };       // wTo, wFrom: the labels it went out with, kept for as long as they are good
   static constexpr int OUT = 24;
-  Hal& hal; Out out[OUT];
+  Hal& hal; Out out[OUT]; uint32_t metAt = 0;
   // Every packet we make has its own number, never used twice, also not after a restart: seqLimit is saved ahead of time
   uint32_t seq = 1, seqLimit = 0; uint16_t next() { if (!(uint16_t)seq) seq++; if ((int32_t)(seqLimit - seq) < 512) { seqLimit = seq + 4096; touch(); } return seq++; } uint32_t full(uint16_t s) const { return seq - (uint16_t)(seq - s); }
   // encryption and labels, see seal.cpp

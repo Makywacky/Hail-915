@@ -157,7 +157,7 @@ void phoneLink(uint32_t now) {
 void loop() {
   uint32_t now = millis(); static uint8_t buf[256];
   static Radio::Packet in; while (radio.get(in)) node->received(in.d, in.n, in.rssi, in.mode);
-  radio.with([&](hop::Link& l) { machine.netAt = millis(); machine.netSeconds = l.net() / 1000; node->names(l.me); static uint32_t fixed = 0; if (fixed != l.fixes) { fixed = l.fixes; node->beingRepaired(); } l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
+  radio.with([&](hop::Link& l) { machine.netAt = millis(); machine.netSeconds = l.net() / 1000; node->names(l.me); static uint32_t fixed = 0; if (fixed != l.fixes) { fixed = l.fixes; node->beingRepaired(); } static uint32_t meets = 0; if (meets != l.meets) { meets = l.meets; node->met(); } l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
     l.earClear(node->earClear()); l.clearOut = node->nextClear(); if (l.wantsBurst()) { uint8_t how; while (size_t n = node->nextTalk(buf, how)) l.addBurst(buf, n, hop::Speed(how)); }
     if (node->urgent()) l.dropReply();
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
