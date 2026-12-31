@@ -145,7 +145,7 @@ void standby() {
 // Bytes between the app and the Hail, one piece at a time.
 void phoneLink(uint32_t now) {
   static bool was = false; static uint8_t b[512]; static int32_t code = -1; static uint32_t named = 0;
-  if (!bt.up) { if (partsOn) startBt(); named = node->number; return; }
+  if (!bt.up) { static uint32_t tried = 0; if (partsOn && (!tried || now - tried > 3000)) { tried = now | 1; startBt(); } if (bt.up) tried = 0; named = node->number; return; }
   if (named != node->number && !bt.connected) { bt.end(); startBt(); named = node->number; }                     // a new number: a new name on the air
   bt.tick(); bool is = bt.ready(); if (is != was) { was = is; if (is) phone->opened(); else phone->closed(); ui->phone = is; node->changed++; }
   if (code != bt.code) { code = bt.code; ui->code = code; node->changed++; if (code >= 0) { Serial.printf("Pairing code: %06ld\n", (long)code); wake(true); } }
