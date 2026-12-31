@@ -22,6 +22,8 @@ int main() {
   key(16, 325); key(48, 325); key(80, 325); key(28, 25); tap(a, 100, 85); int had = a.n.nMessages; key(280, 455); check(a.n.nMessages == had + 1 && std::string(a.n.messages[had].shown()) == "Qwe", "leaving the chat keeps what you typed");
   key(28, 25); tap(a, 100, 85); key(280, 455); check(a.n.nMessages == had + 1, "and once sent it is gone");
   for (int i = 0; i < 9; i++) key(16, 325); a.u.touch(0, 297, 412); for (int i = 0; i < 9; i++) { now_ += 100; a.u.draw(); } a.u.touch(2, 297, 412); a.u.draw(); had = a.n.nMessages; key(280, 455); check(a.n.nMessages == had + 1 && strlen(a.n.messages[had].text) == 4, "holding \"del\" goes on deleting");
+  puts("gloves"); had = a.n.nMessages; a.u.touch(0, 16, 325); a.u.draw(); a.u.touch(1, 23, 333); a.u.draw(); a.u.touch(2, 23, 333); a.u.draw(); key(280, 455); check(a.n.nMessages == had + 1 && !strcmp(a.n.messages[had].text, "Q"), "a press that slips a little still counts");
+  key(28, 25); tap(a, 200, 440); int z = a.u.zoom(); tap(a, 284, 212); check(a.u.zoom() == z + 1, "plus on the map"); tap(a, 284, 270); check(a.u.zoom() == z, "minus on the map"); tap(a, 243, 212); check(a.u.zoom() == z + 1, "just beside plus works too");
   puts("settings survive a restart"); a.n.setVisible(false); go(a, b, 100); a.n.flush(); static Dev c; c.h.disk = a.h.disk; c.n.begin(1); check(!c.n.visible, "\"Show me nearby\" off stays off"); check(c.n.nMessages == a.n.nMessages, "and saved at once, without waiting");
   printf(fails ? "%d FAILED\n" : "all passed\n", fails); return fails;
 }

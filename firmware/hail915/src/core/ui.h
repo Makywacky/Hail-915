@@ -7,6 +7,7 @@ struct UiHal { virtual bool readTile(int z, int x, int y, uint8_t* to) = 0; virt
 struct Ui {
   Ui(msg::Node& n, msg::Hal& h, UiHal& u, uint16_t* px) : g(px), me(n), hal(h), io(u) {}
   void touch(int kind, int x, int y);                    // 0 down, 1 move, 2 up
+  int zoom() const { return mz; }
   bool draw();                                           // true when the picture changed
   int battery = 0; bool charging = false, radioOk = true, cardOk = true; int satellites = 0;
   int code = -1; bool phone = false;                     // pairing code to show, and whether a phone is connected
