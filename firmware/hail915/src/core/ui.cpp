@@ -52,13 +52,19 @@ void Ui::open(Page p) {
   if (page == CHAT && p != CHAT) { if (char* s = draftOf(who, *edit)) strcpy(s, edit); }      // kept until you come back
   speed = 0; if (p != page) { scroll = 0; stick = p == CHAT; } page = p; sure = false; if (p >= CHATS && p <= ME) tab = p; dirty = true; }
 void Ui::typed(const char* s) {
-  size_t max = page == CHAT ? TEXT_LEN : NAME_LEN, n = strlen(edit); if (n + strlen(s) <= max) strcat(edit, s);
-  if (!syms) shift = page != CHAT ? *s == ' ' : false;
+  size_t max = page == CHAT ? TEXT_LEN : NAME_LEN, n = strlen(edit);
+  if (page == CHAT && *s == ' ' && n > 1 && edit[n - 1] == ' ' && words::letter(edit[n - 2])) { edit[n - 1] = '.'; s = " "; }      // two spaces end a sentence, as on a phone
+  if (n + strlen(s) <= max) strcat(edit, s); n = strlen(edit);
+  if (!syms) shift = page != CHAT ? *s == ' ' : n > 1 && edit[n - 1] == ' ' && strchr(".!?", edit[n - 2]);
+  else if (page == CHAT && *s == ' ') { syms = false; shift = n > 1 && strchr(".!?", edit[n - 2]); }
 }
 void Ui::doit(Act a, int32_t v) {
   Contact* c = me.find(who); bool wasSure = sure; sure = false;
   switch (a) {
     case KEY: { char b[3]; if (v < 128) { b[0] = v; b[1] = 0; } else { b[0] = 0xC0 | v >> 6; b[1] = 0x80 | (v & 63); b[2] = 0; } typed(b); break; }
+    case WORD: if (v < offer.n) {                        // puts it in the place of what was typed of it
+      size_t n = strlen(edit); while (n && words::letter(edit[n - 1])) n--; bool capital = shift && !edit[n]; capital |= edit[n] >= 'A' && edit[n] <= 'Z'; char w[words::LONGEST + 2]; strcpy(w, offer.w[v]); if (capital && *w >= 'a' && *w <= 'z') *w -= 32; strcat(w, " ");
+      if (n + strlen(w) <= (size_t)TEXT_LEN + 1) { edit[n] = 0; if (n + strlen(w) > (size_t)TEXT_LEN) w[strlen(w) - 1] = 0; strcat(edit, w); shift = syms = false; } } break;
     case SHIFT: shift = !shift; break;
     case SYMS: syms = !syms; break;
     case BACKSP: { size_t n = strlen(edit); while (n && ((uint8_t)edit[n - 1] & 0xC0) == 0x80) n--; if (n) edit[n - 1] = 0; if (!edit[0]) shift = true; break; }
@@ -80,7 +86,7 @@ void Ui::doit(Act a, int32_t v) {
     case ACCEPTA: me.accept(v); break;
     case DECLINE: me.remove(v); if (page == CONTACT) open(FRIENDSP); break;
     case SENDT: if (me.sendText(who, edit)) { edit[0] = 0; shift = true; stick = true; } break;
-    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == QUICKP) open(CHAT); else if (page == SETUP || page == SETTINGS) open(ME); else if (page == TIP) open(TIPS); else if (page == LOOKP || page == EASY || page == TIPS) open(SETTINGS); break;
+    case BACK: if (page == CHAT || page == ADD || page == NEARBYP || page == CONTACT) open(page == ADD || page == NEARBYP ? FRIENDSP : tab); else if (page == NAME || page == OWNNUM) { if (page == OWNNUM) dial[0] = 0; open(backTo); } else if (page == SHARE) open(CONTACT); else if (page == QUICKP) open(CHAT); else if (page == SETUP || page == SETTINGS) open(ME); else if (page == TIP) open(TIPS); else if (page == LOOKP || page == EASY || page == TIPS || page == AIR) open(SETTINGS); break;
     case RENAME: if (c) { strcpy(edit, c->name); shift = false; syms = false; backTo = CONTACT; open(NAME); } break;
     case SAMECODE: me.checked(who); break;
     case REMOVEA: if (wasSure) { me.remove(who); open(FRIENDSP); } else { sure = true; sureAt = hal.ms(); } break;
@@ -116,6 +122,7 @@ void Ui::doit(Act a, int32_t v) {
     case SHUTSHEET: glide(0); break;
     case OPENLOOK: open(LOOKP); break;
     case OPENEASY: open(EASY); break;
+    case OPENAIR: open(AIR); break;
     case OPENTIPS: open(TIPS); break;
     case UNFOLD: folded = false; stick = true; break;
     case OPENTIP: tipN = v; open(TIP); break;
@@ -283,14 +290,21 @@ bool Ui::gap(int i, char* o, size_t n) {
   for (int k = i - 1; k >= 0; k--) if (me.messages[k].number == me.messages[i].number) { if (at - me.messages[k].epoch < 1200) return false; break; }
   if (e - at < 600) return false; ago((e - at) * 1000, o, n); return true;
 }
+void Ui::offerWords() {
+  if (!strcmp(offerFor, edit)) return; strcpy(offerFor, edit); int i = me.nMessages;
+  words::choose(edit, [&](int) -> const char* { while (--i >= 0) { Message& m = me.messages[i]; if (m.state != INCOMING && !m.voice()) return m.text; } return nullptr; }, offer, look.bigKeys);
+}
 void Ui::chat() {
   Contact* c = me.find(who); if (!c) { open(CHATS); chats(); return; } if (c->unread && !unseen) me.markRead(who); header(c->calling ? "Connecting..." : titled(*c).s, true); hit(56, 0, 200, TOP, OPENCONTACT, who);
-  int bot = (folded ? H - 4 : kbTop()) - 50; g.clip(0, TOP, W, bot - TOP); int total = 8; for (int i = 0; i < me.nMessages; i++) if (me.messages[i].number == who) { char q[24]; total += wrap(0, 0, 214, me.messages[i].shown(), F16, INK, false) + 24 + (gap(i, q, 24) ? S() + 7 : 0); }
+  bool row = *edit && !folded && !look.noWords && c->state == FRIENDS; int bot = (folded ? H - 4 : kbTop()) - (row ? 92 : 50); g.clip(0, TOP, W, bot - TOP); int total = 8; for (int i = 0; i < me.nMessages; i++) if (me.messages[i].number == who) { char q[24]; total += wrap(0, 0, 214, me.messages[i].shown(), F16, INK, false) + 24 + (gap(i, q, 24) ? S() + 7 : 0); }
   scrollMax = total - (bot - TOP); if (scrollMax < 0) scrollMax = 0; if (stick || scroll > scrollMax) scroll = scrollMax; int y = TOP + 6 - scroll; if (total < bot - TOP) y = bot - total;
   for (int i = 0; i < me.nMessages; i++) { Message& m = me.messages[i]; if (m.number != who) continue; char q[24]; if (gap(i, q, 24)) { mid(0, y + 1, W, S(), q, F13, DIM); y += S() + 7; } int w, h = wrap(0, 0, 214, m.shown(), F16, INK, false, &w); bool mine = m.state != INCOMING; int bw = w + 24 + (mine ? 16 : 0), x = mine ? W - 12 - bw : 12;
     if (y + h + 18 > TOP && y < bot) { g.round(x, y, bw, h + 16, rad(14), mine ? MINE : CARD2); wrap(x + 12, y + 7, 214, m.shown(), F16, m.voice() ? HOT : INK, true); if (m.voice()) hit(x, y, bw, h + 16, PLAY, i); if (mine) { if (m.state == DELIVERED) tick(x + bw - 20, y + h + 3, INK); else { g.disc(x + bw - 14, y + h + 2, 4.4f, INK); g.disc(x + bw - 14, y + h + 2, 2.6f, MINE); } } } y += h + 24; }
   if (total == 8) mid(0, 150, W, L(), "No messages yet", F16, DIM); g.unclip();
   if (c->state != FRIENDS) { g.rect(0, bot, W, H - bot, BG); wrap(24, bot + 40, 272, "You can write once you are friends.", F16, DIM, true); return; }
+  if (row) {                                             // the words that fit, the best one in the middle of the thumbs' way: on the left
+    offerWords(); int x = 10, n = offer.n; for (int i = 0; i < n; i++) { int w = (300 - 6 * (n - 1)) / n; char s[words::LONGEST + 1]; strcpy(s, offer.w[i]); bool p = down && pressed >= 0 && hits[pressed].act == WORD && hits[pressed].arg == i; g.round(x, bot + 3, w, 36, rad(10), p ? HOT : CARD2); mid(x + 4, bot + 3, w - 8, 36, s, i ? F16 : B16, p ? ONHOT : i ? DIM : INK); hit(x - 3, bot, w + 6, 42, WORD, i); x += w + 6; }
+    bot += 42; }
   if (*edit) field(10, bot + 2, 300, "Message"); else { field(10, bot + 2, 210, "Message"); button(228, bot + 2, 82, "Quick", OPENQUICK, 0, 1); } if (folded) hit(0, bot, *edit ? W : 222, 50, UNFOLD); else keyboard("Send", *edit);
 }
 void Ui::mePage() {
@@ -307,7 +321,7 @@ void Ui::settingsPage() {                       // one row for each setting, a t
   header("Settings", true); g.clip(0, TOP, W, H - TOP); int y = TOP - scroll;
   auto row = [&](const char* name, const char* about, const char* value, Act a) {
     bool on = pressed >= 0 && hits[pressed].act == a; int hh = 26 + L() + wrap(0, 0, 288, about, F13, DIM, false); if (on) g.rect(0, y, W, hh - 1, CARD); int vw = widthOf(value, B16); const Font& f = fit(name, B16, 280 - vw); g.text(16, y + 11, name, f, INK, 280 - vw); g.text(W - 16 - vw, y + 11, value, B16, HOT); wrap(16, y + 13 + L(), 288, about, F13, DIM, true); g.rect(16, y + hh - 1, W - 32, 1, CARD); hit(0, y, W, hh, a); y += hh; };
-  y += entry(y, "Look", "Themes, colours, letters", OPENLOOK); y += entry(y, "Easier to use", "Bigger text, stronger colours, bigger keys", OPENEASY); y += entry(y, "Tips", "What it can do, in short", OPENTIPS);
+  y += entry(y, "Look", "Themes, colours, letters", OPENLOOK); y += entry(y, "Easier to use", "Bigger text, stronger colours, bigger keys", OPENEASY); y += entry(y, "Tips", "What it can do, in short", OPENTIPS); y += entry(y, "Signal", "How well you hear your friends, and how busy the air is", OPENAIR);
   row("Talk button", me.clipMode ? "Records, then sends it when you let go" : "They hear you while you speak", me.clipMode ? "Voice message" : "Walkie-talkie", TALKMODE);
   row("Holding hand", me.rightHand ? "Talk is on the right, Power on the left" : "Talk is on the left, Power on the right", me.rightHand ? "Right" : "Left", HAND);
   row("Speaker", "For talking and voice messages", me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet", VOLUME);
@@ -362,7 +376,7 @@ void Ui::set(Field f, int v) {
   auto theme = [&](int t) { if (THEMES[t].dark != THEMES[look.theme].dark) look.other = look.theme; look.theme = t; };
   switch (f) {
     case F_THEME: theme(v % NTHEMES); break; case F_ACCENT: look.accent = v % NACCENTS; break; case F_FAMILY: look.family = v & 3; break; case F_SIZE: look.size = v % 3; break; case F_BOLD: look.bold = v; break; case F_SHAPE: look.shape = v % 3; break;
-    case F_CALM: look.calm = v; break; case F_BIGKEYS: look.bigKeys = v; break; case F_KEYBUZZ: look.keyBuzz = v; if (v) io.click(); break; case F_STAY: look.stay = v & 3; break;
+    case F_CALM: look.calm = v; break; case F_BIGKEYS: look.bigKeys = v; break; case F_KEYBUZZ: look.keyBuzz = v; if (v) io.click(); break; case F_STAY: look.stay = v & 3; break; case F_WORDS: look.noWords = !v; break;
     case F_STRONG: { bool dark = THEMES[look.theme].dark; if (v) { look.before = look.theme; look.theme = dark ? STRONGDARK : STRONGLIGHT; } else look.theme = look.before < STRONGDARK && THEMES[look.before].dark == dark ? look.before : dark ? 0 : 4; break; }
   }
   applyLook(); lookDirty = true; lookAt = hal.ms();
@@ -398,8 +412,19 @@ void Ui::easyPage() {
   header("Easier to use", true); g.clip(0, TOP, W, H - TOP); int y = TOP - scroll; static const char *Z[] = {"Normal", "Large", "Largest"}, *T[] = {"30 s", "1 min", "3 min", "10 min"};
   y += section(y, "Text size"); segments(y, Z, 3, look.size, F_SIZE, true); y += 52;
   y += toggle(y, "Bold text", "All letters thicker", look.bold, F_BOLD); y += toggle(y, "Strong contrast", "Black, white and one clear colour", look.theme >= STRONGDARK, F_STRONG);
-  y += toggle(y, "Big keys", "Half as wide again, in the order of the alphabet", look.bigKeys, F_BIGKEYS); y += toggle(y, "Buzz when I press", "So you feel that it counted", look.keyBuzz, F_KEYBUZZ); y += toggle(y, "Less movement", "Menus appear at once, lists stop where you let go", look.calm, F_CALM);
+  y += toggle(y, "Big keys", "Half as wide again, in the order of the alphabet", look.bigKeys, F_BIGKEYS); y += toggle(y, "Suggest words", "Tap a word over the keyboard to finish it", !look.noWords, F_WORDS); y += toggle(y, "Buzz when I press", "So you feel that it counted", look.keyBuzz, F_KEYBUZZ); y += toggle(y, "Less movement", "Menus appear at once, lists stop where you let go", look.calm, F_CALM);
   y += section(y, "Screen stays on"); segments(y, T, 4, look.stay, F_STAY); y += 58; scrollMax = y + scroll - H + 8; g.unclip();
+}
+void Ui::airPage() {                            // what the radio hears
+  header("Signal", true); g.clip(0, TOP, W, H - TOP); int y = TOP - scroll; y += section(y, "The air around you"); int n = 0, loud = 0, sum = 0; for (int8_t v : noise) if (v) { n++; sum += v; loud += v > -105; }
+  const char* how = !n ? "Listening..." : loud > 20 ? "Very busy" : loud > 6 || sum / n > -108 ? "Busy" : "Quiet"; g.text(16, y + 4, how, B22, !n ? DIM : loud > 20 ? BAD : loud > 6 || sum / n > -108 ? HOT : GOOD); y += B22.p->line + 8;
+  y += wrap(16, y, 288, !n ? "It takes a minute or two to listen to all channels." : loud > 20 ? "Something strong is sending close by. Move away from electronics, or go higher." : loud > 6 || sum / n > -108 ? "Some channels are in use. The Hail hops over them, so texts still get through, only slower at times." : "Nothing in the way: your Hail reaches its furthest now.", F13, DIM, true) + 10;
+  for (int i = 0; i < 50; i++) { int v = noise[i], h = !v ? 2 : v < -125 ? 3 : v > -60 ? 80 : 3 + (v + 125) * 77 / 65; g.rect(10 + i * 6, y + 80 - h, 5, h, !v ? CARD2 : v > -90 ? BAD : v > -105 ? HOT : GOOD); } g.rect(10, y + 82, 300, 1, CARD2); y += 86; g.text(10, y, "902 MHz", FAMILIES[look.family].r[0], DIM); { const Font& f = FAMILIES[look.family].r[0]; g.text(310 - widthOf("928 MHz", f), y, "928 MHz", f, DIM); } y += S() + 4;
+  y += section(y, "Your friends"); bool any = false; char b[48], a[24];
+  for (int i = 0; i < me.nContacts; i++) { const Contact& c = me.contacts[i]; if (c.state != FRIENDS) continue; any = true; int hh = 22 + L() + S(); face(38, y + hh / 2, 18, c); g.text(68, y + 9, titled(c).s, fit(titled(c).s, B16, 170), INK, 170); if (c.heard) { ago(hal.ms() - c.heardAt, a, 24); snprintf(b, 48, "%s, %d dBm", a, c.rssi); } else snprintf(b, 48, "Not heard yet"); g.text(68, y + 10 + L(), b, F13, DIM, 180);
+    int bars = !c.heard ? 0 : c.rssi > -90 ? 5 : c.rssi > -105 ? 4 : c.rssi > -118 ? 3 : c.rssi > -128 ? 2 : 1; for (int k = 0; k < 5; k++) g.round(262 + k * 9, y + hh / 2 + 12 - 6 - k * 5, 6, 6 + k * 5, 2, k < bars ? bars > 2 ? GOOD : HOT : CARD2); g.rect(16, y + hh - 1, W - 32, 1, CARD); hit(0, y, W, hh, OPENCONTACT, c.number); y += hh; }
+  if (!any) y += wrap(16, y + 4, 288, "Nobody yet", F16, DIM, true) + 12;
+  snprintf(b, 48, "%u damaged packets put right", (unsigned)mended); y += wrap(16, y + 12, 288, b, F13, DIM, true) + 24; scrollMax = y + scroll - H; g.unclip();
 }
 static const struct { const char *name, *text; } TIPS_[] = {
   {"Swipe down for quick settings", "Put your finger on the top edge of any screen and pull down. Tapping the battery does the same. Push it up again, or tap below it, to close it."},
@@ -528,7 +553,7 @@ void Ui::renderPage() {
     wrap(40, 285, 240, "Type this code on your phone. If you are not connecting one, ignore it.", F16, DIM, true); return;
   }
   if (keep >= 0) { hits[71] = kept; pressed = 71; } if (page == SETUP || page == NAME || page == ADD || page == OWNNUM || page == QUICKP) scrollMax = 0;
-  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; }
+  switch (page) { case SETUP: setup(); break; case OWNNUM: ownNumber(); break; case CHATS: chats(); break; case FRIENDSP: friends(); break; case MAP: map(); break; case ME: mePage(); break; case CHAT: chat(); break; case CONTACT: contact(); break; case ADD: add(); break; case NAME: nameIt(); break; case NEARBYP: nearbyPage(); break; case SHARE: sharePage(); break; case SETTINGS: settingsPage(); break; case QUICKP: quickPage(); break; case LOOKP: lookPage(); break; case EASY: easyPage(); break; case TIPS: tipsPage(); break; case TIP: tipPage(); break; case AIR: airPage(); break; }
   if (banner[0]) { uint16_t c = bannerKind == 0 ? HOT : bannerKind == 1 ? GOOD : CARD2; g.rect(0, 0, W, TOP - 4, c); mid(4, 0, W - 8, TOP - 4, banner, B16, bannerKind == 2 ? INK : bannerKind == 1 ? BG : ONHOT); }
   if (scrollMax < 0) scrollMax = 0; if (scroll > scrollMax) { scroll = scrollMax; dirty = true; }
   if (keep >= 0) { pressed = -1; for (int i = nHits - 1; i >= 0; i--) if (hits[i].act == kept.act && hits[i].arg == kept.arg) { pressed = i; break; } }

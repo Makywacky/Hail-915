@@ -14,6 +14,9 @@ struct Radio : hop::Phy {
   struct Packet { uint8_t n, mode; int16_t rssi; uint8_t d[255]; };
   SPIClass spi{HSPI}; bool ok = false; hop::Link link{*this}; SemaphoreHandle_t lock = nullptr; QueueHandle_t inbox = nullptr; TaskHandle_t task = nullptr; volatile bool stop = false; bool tx = false;
   uint32_t rnd() override { return esp_random(); }
+  // How loud it is on every channel while nobody sends, in dBm for 250 kHz. busy: the screen is being sent its picture, to see on the bench whether that disturbs the radio
+  int8_t noise[hop::CHANNELS] = {0}; uint32_t noiseAt = 0; volatile bool busy = false; long loud[2] = {0}, looks[2] = {0};
+  void listenIn() { int ch = link.hopChannel(0); if (ch < 0 || ch >= hop::CHANNELS || hearing()) return; bool b = busy; int v = rd(0x1B) - 157, s = link.airSpeed(); v += s == hop::LONG ? 3 : s == hop::CLEAR ? -3 : 0; if (v < -127 || v > 0) v = v > 0 ? 0 : -127; int d = noise[ch] ? v - noise[ch] : v; noise[ch] += !noise[ch] || d == 0 ? d : abs(d) < 8 ? (d > 0 ? 1 : -1) : d / 8; if (looks[b] < 1000000) { loud[b] += v; looks[b]++; } }
   uint8_t xfer(uint8_t a, uint8_t v) { spi.beginTransaction(SPISettings(8000000, MSBFIRST, SPI_MODE0)); digitalWrite(PIN_LORA_CS, LOW); spi.transfer(a); uint8_t r = spi.transfer(v); digitalWrite(PIN_LORA_CS, HIGH); spi.endTransaction(); return r; }
   uint8_t rd(uint8_t a) { return xfer(a & 0x7F, 0); }
   void wr(uint8_t a, uint8_t v) { xfer(a | 0x80, v); }
@@ -59,7 +62,7 @@ struct Radio : hop::Phy {
           if ((n = good ? link.received(at, in.d, n) : link.damaged(at, in.d, n))) { in.n = n; in.mode = link.heardAs | (good || !link.torn ? 0 : 0x80); in.rssi = rs; xQueueSend(inbox, &in, 0); }
         } else link.broken(at);
       }
-      link.tick(millis()); xSemaphoreGive(lock);
+      link.tick(millis()); if (!tx && millis() - noiseAt >= 97) { noiseAt = millis(); listenIn(); } xSemaphoreGive(lock);
     }
     mode(0); digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_5V_EN, LOW); task = nullptr; vTaskDelete(nullptr);
   }

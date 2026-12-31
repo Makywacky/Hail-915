@@ -69,7 +69,7 @@ EX(start) void start(uint32_t seed, uint32_t epoch) {
   w->jam = [](int ch, double t) { return jam_ && (ch * 7 + (int)(t / 60000)) % 50 < jam_; };
   for (int i = 0; i < N; i++) {
     Hail* x = u[i] = new Hail; x->w = w; x->id = i; x->ppm = i * 7 - 7; x->boot = T; x->l = new Link(*x); x->l->begin(x->local()); x->n = new Node(*x); uint32_t r[8]; for (uint32_t& v : r) v = rnd_(); x->n->stir(r, sizeof r); x->n->begin(100 + i); x->n->setName(nm[i]); w->u.push_back(x); w->log.push_back({}); x->gps = true;
-    x->ui = new Ui(*x->n, *x, *x, x->px); x->ui->battery = 82 - i * 13; x->ui->satellites = 9; if (i == 1) { x->ui->look.theme = 4; x->ui->look.other = 1; x->ui->look.shape = 1; } if (i == 2) { x->ui->look.theme = 1; x->ui->look.family = 1; } x->ui->applyLook_(); x->ui->keepNow(); x->coder.begin(); gps(i);
+    x->ui = new Ui(*x->n, *x, *x, x->px); x->ui->battery = 82 - i * 13; x->ui->satellites = 9; for (int c = 0; c < 50; c++) x->ui->noise[c] = -119 + (c * 7 + i * 5) % 6 + (c == 31 ? 18 : c > 11 && c < 15 ? 9 : 0); if (i == 1) { x->ui->look.theme = 4; x->ui->look.other = 1; x->ui->look.shape = 1; } if (i == 2) { x->ui->look.theme = 1; x->ui->look.family = 1; } x->ui->applyLook_(); x->ui->keepNow(); x->coder.begin(); gps(i);
   }
   Node &a = *u[0]->n, &b = *u[1]->n, &c = *u[2]->n; run(5000);
   auto friends_ = [&](int i, int j) { u[i]->n->add(u[j]->n->number); for (int k = 0; k < 120 && !(u[j]->n->find(u[i]->n->number)); k++) run(500); u[j]->n->accept(u[i]->n->number); for (int k = 0; k < 200; k++) { run(500); Contact *p = u[i]->n->find(u[j]->n->number), *q = u[j]->n->find(u[i]->n->number); if (p && q && p->k.knowsMe && q->k.knowsMe) break; } };

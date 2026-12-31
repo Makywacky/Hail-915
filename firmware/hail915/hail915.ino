@@ -46,9 +46,14 @@ msg::Node* node; Ui* ui; uint16_t* pixels; bool awake = true; uint32_t usedAt = 
 void Machine::buzz() { if (ui && ui->look.quiet) return; digitalWrite(PIN_VIB, HIGH); vibOff = mark(millis() + 140); }
 
 static float volts = 0;
-int batteryPercent() {                                     // the board halves the voltage, and cuts the power at 3.45 V
-  float& v = volts; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; static const float P[][2] = {{3.45f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}};
-  if (v <= P[0][0]) return 1; for (int i = 1; i < 6; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
+#if BOARD >= 18                                            // BL-5C, cut off at 3.0 V: resting voltages of an ordinary lithium-ion cell
+static const float FULLNESS[][2] = {{3.2f, 0}, {3.45f, 5}, {3.68f, 10}, {3.74f, 20}, {3.77f, 30}, {3.79f, 40}, {3.82f, 50}, {3.87f, 60}, {3.93f, 70}, {4.0f, 80}, {4.08f, 90}, {4.17f, 100}}; constexpr int NOTALK_MV = 3150;
+#else                                                      // cut off at 3.45 V
+static const float FULLNESS[][2] = {{3.45f, 0}, {3.6f, 10}, {3.7f, 25}, {3.8f, 50}, {3.95f, 75}, {4.15f, 100}}; constexpr int NOTALK_MV = 3500;
+#endif
+int batteryPercent() {                                     // the board halves the voltage
+  float& v = volts; float now = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0f; v = v ? v * .9f + now * .1f : now; auto& P = FULLNESS; constexpr int N = sizeof FULLNESS / sizeof *FULLNESS;
+  if (v <= P[0][0]) return 1; for (int i = 1; i < N; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
 }
 bool partsOn = true; void parts(bool on); void wake(bool on); int talkPin();
 void wake(bool on) { if (on && !partsOn) parts(true); awake = on; usedAt = millis(); if (on && node) node->used(); if (!on && ui) ui->settle(); screen.light(on ? ui ? ui->look.pwm() : 200 : 0); if (on && node) node->changed++; }
@@ -87,9 +92,9 @@ void talk(uint32_t now) {
     usedAt = now; while (sound.get(f)) { if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } }
     sound.quality = asClip ? speech::FARQ : node->quality();
     if (down && now - startAt > (asClip ? 38000u : 300000u)) { sound.stop(); machine.buzz(); }
-    // sending pulls a nearly empty battery down, and at 3.45 V the board cuts the power: better stop just before that
+    // sending pulls a nearly empty battery down, and at some point the board cuts the power: better stop just before that
     static uint32_t lookAt = 0; static float mv = 0; if (now - lookAt > 50) { float v = analogReadMilliVolts(PIN_BAT) * 2; mv = now - lookAt > 1000 ? v : mv * .9f + v * .1f; lookAt = now;      // averaged over half a second, like the cut-off does
-      if (down && mv < 3500 && !digitalRead(PIN_VBUS) && sound.recording()) { sound.stop(); tellUser("Battery too low to talk"); } }
+      if (down && mv < NOTALK_MV && !digitalRead(PIN_VBUS) && sound.recording()) { sound.stop(); tellUser("Battery too low to talk"); } }
     if (!sound.recording()) { while (sound.get(f)) if (!asClip) node->talkFrame(speech::Quality(f.q), f.d, f.quiet); else if (kept && n + 13 <= (size_t)msg::MAX_CLIP) { memcpy(kept + n, f.d, 13); n += 13; } mine = false; if (!asClip) node->talkStop(); else if (n < 6 * 13) tellUser("Hold Talk while you speak"); else if (!node->sendClip(to, kept, n)) tellUser("Could not send it"); }
   }
   if (node->talkEnd != endWas) { endWas = node->talkEnd; if (endWas == msg::Node::TOO_FAR) tellUser("They did not hear all of it"); }
@@ -238,8 +243,8 @@ void loop() {
   if (phone->wifi == 1 && !wifi.on) { phone->wifi = 0; phone->wifiAsked = asked = false; ui->mapsChanged(); }
   node->loop(); talk(now);
   static bool checked = false; if ((!checked && now > 10000) || Serial.available()) { checked = true; while (Serial.available()) { static const uint32_t S[] = {20000000, 26700000, 40000000, 80000000}; int c = Serial.read(); if (c >= '1' && c <= '4') { screen.hz = S[c - '1']; screen.all = true; uint32_t t = micros(); screen.show(pixels); Serial.printf("Screen wire at %lu MHz: a whole picture takes %lu ms. Look for wrong dots\n", (unsigned long)S[c - '1'] / 1000000, (unsigned long)(micros() - t) / 1000); } } check(now); }
-  static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); }
-  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = mark(now); ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); ui->charging = digitalRead(PIN_VBUS);
+  static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); Serial.printf("       noise %.1f dBm with the screen at rest, %.1f while it gets a picture (%ld and %ld looks)\n", radio.looks[0] ? radio.loud[0] / (double)radio.looks[0] : 0., radio.looks[1] ? radio.loud[1] / (double)radio.looks[1] : 0., radio.looks[0], radio.looks[1]); }
+  static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = mark(now); ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); memcpy(ui->noise, radio.noise, sizeof ui->noise); ui->mended = radio.link.rebuilt + radio.link.joined + radio.link.guessedAnswers; ui->charging = digitalRead(PIN_VBUS);
     static bool warned = false; if (ui->charging || ui->battery > 15) warned = false; else if (ui->battery <= 10 && !warned && awake && now > 15000) { warned = true; tellUser("Battery low, please charge"); } }
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
@@ -264,7 +269,7 @@ void loop() {
 #if BOARD >= 18
   if (bigScreen && learn.on) { if (awake && learn.changed) { learn.draw(pixels); screen.show(pixels); } return; }
 #endif
-  if (bigScreen) { if (awake) { static uint32_t movedAt = 0; if (ui->moving()) movedAt = now; if (ui->draw()) screen.show(pixels, ui->top, ui->bottom); screen.rate(ui->moving() || now - movedAt < 1500 || (int32_t)(now - usedAt) < 1500); } return; }
+  if (bigScreen) { if (awake) { static uint32_t movedAt = 0; if (ui->moving()) movedAt = now; if (ui->draw()) { radio.busy = true; screen.show(pixels, ui->top, ui->bottom); radio.busy = false; } screen.rate(ui->moving() || now - movedAt < 1500 || (int32_t)(now - usedAt) < 1500); } return; }
   static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
   if (awake && (smallSeen != node->changed || !smallAt) && now - smallAt > 200) { smallAt = mark(now); smallSeen = node->changed; static Gfx g(pixels); drawSmall(g, *node, ui->code, ui->phone, ui->radioOk, ui->banner); oled.show(pixels); }
 }
