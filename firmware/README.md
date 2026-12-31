@@ -19,6 +19,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 
 ## Settings, looks and help
 - **Swipe down from the top edge** for quick settings: eight buttons (sound, quiet mode, torch, dark, talk, location, nearby, text size) and a slider for the light. The panel follows your finger. Swipe up or press below it to close. The torch is a light on the back of board v18 (draft 12 and later), and a white screen on older boards. A "Turn off" button, a tap anywhere or a press of Talk turns it off. The light can stay on while you use the Hail or while the screen is dark. It ends by itself after 30 minutes without use or when the battery is at 5%.
+- **It says what is going on:** a text that has not arrived after 15 s says so under it. While the radio power is still on Low, as it is at first, that line and the Me page lead straight to it. The map tells what its buttons do, and that holding it drops a pin.
 - **Look:** themes, accent colours, button shapes and four fonts, in Settings.
 - **Easier to use:** bigger text, bold text, strong contrast, big keys, less movement, how long the screen stays on, and "Suggest words".
 - **Words over the keyboard:** three suggestions while you type, and a missed neighbouring key is corrected when you press the word. Two spaces make a full stop. The list is `core/words.h` and nothing you type is stored or learned.
@@ -26,7 +27,7 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - **Remind me:** a text you have not seen buzzes again after one minute and after almost three. Off switch in Settings.
 - **Tips:** short explanations, in Settings.
 - **Pin:** hold the map for half a second to mark a place, then send it to a friend. It goes as the text "Meet here:" with the position, so it works with the phone app too. A press on such a text opens the map there.
-- **Hold a message** to send it on to someone else or to all friends, to write it again, or to delete it. A text to all friends goes out separately to each.
+- **Tap or hold a message** to send it on to someone else or to all friends, to write it again, or to delete it. A text to all friends goes out separately to each.
 - **Trail:** the map draws the way you walked, 600 points at least 20 m apart, also after a restart. It never leaves your Hail. It pauses in standby, three minutes after the last use. Settings has "Always" for a walk that has to be complete, which keeps the Hail awake and uses more battery.
 - **Range test**, on a friend's page: a small packet every ten seconds, in the quick mode and in the furthest one by turns, and which ones were answered. The map gets green, orange and red dots where you were. Every try goes to `range.csv` on the memory card too, with time, signal, position and distance. It stops after an hour.
 - **Signal page**, in Settings: the noise on each of the 50 channels, how strong each friend comes in, and how many damaged packets were repaired. With it you can tell a noisy place from a bad antenna.

@@ -38,7 +38,7 @@ struct Ui {
   void ownNumber(); void keypad(); void goTo(double lat, double lon, int zoom);           // map start position
  private:
   enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP, AIR, PINP, SUNP, TRIALP };
-  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN, OPENSUN, OPENTRIAL, TRIALGO, TRIALMAP, BUBBLE, PASSON, AGAIN, FORGET, SHUTMENU };
+  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN, OPENSUN, OPENTRIAL, TRIALGO, TRIALMAP, BUBBLE, PASSON, AGAIN, FORGET, SHUTMENU, MYSHARE };
   enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG, F_WORDS, F_ZONE, F_SUMMER, F_HOURS, F_DUSK, F_AGAIN, F_POWER };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
@@ -72,11 +72,13 @@ struct Ui {
   void hit(int x, int y, int w, int h, Act a, int32_t arg = 0); void tint(int x, int y, int w, int h, int r); int onCover = 0;
   bool own = false; bool isDown(int a, int32_t arg) { bool p = down && pressed >= 0 && pressed < 72 && hits[pressed].act == a && hits[pressed].arg == arg; own |= p; return p; }      // own: the drawing code shows the press itself
   void doit(Act a, int32_t arg); void open(Page p); void typed(const char* s);
+  void openMenu(int i); uint16_t waitSeq = 0; uint32_t waitWho = 0, waitAt = 0; Page airFrom = SETTINGS, tipsFrom = SETTINGS;
+  const char* mapNote = nullptr; uint32_t mapNoteEnd = 0; void note(const char* s, uint32_t ms) { mapNote = s; mapNoteEnd = hal.ms() + ms; dirty = true; }      // what a button of the map did, for a moment
   bool button(int x, int y, int w, const char* s, Act a, int32_t arg = 0, int style = 0);
   void header(const char* title, bool back); void tabs(); void keyboard(const char* done, bool can); void field(int x, int y, int w, const char* hint);
   void face(float x, float y, float r, const msg::Contact& c); void chevron(int x, int y, bool left, uint16_t c); void tick(int x, int y, uint16_t c);
   void lookPage(); void easyPage(); void tipsPage(); void tipPage(); int tipN = 0; int kbTop() const { return look.bigKeys ? 256 : 300; }
-  void segments(int y, const char* const* names, int n, int on, Field f, bool letters = false); int toggle(int y, const char* name, const char* about, bool on, Field f); int entry(int y, const char* name, const char* about, Act a); int section(int y, const char* s);
+  void segments(int y, const char* const* names, int n, int on, Field f, bool letters = false); int toggle(int y, const char* name, const char* about, bool on, Act a, int32_t arg); int toggle(int y, const char* name, const char* about, bool on, Field f) { return toggle(y, name, about, on, SET, f << 8 | !on); } int entry(int y, const char* name, const char* about, Act a); int section(int y, const char* s);
   void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage(); void quickPage(); void airPage(); void pinPage(); void sunPage(); void trialPage();
   // The clock and the sun
   bool clockText(uint32_t utc, char* o) const; bool sunToday(sun::Day& d) const; void daylight(uint32_t now); uint32_t duskAt = 0;
