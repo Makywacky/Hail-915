@@ -75,7 +75,7 @@ class Link {
   void voice(bool on, bool shared) { fast = on; sharedOnly = on || shared; }   // shared: the other one may already be FAST, so send FAR packets only in the shared seconds
   // Live speech. When wantsBurst says so, hand over everything that goes out in the coming FAST second.
   bool wantsBurst(); void addBurst(const uint8_t* p, size_t n, Speed sp);
-  void dropReply() { repN = 0; repAgain = false; }        // something more urgent has to be said
+  void dropReply() { if (repN && !asideN && repSp != FAST && (rep[STAMP + 2] & 15) == 7) { memcpy(aside, rep, repN); asideN = repN; asideSp = repSp; } repN = 0; repAgain = false; }        // something more urgent has to be said first, a tick for a text after it
   void earClear(bool on) { if (on != clearEar) { clearEar = on; earFrom = net() / SLOT_MS + 1; } }      // from the next second on: listen for CLEAR packets in the FAST seconds
   bool torn = false;                           // the packet damaged() just returned still has wrong bytes in it (live speech)
   uint32_t burstsLost = 0, burstsLate = 0; bool clearOut = false;   // clearOut: the next burst will be CLEAR
@@ -95,7 +95,7 @@ class Link {
   uint64_t clearBlock = ~0ull; uint8_t clearPerm[CHANNELS]; int walkChannel(uint64_t slot, int k, int step); bool sendBurst(uint64_t slot, int phase);
   int replies = 0; int64_t replyOff = 0;
   bool leaving = false; int64_t newOffset = 0; uint8_t newRank = 0; uint64_t leaveBy = 0;
-  uint8_t outAck[3] = {0}, lastAck[3] = {0}, rep[48]; size_t repN = 0; Speed repSp = FAR; uint64_t longUntil = 0, answerUntil = 0; bool outAnswer = true, wantAnswer = false;   // after a LONG packet we keep listening LONG a moment (longUntil), and the answer may start at once (answerUntil)
+  uint8_t outAck[3] = {0}, lastAck[3] = {0}, rep[48], aside[48]; size_t asideN = 0; Speed asideSp = FAR; size_t repN = 0; Speed repSp = FAR; uint64_t longUntil = 0, answerUntil = 0; bool outAnswer = true, wantAnswer = false;   // after a LONG packet we keep listening LONG a moment (longUntil), and the answer may start at once (answerUntil)
   bool mayStart(Speed sp, uint64_t slot, int phase);
   uint8_t out[256]; size_t outN = 0; Speed outSp = FAR, baseSp = FAR; bool fast = false, sharedOnly = false;
   int startAt = 150; uint64_t startSlot = ~0ull;   // a fresh random starting moment every second, so two units rarely begin together

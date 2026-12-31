@@ -2,6 +2,8 @@
 #pragma once
 #include <string.h>
 #include "speech.h"
+// The moment something happened, where 0 means never. Never a moment ahead of now: "now - that" would then be a huge number.
+static inline uint32_t mark(uint32_t now) { return now ? now : 1; }
 namespace msg {
 using speech::Quality; using speech::FARQ; using speech::CLEARQ;
 constexpr int FAR_FRAMES = 17, CLEAR_FRAMES = 5, CLEAR_PACKETS = 5;      // FAR: one packet a second with 1.36 s of speech. CLEAR: five with 0.3 s each, and one that can replace any lost one
@@ -20,7 +22,7 @@ struct Incoming {
   void start() { memset(f, 0, sizeof f); on = true; ended = playing = waiting = false; cur = 0; since = 0; waits = gaps = played = 0; }
   void add(uint32_t now, Quality q, uint16_t at, const uint8_t* d) {
     if (!on || (playing && (int16_t)(at - cur) < 0)) return; F* to = nullptr; for (F& x : f) { if (x.used && x.at == at) return; if (!x.used && !to) to = &x; } if (!to) return;
-    if (!since) since = now | 1; to->used = true; to->at = at; to->q = q; memcpy(to->d, d, speech::BYTES[q]);
+    if (!since) since = mark(now); to->used = true; to->at = at; to->q = q; memcpy(to->d, d, speech::BYTES[q]);
   }
   enum Got { NOTHING, SOUND, LOST, DONE };
   Got next(uint32_t now, Quality& q, uint8_t* d) {

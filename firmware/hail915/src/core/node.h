@@ -61,7 +61,7 @@ struct Contact {
   Friend state = NONE;
   uint8_t unread = 0;
   // the rest starts fresh after a restart
-  Fix pos; uint32_t posAt = 0, heardAt = 0; int16_t rssi = 0; bool heard = false, live = false;
+  Fix pos; uint32_t posAt = 0, heardAt = 0, quickAt = 0; int16_t rssi = 0; bool heard = false, live = false;
   uint8_t wakeCh = 255, calls = 0; bool asleep = false, calling = false;   // the channel they said they can be woken on
   uint8_t hops = 0; uint32_t meshAt = 0;      // how many others passed on what we last got from them, and when that was
   uint32_t lastSeen() const { return !heard ? meshAt : meshAt && (int32_t)(meshAt - heardAt) > 0 ? meshAt : heardAt; }     // 0 = never
@@ -81,6 +81,7 @@ class Node {
 
   // radio side
   void met();                                 // someone with another rhythm turned up, perhaps the one we are waiting for: soon try again what is waiting
+  bool maybeUp(const Contact* c) { return c && c->heard && !c->asleep && t() - c->heardAt < 1800000; }       // quiet, but they did not say good night: one quick try before a wake-up call, which takes long
   bool dropCall = false;                      // the friend we are about to wake has just been heard: no need to call
   void beingRepaired();                       // a friend has most of our last packet and is fetching the rest: do not send it again yet
   size_t nextReply(uint8_t* out);             // answers. Ask for these first
@@ -205,7 +206,7 @@ class Node {
   size_t makeReply(uint8_t* o); size_t makePacket(uint8_t* o); size_t contents(uint8_t* o, size_t n, Out& x);
   bool canSend(const Out& x); size_t whereAmI(uint8_t* o, size_t n, uint16_t s); int wrapFast = 0; uint32_t shareAt = 0; uint8_t wrapNext = 0, wrapTurn = 0;
   uint32_t seenFrom[128] = {0}, seenSeq[128] = {0}; uint8_t seenN = 0;
-  struct Ack { uint32_t to, via; uint16_t seq, dev; uint8_t mode; bool sealed; uint32_t wTo, wFrom; } ack[8]; int nAck = 0; uint8_t broadcasts = 0;
+  struct Ack { uint32_t to, via; uint16_t seq, dev; uint8_t mode; bool sealed; uint32_t wTo, wFrom; bool voice; } ack[8]; int nAck = 0; uint8_t broadcasts = 0;
   uint32_t helloAt = 0, posAtMs = 0, posGap = 9000; Fix lastSent; bool dirty = false; uint32_t dirtyAt = 0;
   uint8_t clipOut[MAX_CLIP], clipIn[MAX_CLIP]; size_t clipN = 0, inN = 0; uint16_t clipId = 0, inId = 0; uint32_t left = 0, round = 0, inGot = 0, inFrom = 0, clipAt = 0, fastUntil = 0, gotFor = 0; uint16_t gotId = 0; uint32_t gotMap = 0;
   uint8_t enterFast = 0, callTries = 0, rounds = 0, inParts = 0; bool fastOn = false,  inDone = false; uint32_t quietAt = 0;
