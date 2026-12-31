@@ -38,4 +38,10 @@ inline Day day(double lat, double lon, int64_t midnight) {
   for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) { place(t[k], d, q); double c = (cos(90.833 * R) - sin(lat * R) * sin(d)) / (cos(lat * R) * cos(d)); if (c > 1 || c < -1) { o.always = c > 1 ? -1 : 1; return o; } t[k] = mid - q * 60 + (k ? 1 : -1) * acos(c) / R * 240; }
   o.rise = (int64_t)t[0]; o.set = (int64_t)t[1]; return o;
 }
+// How much of the moon is lit, 0 to 1, and whether it is growing. After Meeus, Astronomical Algorithms, chapter 48
+struct Moon { double lit; bool growing; };
+inline Moon moon(int64_t t) {
+  constexpr double R = M_PI / 180; double T = (t / 86400. - 10957.5) / 36525, D = fmod(297.8501921 + 445267.1114034 * T, 360) * R, M = fmod(357.5291092 + 35999.0502909 * T, 360) * R, A = fmod(134.9633964 + 477198.8675055 * T, 360) * R;
+  double e = D / R + 6.289 * sin(A) - 2.1 * sin(M) + 1.274 * sin(2 * D - A) + .658 * sin(2 * D) + .214 * sin(2 * A) + .11 * sin(D); e = fmod(e, 360); if (e < 0) e += 360; return {(1 - cos(e * R)) / 2, e < 180};
+}
 }

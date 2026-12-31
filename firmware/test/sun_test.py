@@ -1,5 +1,5 @@
-# Times to compare with: sunrise and sunset from the program "astral" (pip install astral), clocks from the time zone data of Python
-import random, datetime as D, zoneinfo, sys
+# Times to compare with: sunrise and sunset from the program "astral" (pip install astral), clocks from the time zone data of Python, the moon from "ephem" (pip install ephem)
+import random, datetime as D, zoneinfo, sys, ephem
 from astral import Observer
 from astral.sun import sunrise, sunset
 random.seed(int(sys.argv[1]) if len(sys.argv) > 1 else 1); U = D.timezone.utc
@@ -20,3 +20,5 @@ for z, name in {0: "America/Toronto", 2: "America/Regina", 5: "America/Halifax",
         if last is not None and o != last: t += [h - 60, h, h + 60, h - 1800]
         last = o
     for x in t: print("C %d %d %s" % (z, x, D.datetime.fromtimestamp(x, Z).strftime("%Y%m%d%H%M")))
+for i in range(1500):
+    t = random.randrange(1767225600, 2082758400); m = ephem.Moon(ephem.Date(25567.5 + t / 86400)); now = m.phase; m.compute(ephem.Date(25567.5 + t / 86400 + .01)); print("M %d %.3f %d" % (t, now, m.phase > now))

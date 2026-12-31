@@ -22,7 +22,8 @@ It compiles for the ESP32-S3-WROOM-1 N16R8. The messaging is tested on simulated
 - **Look:** themes, accent colours, button shapes and four fonts, in Settings.
 - **Easier to use:** bigger text, bold text, strong contrast, big keys, less movement, how long the screen stays on, and "Suggest words".
 - **Words over the keyboard:** three suggestions while you type, and a missed neighbouring key is corrected when you press the word. Two spaces make a full stop. The list is `core/words.h` and nothing you type is stored or learned.
-- **Time and sun:** a clock, sunrise and sunset where you are, and how long it stays light, worked out on the Hail itself (`core/sun.h`). "Dark after sunset" changes the theme by itself. The time zones know the changes of 2026 in British Columbia, Alberta, Manitoba and the Northwest Territories.
+- **Time and sun:** a clock, sunrise and sunset where you are, how long it stays light, and the moon, worked out on the Hail itself (`core/sun.h`). "Dark after sunset" changes the theme by itself. The time zones know the changes of 2026 in British Columbia, Alberta, Manitoba and the Northwest Territories.
+- **Remind me:** a text you have not seen buzzes again after one minute and after almost three. Off switch in Settings.
 - **Tips:** short explanations, in Settings.
 - **Pin:** hold the map for half a second to mark a place, then send it to a friend. It goes as the text "Meet here:" with the position, so it works with the phone app too. A press on such a text opens the map there.
 - **Hold a message** to send it on to someone else or to all friends, to write it again, or to delete it. A text to all friends goes out separately to each.

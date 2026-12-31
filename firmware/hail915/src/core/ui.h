@@ -23,12 +23,13 @@ struct Ui {
   Roll roll;                                             // a list has moved: the panel can do that by itself
   int top = 0, bottom = H; bool moving() const { return (sheet == PULL && edge != edgeTo) || sheet == GLIDE || speed != 0 || tilesMove; }      // moving: draw again as soon as possible
   Look look; bool torch = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // torch: a white screen at full power. applyLook_: after a change from outside
-  void behind() { follows(); if (lookDirty) keepNow(); if (trackDirty && hal.ms() - trackAt > 300000) keepNow(); }      // the screen is dark: the way walked goes on
+  void behind() { follows(); remind(); if (lookDirty) keepNow(); if (trackDirty && hal.ms() - trackAt > 300000) keepNow(); }      // the screen is dark: the way walked goes on
   void settle() { sheet = SHUT; torch = false; speed = 0; down = false; pressed = -1; dirty = true; }      // the screen went dark
   int battery = 0; bool charging = false, radioOk = true, cardOk = true; int satellites = 0;
   int8_t noise[50] = {0}; uint32_t mended = 0;            // how loud each radio channel is in dBm (0 = not measured yet), and how many damaged packets were put right
   int code = -1; bool phone = false;                     // pairing code to show, and whether a phone is connected
   char banner[40] = {0}; uint8_t bannerKind = 0;         // over the title: 0 you talk, 1 they talk, 2 only news
+  void noticed() { remindAt = 0; }              // you have seen that there is something new
   int waiting() const { int n = 0; for (int i = 0; i < me.nContacts; i++) n += me.contacts[i].unread + (me.contacts[i].state == msg::ASKS_ME); return n; }       // unread texts and requests
   bool unseen = false;                                   // a text switched the screen on: it does not count as read until someone touches the Hail
   uint32_t talkTo() const { return page == CHAT || page == CONTACT || page == QUICKP ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
@@ -37,7 +38,7 @@ struct Ui {
  private:
   enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP, AIR, PINP, SUNP, TRIALP };
   enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN, OPENSUN, OPENTRIAL, TRIALGO, TRIALMAP, BUBBLE, PASSON, AGAIN, FORGET, SHUTMENU };
-  enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG, F_WORDS, F_ZONE, F_SUMMER, F_HOURS, F_DUSK };
+  enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG, F_WORDS, F_ZONE, F_SUMMER, F_HOURS, F_DUSK, F_AGAIN };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
   // The look. The names are the same as in the drawing code: colours, and letters by the size they have when nothing is enlarged
@@ -66,7 +67,7 @@ struct Ui {
   double mx = .5, my = .5; int mz = 13; bool follow = true, placed = false; uint32_t pick = 0;
   struct Slot { int z = -1, x = 0, y = 0; bool ok = false; uint32_t used = 0; uint8_t* d = nullptr; }; static constexpr int SLOTS = 12; Slot slot[SLOTS]; uint32_t useN = 0;
   struct Miss { int z = -1, x = 0, y = 0; } miss[48]; int missN = 0;
-  bool dirty = true; uint32_t seen = 0, drawnAt = 0; int unreadWas = 0;
+  bool dirty = true; uint32_t seen = 0, drawnAt = 0; int unreadWas = 0; uint32_t remindAt = 0; int reminded = 0; void remind();
   void hit(int x, int y, int w, int h, Act a, int32_t arg = 0);
   void doit(Act a, int32_t arg); void open(Page p); void typed(const char* s);
   bool button(int x, int y, int w, const char* s, Act a, int32_t arg = 0, int style = 0);
