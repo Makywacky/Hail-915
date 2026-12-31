@@ -96,7 +96,7 @@ void Link::tick(uint32_t ms) {
   if (callStage == 3) { if (now - callAt >= (uint64_t)CALL_GAP_MS) { callStage = 0; calling = true; heardAt = now; wantAnswer = true; transmit(0, LONG, callP, callN); } return; }
   if (burstN && sendBurst(net() / SLOT_MS, net() % SLOT_MS)) return;
   int h = phy.hearing();
-  if (h) { if (!holdSince) holdSince = now; if (now - holdSince < (h == 2 ? airMs(255, baseSp) : baseSp == FAST ? 80u : baseSp == CLEAR ? 15u : baseSp == LONG ? 750u : 260u)) return; }   // let the packet finish
+  if (h) { if (!holdSince) holdSince = now; if (now - holdSince < (h == 2 ? airMs(255, baseSp) + 40 : baseSp == FAST ? 80u : baseSp == CLEAR ? 15u : baseSp == LONG ? 750u : 260u)) return; }   // let the packet finish
   else holdSince = 0;
   if (callStage == 1 && !h && now >= waitUntil && call()) return;
   uint64_t slot = net() / SLOT_MS; int phase = net() % SLOT_MS;

@@ -197,6 +197,7 @@ Compass, a PIN. Talking from the phone app, and to more than one friend at once.
     python test/secret_test.py
     g++ -std=c++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all test/fuzz_test.cpp hail915/src/core/{node,seal,secret,phone,ui,gfx}.cpp -o f && ASAN_OPTIONS=detect_leaks=0 ./f 1 20000
     g++ -std=c++17 -O2 test/soak_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o s && ./s 1 30
+    g++ -std=c++17 -O2 test/voice_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o v && ./v 1 200
     g++ -std=c++17 test/maps_test.cpp -o maps && ./maps
     g++ -std=c++17 -O2 test/mesh_test.cpp hail915/src/core/{node,seal,secret,link}.cpp -o m && ./m
 
