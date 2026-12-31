@@ -183,9 +183,10 @@ void loop() {
   if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false; if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
   static int waited = 0; int waiting = ui->waiting(); if (waiting > waited && !awake) { wake(true); ui->unseen = true; usedAt = now - 40000; } if (waiting > waited && !bigScreen) machine.buzz(); waited = waiting;      // a text or a request: light the screen for 20 s, drawing it also buzzes
-  if (awake && now - usedAt > 60000) { wake(false); ui->unseen = false; }
-  // nothing to show, play or load: the processor can take it easy. The radio has its own task and does not notice
-  static bool quick = true; bool hurry = awake || wifi.on || sound.playing() || sound.recording(); if (hurry != quick) { quick = hurry; setCpuFrequencyMhz(quick ? 240 : 80); } if (!quick) delay(5);
+  if (awake && (int32_t)(now - usedAt) > 60000) {      // signed: wake() may have set usedAt a millisecond after this round began
+    wake(false); ui->unseen = false; }
+  // nobody touches it and nothing plays or loads: the processor can take it easy, also while the screen is on. The radio has its own task and does not notice
+  static bool quick = true; bool hurry = (awake && (int32_t)(now - usedAt) < 2000) || wifi.on || sound.playing() || sound.recording(); if (hurry != quick) { quick = hurry; setCpuFrequencyMhz(quick ? 240 : 80); } if (!quick) delay(5); else if (!wifi.on) delay(1);
   standby();
   if (bigScreen) { if (awake && ui->draw()) screen.show(pixels); return; }
   static uint32_t smallSeen = 0, smallAt = 0; static bool lit = true; if (lit != awake) oled.on(lit = awake);
