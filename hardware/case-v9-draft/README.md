@@ -1,5 +1,7 @@
 # Hail 915 case v9
 
+> **Replaced** by [board v18 draft 8](../v18-draft8/) and [case v10](../case-v10/).
+
 > **UNBUILT DRAFT.** Nobody has printed this case. It fits [board v18 draft 7](../v18-draft7/), which has not been built either.
 
 65 x 111.6 x 10.4 mm. Print it in resin (SLA): several walls are thinner than nylon allows.

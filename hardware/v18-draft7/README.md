@@ -1,5 +1,7 @@
 # Hail 915 board v18 draft 7 and case v9, 31 December 2026
 
+> **Replaced** by [board v18 draft 8](../v18-draft8/) and [case v10](../case-v10/).
+
 > **UNBUILT DRAFT.** Nobody has made or tested this board or this case. It is here to be looked at and checked. There are no factory files on purpose.
 
 The case is in [`../case-v9-draft/`](../case-v9-draft/). The parts list is [`PARTS.md`](PARTS.md), the assembly steps are in [`ASSEMBLY.md`](ASSEMBLY.md).

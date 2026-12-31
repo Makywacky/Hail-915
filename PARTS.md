@@ -1,10 +1,12 @@
-# Parts list
+# Parts list for board v17 (replaced)
+
+The current list, for board v18, is [here](hardware/v18-draft8/PARTS.md).
 
 For **two** messengers with the v17 board. Prices are in Canadian dollars, before tax and most shipping. "Seen" was a live listing in December 2026, "guess" is an estimate.
 
 | Part | Exactly this | Where | Each | Qty | Total | Price |
 | --- | --- | --- | --- | --- | --- | --- |
-| Main boards, small parts soldered on | 5 four-layer green boards, 2 of them with parts. Files in [hardware/order](hardware/order), settings in the [build guide](hardware/README.md) | [JLCPCB](https://cart.jlcpcb.com/quote) | 81 | 1 | 81.00 | worked out from live fees and part prices |
+| Main boards, small parts soldered on | 5 four-layer green boards, 2 of them with parts. Files in [hardware/order](hardware/order), settings in the [build guide](hardware/README-v17.md) | [JLCPCB](https://cart.jlcpcb.com/quote) | 81 | 1 | 81.00 | worked out from live fees and part prices |
 | Processor | ESP32-S3-WROOM-1, **N16R8**, built-in antenna (not the 1U) | AliExpress | 7.00 | 2 | 14.00 | guess |
 | Screen | MSP4031, 4.0 inch, capacitive touch, ST7796S with FT6336U | AliExpress | 27.92 | 2 | 55.84 | seen |
 | Radio | EBYTE **E32-900M30S**. The T version does not fit | [RobotShop](https://ca.robotshop.com/products/botstore-e32-900m30s-sx1276-chip-868-915mhz-lora-tm-smd-wireless-module-1) or AliExpress | 12.59 | 2 | 25.18 | seen |
