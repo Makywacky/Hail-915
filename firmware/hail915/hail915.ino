@@ -86,7 +86,7 @@ void Machine::play(uint32_t number, uint16_t seq) {
 }
 char news[40] = {0}; uint32_t newsAt = 0;
 void tellUser(const char* s) { strlcpy(news, s, sizeof news); newsAt = millis(); machine.buzz(); }
-// The light on the back of board v18. It goes on when the screen goes dark, for half an hour after the last touch, unless the battery is nearly empty.
+// The light on the back of board v18. It stays on when the screen goes dark, until half an hour after the last touch, unless the battery is nearly empty.
 void torchLight(uint32_t now) {
 #if BOARD >= 18
   static bool on = false; if (ui->torch && ((int32_t)(now - usedAt) > 1800000 || (ui->battery && ui->battery <= 5 && !ui->charging))) { ui->torchOff(); if (ui->battery <= 5) tellUser("Battery too low for the torch"); }
