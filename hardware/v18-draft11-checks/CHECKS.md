@@ -17,33 +17,33 @@ Method: gerbv draws the copper at 0.02 mm per dot, touching copper is joined thr
 
 | Part | JLCPCB number | Value | Rotation | Result | Where the pins land |
 | --- | --- | --- | --- | --- | --- |
-| U2 | C16581 | TP4056 | 180 | Pass | its one pad |
-| Q1 | C427391 | MDD2301 | 90 | Pass | its one pad |
-| Q11 | C427391 | MDD2301 | 270 | Pass | its one pad |
-| Q2 | C427391 | MDD2301 | 0 | Pass | its one pad |
-| Q4 | C427391 | MDD2301 | 0 | Pass | its one pad |
-| Q5 | C427391 | MDD2301 | 0 | Pass | its one pad |
-| D1 | C18199199 | SS34F | 0 | Pass | both pads |
-| D9 | C18199199 | SS34F | 90 | Pass | both pads |
-| D2 | C18199199 | SS34F | 90 | Pass | both pads |
-| D3 | C18199199 | SS34F | 90 | Pass | both pads |
-| D7 | C2286 | RED charging | 90 | Pass. The library numbers this LED the other way round; its cathode (K) lands on CHG and its anode on LED_A, as it must | both pads |
-| U9 | C277924 | SSP61CC3002MR | 270 | Pass | its one pad |
-| Q12 | C20069151 | FDV301N | 0 | Pass | its one pad |
-| Q10 | C20069151 | FDV301N | 270 | Pass | its one pad |
-| U3 | C22399950 | TLV75733PDYD | 90 | Pass | its one pad |
-| U4 | C919459 | TPS61023DRLR | 180 | Pass | its one pad |
-| SW3 | C2828254 | EVQP7J01P RESET | 270 | Pass | its one pad |
-| SW1 | C2828254 | EVQP7J01P POWER | 270 | Pass | its one pad |
-| SW2 | C2828254 | EVQP7J01P TALK | 90 | Pass | its one pad |
+| U2 | C16581 | TP4056 | 180 | Pass | 1:TEMP=GND 2:PROG=ISET 3:GND=GND 4:VCC=VBUS 5:BAT=VBAT 6:STDBY#=not used 7:CHRG#=CHG 8:CE=VBUS 9:EP=GND |
+| Q1 | C427391 | MDD2301 | 90 | Pass | 1:G=VBUS 2:S=SYS_RAW 3:D=VBAT |
+| Q11 | C427391 | MDD2301 | 270 | Pass | 1:G=PWR_G 2:S=SYS_RAW 3:D=SYS |
+| Q2 | C427391 | MDD2301 | 0 | Pass | 1:G=PER_G 2:S=+3V3 3:D=3V3P |
+| Q4 | C427391 | MDD2301 | 0 | Pass | 1:G=RP_G 2:S=VBAT 3:D=BAT_P |
+| Q5 | C427391 | MDD2301 | 0 | Pass | 1:G=RP_G 2:S=VBAT 3:D=BAT_P |
+| D1 | C18199199 | SS34F | 0 | Pass | 2:A=VBUS 1:K=SYS_RAW |
+| D9 | C18199199 | SS34F | 90 | Pass | 2:A=VBAT 1:K=SYS_RAW |
+| D2 | C18199199 | SS34F | 90 | Pass | 2:A=SYS 1:K=+5V |
+| D3 | C18199199 | SS34F | 90 | Pass | 2:A=VIB_K 1:K=3V3P |
+| D7 | C2286 | RED charging | 90 | Pass. The library numbers this LED the other way round; its cathode (K) lands on CHG and its anode on LED_A, as it must | 2:K=CHG 1:A=LED_A |
+| U9 | C277924 | SSP61CC3002MR | 270 | Pass | 1:VOUT=CUT_OK 2:GND=GND 3:VIN=CUT_IN |
+| Q12 | C20069151 | FDV301N | 0 | Pass | 2:S=GND 3:D=PWR_SW 1:G=CUT_OK |
+| Q10 | C20069151 | FDV301N | 270 | Pass | 2:S=GND 3:D=VIB_K 1:G=VIB |
+| U3 | C22399950 | TLV75733PDYD | 90 | Pass | 2:GND=GND 3:EN=SYS 1:IN=SYS 4:NC=not used 5:OUT=+3V3 6:EP=GND |
+| U4 | C919459 | TPS61023DRLR | 180 | Pass | 5:SW=SW5 2:EN=5V_EN 3:VIN=SYS 1:FB=FB5 4:GND=GND 6:VOUT=+5V |
+| SW3 | C2828254 | EVQP7J01P RESET | 270 | Pass | 1':1'=GND 2':2'=ESP_EN 1:1=GND 2:2=ESP_EN |
+| SW1 | C2828254 | EVQP7J01P POWER | 270 | Pass | 1':1'=GND 2':2'=PWR_BTN 1:1=GND 2:2=PWR_BTN |
+| SW2 | C2828254 | EVQP7J01P TALK | 90 | Pass | 1':1'=GND 2':2'=TALK 1:1=GND 2:2=TALK |
 | J4 | C225713 | LCD 40P 0.5mm | 180 | Pass | all 40 contacts and both side tabs |
-| Q3 | C20917 | AO3400A | 90 | Pass | its one pad |
-| J9 | C49260564 | microSD DM3AT push-push | 90 | Pass, checked with the library data of the same Hirose slot (C114218), because C49260564 has none. Only the card-detect switch, which is not used, has its two pads numbered the other way round | its one pad |
-| U5 | C910588 | NS4168 | 0 | Pass | its one pad |
-| U8 | C3171752 | T3902 | 0 | Pass. The centre of pad 3 is the sound hole; the ring around it is ground | its one pad |
-| D4 | C19077497 | SMF5.0A | 180 | Pass | both pads |
-| D5 | C20615824 | H5VUT2U | 180 | Pass | both pads |
-| U7 | C219024 | NS2009 | 90 | Pass | its one pad |
+| Q3 | C20917 | AO3400A | 90 | Pass | 1:G=LCD_BL 2:S=GND 3:D=LED_K |
+| J9 | C49260564 | microSD DM3AT push-push | 90 | Pass, checked with the library data of the same Hirose slot (C114218), because C49260564 has none. Only the card-detect switch, which is not used, has its two pads numbered the other way round | 14:14=GND 13:13=GND 12:12=GND 11:SW_A=not used 10:10=GND 9:SW_B=not used 8:DAT1=not used 7:DAT0=LCD_MISO 6:VSS=GND 5:CLK=LCD_SCK 4:VDD=3V3P 3:CMD=LCD_MOSI 2:CD/DAT3=SD_CS 1:DAT2=not used |
+| U5 | C910588 | NS4168 | 0 | Pass | 1:CTRL=AMP_EN 2:LRCLK=I2S_WS 3:BCLK=I2S_BCLK 4:SDATA=I2S_DOUT 5:VON=SPK_N 6:VDD=SYS 7:GND=GND 8:VOP=SPK_P 9:EP=GND |
+| U8 | C3171752 | T3902 | 0 | Pass. The centre of pad 3 is the sound hole; the ring around it is ground | 5:VDD=3V3P 4:CLK=I2S_BCLK 2:SELECT=GND 1:DATA=I2S_DIN 3:GND=- |
+| D4 | C19077497 | SMF5.0A | 180 | Pass | 2:A=GND 1:K=VBUS |
+| D5 | C20615824 | H5VUT2U | 180 | Pass | 3:3=GND 2:2=USB_DP 1:1=USB_DN |
+| U7 | C219024 | NS2009 | 90 | Pass | 1:VDD=3V3P 2:XP=TP_XR 3:YP=TP_YU 4:XN=TP_XL 5:YN=TP_YD 10:SCL=I2C_SCL 9:SDA=I2C_SDA 8:A0=GND 7:PENIRQ=TOUCH_INT 6:GND=GND |
 | J2 | C5203985 | BATTERY SPRING, inner | 270 | Pass. One pad, so the direction was read from the library drawing: the pin points up at the battery | its one pad |
 | J8 | C5203985 | BATTERY SPRING, outer | 270 | Pass. As J2 | its one pad |
 

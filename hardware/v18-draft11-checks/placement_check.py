@@ -34,10 +34,10 @@ for r in pl:
     nx=[h for h in hit if h[4] is None]; nomask=[h[0] for h in hit if not h[3]]
     st='PASS' if not w and not nomask else 'LOOK'; bad+=st!='PASS'
     miss=[q for (a,q) in sch if a==ref and q not in {h[0] for h in hit}]
-    out.append((ref,c,comp[ref],st,f"{len(hit)} pads",'wrong net '+str([(h[0],h[1],h[2],h[4]) for h in w][:4]) if w else '','not on bare copper '+str(nomask) if nomask else '','library pads without our number '+str([(h[0],h[2]) for h in nx][:5]) if nx else '','our pins not in library '+str(miss) if miss else '', ' '.join(f'{h[0]}:{h[1]}={h[2]}' for h in hit) if len(hit)>2 and len(hit)<13 else ''))
+    out.append((ref,c,comp[ref],st,f"{len(hit)} pads",'wrong net '+str([(h[0],h[1],h[2],h[4]) for h in w][:4]) if w else '','not on bare copper '+str(nomask) if nomask else '','library pads without our number '+str([(h[0],h[2]) for h in nx][:5]) if nx else '','our pins not in library '+str(miss) if miss else '', ' '.join(f'{h[0]}:{h[1]}={h[2]}' for h in hit) if ref[0]=='D' or 2<len(hit)<15 else ''))
 for o in out:
     if o[3]!='PASS' or o[9]: print(' | '.join(str(v) for v in o if v))
-print('two-pad parts that pass',sum(o[3]=='PASS' and not o[9] for o in out),'to look at',bad)
+print('two-pad parts that pass',sum(o[3]=='PASS' and len(o[4])==6 and o[4][0]=='2' for o in out),'to look at',bad)
 print('polar two-pad:'); 
 for o in out:
     if o[0][0] in 'DL' and not o[9]: print(o[0],o[1],o[2],o[3])
