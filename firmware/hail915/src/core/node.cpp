@@ -242,12 +242,12 @@ size_t Node::makePacket(uint8_t* o) {
       x.at = now + w + hal.rnd() % 4000; answer = true; if (x.used) { lastOut = &x - out; lastWait = x.at - now; } sentPackets++; return n;
     }
     // asleep, or silent for so long that they must be in standby by now: wake them first
-    if (c && (!x.called || (c->calling && c->calls % 2)) && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > 0))) {
+    if (c && (!x.called || (c->calling && c->calls % 2)) && (c->asleep || (c->heard ? now - c->heardAt > 170000 : x.tries > (x.type == REQUEST ? 3 : 0)))) {
       x.called = true; x.at = now + 9000; callCh = c->wakeCh < WAKE_CHANNELS && c->calls % 2 == 0 ? c->wakeCh : homeChannel(c->real); c->calls++; c->calling = true; touch(false);
       lastOut = &x - out; lastWait = 6500; mode = M_CALL; sentPackets++; return head(o, WAKE, x.to, next());
     }
     x.called = false; wiring = &x; n = contents(o, head(o, x.type, x.to, x.seq), x); if (!n) { x.used = false; return 0; }
-    mode = x.type == TEXT || near(c) ? pick(c, x.tries) : x.tries & 1 ? M_LONG : M_FAR;
+    mode = x.type == TEXT || near(c) ? pick(c, x.tries) : x.type == REQUEST && c && !c->heard && x.tries < 4 ? (x.tries == 2 ? M_LONG : M_FAR) : x.tries & 1 ? M_LONG : M_FAR;      // someone new is mostly close by and awake
     x.tries++;
     // 2.4 s, 3 s, 4 s, 7 s ... then every 2 and later 10 minutes (texts and requests wait until the friend is back in range)
     uint32_t w = (x.tries < 8 ? 1800 + (300u << x.tries) : x.tries < 12 ? 120000 : 600000) + (mode == M_LONG ? 2500 + 40 * (uint32_t)n : 0); x.at = now + w + hal.rnd() % (w / 2);
