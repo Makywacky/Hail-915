@@ -140,6 +140,15 @@ void check(uint32_t now) {
   Serial.printf("  battery     %.2f V, about %d%%, USB power %s\n  buttons     power %s, talk %s\n  memory      %lu kB free, %lu kB large memory free, stacks at least %u and %u bytes free\n  running     %lu s\n", volts, ui->battery, digitalRead(PIN_VBUS) ? "yes" : "no", digitalRead(PIN_POWER) ? "up" : "PRESSED", digitalRead(PIN_TALK) ? "up" : "PRESSED", (unsigned long)ESP.getFreeHeap() / 1024, (unsigned long)ESP.getFreePsram() / 1024, (unsigned)uxTaskGetStackHighWaterMark(nullptr), radio.task ? (unsigned)uxTaskGetStackHighWaterMark(radio.task) : 0u, (unsigned long)now / 1000);
 }
 
+// The time that all Hails in range share, kept in the memory that survives a restart and being switched off, next to the slow clock that goes on running.
+// With it the first text after a short break finds the others in a few seconds, instead of searching for minutes when there is no GPS.
+RTC_NOINIT_ATTR struct { int64_t net, slow; uint32_t check; } kept;
+static void keepTime(bool starting) {
+  auto sum = [] { return (uint32_t)kept.net * 2654435761u ^ (uint32_t)(kept.net >> 32) ^ (uint32_t)kept.slow * 40503u ^ (uint32_t)(kept.slow >> 32) ^ 0x4861u; };
+  timeval v; gettimeofday(&v, nullptr); int64_t slow = (int64_t)v.tv_sec * 1000 + v.tv_usec / 1000;
+  if (starting) { int64_t off = slow - kept.slow; if (kept.check == sum() && off >= 0 && off < 1500000) radio.with([&](hop::Link& l) { l.resume(millis(), kept.net + off, off); }); return; }
+  radio.with([&](hop::Link& l) { kept.net = l.net(); }); kept.slow = slow; kept.check = sum();
+}
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_PER_EN, OUTPUT); digitalWrite(PIN_PER_EN, LOW); pinMode(PIN_VIB, OUTPUT); digitalWrite(PIN_VIB, LOW); pinMode(PIN_AMP_EN, OUTPUT); digitalWrite(PIN_AMP_EN, LOW);
@@ -155,7 +164,7 @@ void setup() {
 #if BOARD >= 18
   if (bigScreen) loadTouch();
 #endif
-  Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin();
+  Serial1.setRxBufferSize(1024); Serial1.begin(9600, SERIAL_8N1, PIN_GPS_TX, -1); bool r = radio.begin(); delay(30); keepTime(true);
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
   machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12);
@@ -206,7 +215,8 @@ void phoneLink(uint32_t now) {
 void loop() {
   uint32_t now = millis(); static uint8_t buf[256];
   static Radio::Packet in; while (radio.get(in)) node->received(in.d, in.n, in.rssi, in.mode);
-  radio.with([&](hop::Link& l) { machine.netAt = millis(); machine.netSeconds = l.net() / 1000; node->names(l.me); static uint32_t fixed = 0; if (fixed != l.fixes) { fixed = l.fixes; node->beingRepaired(); } static uint32_t meets = 0; if (meets != l.meets) { meets = l.meets; node->met(); } l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
+  static uint32_t keptAt = 0; if (now - keptAt > 1000) { keptAt = now; keepTime(false); }
+  radio.with([&](hop::Link& l) { machine.netAt = millis(); machine.netSeconds = l.net() / 1000; node->names(l.me); static uint32_t fixed = 0; if (fixed != l.fixes) { fixed = l.fixes; node->beingRepaired(); } if (node->dropCall) { node->dropCall = false; l.dropCall(); } static uint32_t meets = 0; if (meets != l.meets) { meets = l.meets; node->met(); } l.voice(node->voiceMode(), node->voiceShared()); static uint32_t looked = 0; if (looked != node->searches) { looked = node->searches; l.search(); } 
     l.earClear(node->earClear()); l.clearOut = node->nextClear(); if (l.wantsBurst()) { uint8_t how; while (size_t n = node->nextTalk(buf, how)) l.addBurst(buf, n, hop::Speed(how)); }
     if (node->urgent()) l.dropReply();
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
@@ -231,7 +241,7 @@ void loop() {
   if (machine.vibOff && (int32_t)(now - machine.vibOff) >= 0) { digitalWrite(PIN_VIB, LOW); machine.vibOff = 0; }
   static bool pw = true; static uint32_t pwAt = 0; bool p = digitalRead(powerPin());
   if (p != pw && now - pwAt > 30) { pwAt = now; pw = p; if (!p) { bool looking = awake && ui->unseen; ui->unseen = false; wake(looking || !awake); } }       // power button: screen on and off. When a text has just switched it on, the first press only says that you are there
-  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
+  if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); node->changed++; bt.end(); delay(1000); node->flush(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); keepTime(false); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false;
 #if BOARD >= 18
     if (k >= 0 && !awake) { eat = k != 2; k = -1; }                                                                // a pocket presses on this kind of screen too: only the buttons switch it on
