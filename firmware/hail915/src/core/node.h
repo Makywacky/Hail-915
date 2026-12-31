@@ -102,7 +102,7 @@ class Node {
   bool voiceShared() const { return (clipState == CALLING || talking == REACHING) && rang > 1; }
 
   // standby
-  uint8_t wakeCh = 0;                         // where we can be woken. Told in every packet, new after each standby
+  uint8_t wakeCh = 0; uint32_t wakeDay = 0;   // where we can be woken. Told in every packet, new every day
   static uint8_t homeChannel(uint32_t number) { return (number * 2654435761u >> 8) % WAKE_CHANNELS; }   // spare one, for friends who missed the last one
   void newWakeChannel();
   void used() { usedAt = t(); saidNight = false; }

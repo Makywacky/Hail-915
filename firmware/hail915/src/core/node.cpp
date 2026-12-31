@@ -113,6 +113,7 @@ bool Node::duplicate(uint32_t f, uint32_t s) {
 }
 
 void Node::loop() {
+  if (hal.radioTime() / 86400 != wakeDay) newWakeChannel();
   uint32_t now = t();
   for (int i = 0; i < nContacts; i++) {
     Contact& c = contacts[i];
@@ -656,7 +657,11 @@ size_t Node::passPacket(uint8_t* o, Pass& x, uint32_t now) {
 
 // Standby
 // A call after a burst on the spare channel hops over fixed channels. The agreed one is never among them, so one blocked channel cannot stop both ways in.
-void Node::newWakeChannel() { uint8_t h = homeChannel(number); bool bad; do { wakeCh = hal.rnd() % WAKE_CHANNELS; bad = wakeCh == h; for (int k = 0; k < 5; k++) bad |= wakeCh == (h + 25 + 7 * k) % WAKE_CHANNELS; } while (bad); }
+// The same for a whole day, so that friends who missed our last times awake still know it. Another one the next day, in case this one is busy where we are.
+void Node::newWakeChannel() {
+  uint8_t h = homeChannel(number); bool bad; wakeDay = hal.radioTime() / 86400; uint32_t x = wakeDay ^ g24(tag) ^ (uint32_t)g24(tag + 3) << 8;
+  do { x = (x ^ x >> 15) * 0x2C1B3C6Du; x = (x ^ x >> 12) * 0x297A2D39u + 1; x ^= x >> 15; wakeCh = x % WAKE_CHANNELS; bad = wakeCh == h; for (int k = 0; k < 5; k++) bad |= wakeCh == (h + 25 + 7 * k) % WAKE_CHANNELS; } while (bad);
+}
 // ---------------------------------------------------------------- range test
 bool Node::trialStart(uint32_t n) { Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready) return false; trial = Trial(); nDots = 0; trial.who = n; trial.startAt = trial.at = t(); if (c->asleep || !c->heard || t() - c->heardAt > 170000) { queue(KEY, n); trial.at = t() + 12000; } used(); touch(false); return true; }      // asleep: wake them first
 void Node::trialStop() { trial.who = 0; trial.wait = false; touch(false); }
