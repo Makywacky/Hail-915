@@ -235,7 +235,9 @@ size_t Node::makePacket(uint8_t* o) {
   if (talkWait) { talkAt = now + talkWait; talkWait = 0; }
   if (talking != SILENT || talkFrom) return 0;                                    // texts wait until the talking is over
   if (trial.who && past(now, trial.at)) {
-    if (trial.wait) trialDone(false, 0); Contact* c = find(trial.who); if (!c || c->state != FRIENDS || now - trial.startAt > 3600000) trialStop();
+    if (trial.wait) trialDone(false, 0); Contact* c = find(trial.who); if (!c || c->state != FRIENDS || now - trial.startAt > (trial.find ? 1800000u : 3600000u)) trialStop();
+    else if (c->k.ready && trial.find) {                  // finding them: a small packet every 2 s or so
+      trial.longer = trial.row % 4 == 3; mode = trial.longer ? M_LONG : M_FAR; trial.seq = next(); trial.wait = answer = true; trial.softly = trial.soft; trial.at = now + (trial.longer ? 9000 : 3200) + hal.rnd() % 600; used(); n = head(o, KEY, trial.who, trial.seq); o[n] = 2 | 4 | (trial.soft ? 8 : 0); memcpy(o + n + 1, tag, 16); sentPackets++; return n + 17; }
     else if (c->k.ready) { trial.longer = !trial.longer; mode = trial.longer ? M_LONG : M_FAR; trial.seq = next(); trial.wait = answer = true; trial.sent[trial.longer]++; trial.at = now + 13500 + hal.rnd() % 1500; used(); Out x; x.type = KEY; x.to = trial.who; x.seq = trial.seq; n = contents(o, head(o, KEY, x.to, x.seq), x); o[HEAD] |= 2; sentPackets++; return n; }
   }
   bool text = false; if (clipState == SENDING_FAR && clipWent) for (Out& x : out) if (x.used && x.type == TEXT && past(now, x.at) && canSend(x)) { Contact* c = find(x.to); text |= c && c->heard && !c->asleep && now - c->heardAt < 120000; }
@@ -296,7 +298,7 @@ size_t Node::makePacket(uint8_t* o) {
   }
   if (sharingWith() && fix.ok) {
     double moved = metres(fix, lastSent); uint32_t gap = now - posAtMs;
-    if (!posAtMs || gap > 60000 || (gap > posGap && moved > 15)) {
+    if (!posAtMs || gap > 60000 || (gap > posGap && moved > 15) || (sought() && gap > 5000 && (moved > 3 || gap > 15000))) {
       uint16_t q = next(); n = whereAmI(o, head(o, POSITION, ANYONE, q), q);
       bool lost = false; for (int i = 0; i < nContacts; i++) lost |= contacts[i].sharing && (!contacts[i].heard || now - contacts[i].heardAt > 90000);
       mode = lost && ++broadcasts % 3 == 0 ? M_LONG : M_FAR; posAtMs = now; int around = 1; for (Near& r : nears) around += r.number && now - r.at < 180000; around = around < 2 ? 2 : around > 5 ? 5 : around; posGap = (9000 + hal.rnd() % 5000) * around / 2;      // more Hails around: less often, so that texts get their turn
@@ -353,6 +355,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
       if (c->calling && talking == REACHING && talkTo == from && !talkWait) { talkAt = now + 100; if (how == M_LONG) rang = 0; } if (c->calling && clipState == CALLING && clipTo == from) clipAt = now + 100;      // they are awake: go on at once
       dropCall |= c->calling; c->calling = false; c->calls = 0; }
     if (c->state == FRIENDS && ty != HELLO && ty != POSITION && !night) used();
+    if (trial.find && from == trial.who && sealed) { trial.rssi = rssi; trial.n++; }      // whatever they send tells how strong it is
     c->heard = true; c->heardAt = now; c->rssi = rssi; if (!sealed) c->device = dev; c->hops = 0; changed++;
   }
   auto theirName = [&](Contact* k) { if (k && tl && !k->renamed && strncmp(k->name, txt, NAME_LEN)) { copy(k->name, txt, NAME_LEN); touch(); } };
@@ -395,7 +398,7 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
     left &= ~(uint32_t)g32(b + 2); rounds = 0; gotAny = true; clipAt = now; startRound(); if (!left) { clipState = ARRIVED; if (fastOn) fastUntil = now + 20000; } touch(false); return;
   }
   if (ty == ACK) {
-    if (trial.wait && sealed && from == trial.who && s == trial.seq) { trialDone(true, rssi); trial.at -= 4500; return; }      // the next one after about ten seconds, but an answer may take longer
+    if (trial.wait && sealed && from == trial.who && s == trial.seq) { trialDone(true, rssi); if (trial.find) trial.at = now + 300 + hal.rnd() % 400; else trial.at -= 4500; return; }      // the next one after about ten seconds, but an answer may take longer
     if (talking == REACHING && sealed && from == talkTo && s == (uint16_t)talkSeq) { talking = LIVE; fastOn = true; fastUntil = now + 60000; talkAt = reportAt = now; talkWait = 0; touch(false); return; }
     if (clipState == CALLING && sealed && from == clipTo && s == clipId) { clipState = SENDING_FAST; fastOn = true; fastUntil = now + 45000; clipAt = now + 200; rounds = 0; startRound(); touch(false); return; }
     for (Out& o : out) if (o.used && (sealed ? o.to == from : realOf(o.to) == from) && o.seq == s && (sealed || o.type == REQUEST || o.type == ACCEPT || o.type == REMOVE)) {
@@ -434,8 +437,8 @@ void Node::received(const uint8_t* p, size_t n, int rssi, uint8_t how) {
       else { drop(ACCEPT, from); if (openTag(b + 33, *c)) { nameNears(); if (!c->k.knowsMe) queue(KEY, from); } }
       if (new_) theirName(c); touch(); break;
     }
-    case KEY: if (c && c->state == FRIENDS) {
-        memcpy(c->k.tag, b + 1, 16); c->k.tagged = true; c->labels.ok = false; nameNears(); if (b[0] & 2) used(); if (b[0] & 1) queue(KEY, from); else c->k.knowsMe = true; theirName(c); touch();
+    case KEY: if (c && c->state == FRIENDS) { bool seek = b[0] & 4 && c->k.tagged && !memcmp(c->k.tag, b + 1, 16);      // somebody looks for us, every 2 s: nothing to keep
+        memcpy(c->k.tag, b + 1, 16); c->k.tagged = true; c->labels.ok = false; nameNears(); if (b[0] & 2) used(); if (b[0] & 4) { if (!sought() || soughtBy != from) posAtMs = 0; soughtBy = from; soughtTill = now + 25000; softTill = b[0] & 8 ? now + 6000 : 0; } if (b[0] & 1) queue(KEY, from); else c->k.knowsMe = true; theirName(c); touch(!seek);
       } break;
     case REMOVE: if (c) { drop(TEXT, from); drop(ACCEPT, from); drop(STOP, from); drop(REQUEST, from); c->state = NONE; drop(KEY, from); if (c->sharing) { c->sharing = false; if (sharingWith()) newPosKey(); } c->live = false; c->pos.ok = false;
         for (int i = 0; i < nMessages; i++) if (messages[i].number == from && messages[i].state == WAITING) { memmove(&messages[i], &messages[i + 1], (nMessages - i - 1) * sizeof(Message)); nMessages--; i--; }
@@ -668,9 +671,10 @@ void Node::newWakeChannel() { wakeDay = hal.radioTime() / 86400; wakeCh = wakeCh
 // Not heard since we were switched on: a friend's channel can be worked out from the key for their labels
 int Node::wakeOf(const Contact* c) { return c->wakeCh < WAKE_CHANNELS ? c->wakeCh : c->k.ready && c->k.tagged ? wakeChannel(c->k.tag, c->real, hal.radioTime() / 86400) : 255; }
 // ---------------------------------------------------------------- range test
-bool Node::trialStart(uint32_t n) { Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready) return false; trial = Trial(); nDots = 0; trial.who = n; trial.startAt = trial.at = t(); if (c->asleep || !c->heard || t() - c->heardAt > 170000) { queue(KEY, n); trial.at = t() + 12000; } used(); touch(false); return true; }      // asleep: wake them first
+bool Node::trialStart(uint32_t n, bool seek) { Contact* c = find(n); if (!c || c->state != FRIENDS || !c->k.ready) return false; trial = Trial(); trial.find = seek; if (!seek) nDots = 0; trial.who = n; trial.startAt = trial.at = t(); if (c->asleep || !c->heard || t() - c->heardAt > 170000) { queue(KEY, n); trial.at = t() + 12000; } used(); touch(false); return true; }      // asleep: wake them first
 void Node::trialStop() { trial.who = 0; trial.wait = false; touch(false); }
 void Node::trialDone(bool ok, int rssi) {
+  if (trial.find) { trial.wait = false; trial.last = ok; if (ok) { trial.row = 0; if (rssi > -70) trial.soft = true; else if (rssi < -105) trial.soft = false; } else { if (trial.row < 255) trial.row++; if (trial.row > 1) trial.soft = false; } touch(false); return; }
   trial.wait = false; trial.last = ok; if (ok) { trial.got[trial.longer]++; trial.rssi = rssi; trial.row = 0; } else if (trial.row < 255) trial.row++; hal.tried(!trial.longer, ok, rssi); touch(false); if (!fix.ok) return;
   Dot* d = nDots ? &dots[nDots - 1] : nullptr; Fix f; if (d) { f.lat = d->lat; f.lon = d->lon; } if (!d || metres(f, fix) > 25) { if (nDots == 150) { for (int i = 0; i < 75; i++) dots[i] = dots[i * 2 + 1]; nDots = 75; } d = &dots[nDots++]; *d = {fix.lat, fix.lon, 0, 0}; }
   uint8_t& r = trial.longer ? d->lng : d->far; if (r < 2) r = ok ? 2 : 1;

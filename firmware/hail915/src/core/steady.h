@@ -8,6 +8,7 @@ struct Steady {
   static constexpr float RAD = .0174532925f; static constexpr uint32_t BRIDGE = 120000, REST = 600000;      // at most so long without GPS: walking, standing
   // --- what the sensor says
   float ux = 0, uy = 0, uz = 0, slow = 1, hi = 0; bool up = false, any = false; uint32_t stepAt = 0, sampleAt = 0; int row = 0; uint32_t steps = 0;       // u: what points up. row: steps in a regular row
+  float lean[3] = {0};      // error of the gyroscope about each axis, seen from how it tips against what points up
   float yaw = 0, bias = 0, calm = 0; uint32_t calmAt = 0; float agreed = 0; uint32_t courseAt = 0;      // yaw: where the way leads, degrees clockwise from north. agreed: 0 to 1, how well it follows the course of GPS
   float len = .7f; uint32_t lenSteps = 0; float lenWay = 0;                                    // metres in a step, learned from GPS
   // --- where we are
@@ -19,7 +20,8 @@ struct Steady {
     if (any && (int32_t)(now - sampleAt) < 0) now = sampleAt; float dt = any ? (int32_t)(now - sampleAt) / 1000.f : 0; sampleAt = now; if (dt > .5f) { dt = .02f; up = false; } any = true;
     float m = sqrtf(ax * ax + ay * ay + az * az); if (!up) { ux = ax; uy = ay; uz = az; slow = m; up = m > .5f; return; }
     // what points up: turned along with the gyroscope, and pulled slowly to what the acceleration says
-    float wx = gx * RAD * dt, wy = gy * RAD * dt, wz = gz * RAD * dt, nx = ux - (wy * uz - wz * uy), ny = uy - (wz * ux - wx * uz), nz = uz - (wx * uy - wy * ux), k = dt / 1.5f;
+    float wx = (gx - lean[0]) * RAD * dt, wy = (gy - lean[1]) * RAD * dt, wz = (gz - lean[2]) * RAD * dt, nx = ux - (wy * uz - wz * uy), ny = uy - (wz * ux - wx * uz), nz = uz - (wx * uy - wy * ux), k = dt / 1.5f;
+    { float ex = ax - nx, ey = ay - ny, ez = az - nz, c = .03f / RAD * dt; lean[0] -= (ey * nz - ez * ny) * c; lean[1] -= (ez * nx - ex * nz) * c; lean[2] -= (ex * ny - ey * nx) * c; for (float& v : lean) v = v > 8 ? 8 : v < -8 ? -8 : v; }
     ux = nx + (ax - nx) * k; uy = ny + (ay - ny) * k; uz = nz + (az - nz) * k; float n = sqrtf(ux * ux + uy * uy + uz * uz); if (n < .1f) { up = false; return; }
     float w = (gx * ux + gy * uy + gz * uz) / n; yaw = turn(yaw - (w - bias) * dt);
     // quite still: what the gyroscope shows now is its own error

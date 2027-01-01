@@ -5,7 +5,7 @@
 #include <LittleFS.h>
 #include <atomic>
 struct Keeper {
-  enum { STATE, LOOK, TRACK, COUNT };
+  enum { STATE, LOOK, TRACK, MAGNET, COUNT };
   void begin() { lock = xSemaphoreCreateMutex(); if (lock && xTaskCreatePinnedToCore(run, "keep", 6144, this, 1, &task, 0) != pdPASS) task = nullptr; }
   // Only the newest version of each file counts: one that was still waiting is dropped
   void put(int k, const void* p, size_t n) {
@@ -26,7 +26,7 @@ struct Keeper {
   }
   // While flash is being erased neither processor core can run the program, so leave them a moment after every block
   void write(int k, const uint8_t* p, size_t n, bool gently) {
-    static const char *const FRESH[] = {"/new.bin", "/look.new", "/track.new"}, *const NAME[] = {"/state.bin", "/look.bin", "/track.bin"};
+    static const char *const FRESH[] = {"/new.bin", "/look.new", "/track.new", "/magnet.new"}, *const NAME[] = {"/state.bin", "/look.bin", "/track.bin", "/magnet.bin"};
     File f = LittleFS.open(FRESH[k], "w"); if (!f) return; bool ok = true;
     for (size_t i = 0; i < n && ok; i += 4096) { size_t m = min(n - i, (size_t)4096); ok = f.write(p + i, m) == m; if (gently && !hurry) vTaskDelay(pdMS_TO_TICKS(20)); }
     f.close(); if (ok) LittleFS.rename(FRESH[k], NAME[k]);

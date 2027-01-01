@@ -1,5 +1,6 @@
 // The screens: chats, friends, map and me. Draws into a 320 x 480 buffer and takes touches.
 #pragma once
+#include "finder.h"
 #include "gfx.h"
 #include "look.h"
 #include "lines.h"
@@ -9,6 +10,7 @@
 constexpr int TILE = 512 + 256 * 256;                    // a 256-colour palette (16-bit colours), then one byte per pixel
 struct UiHal { virtual bool readTile(int z, int x, int y, uint8_t* to) = 0; virtual void buzz() {} virtual void play(uint32_t number, uint16_t seq) {}
   virtual void click() {}                                  // a very short buzz under the finger
+  virtual void beep(int hz, int ms, bool sound, bool buzz) {}      // while looking for a friend
   virtual void keepLook(const void*, size_t) {} virtual size_t lookKept(void*, size_t) { return 0; }
   virtual void keepTrack(const void*, size_t) {} virtual size_t trackKept(void*, size_t) { return 0; } virtual ~UiHal() {} };
 // The way walked, and the pin. Places are kept the way the map needs them: 0 to 2^32 from west to east and from north to south, steps of 1 cm
@@ -19,6 +21,9 @@ struct Ui {
   void touch(int kind, int x, int y);                    // 0 down, 1 move, 2 up
   void letGo() { down = false; pressed = -1; dirty = true; }      // forget the press that is going on
   int zoom() const { return mz; }
+  // Which way you look, in degrees from true north, below 0 when nobody knows. compass: 0 this board has none, 1 it has to be set up first, 2 fine, 3 something magnetic is close
+  float facing = -1; uint8_t compass = 0; int turning = -1; bool wantTurn = false;      // turning: percent of the set-up that is done. wantTurn: a button asked to start it, or to stop it while it runs
+  Finder finder; bool finding() const { return page == FIND && me.trial.who && me.trial.find; } void seek();      // seek: call it all the time
   bool draw();                                           // true when the picture changed, and then only in the lines from top to bottom
   Roll roll;                                             // a list has moved: the panel can do that by itself
   int top = 0, bottom = H; bool moving() const { return (sheet == PULL && edge != edgeTo) || sheet == GLIDE || speed != 0 || tilesMove; }      // moving: draw again as soon as possible
@@ -34,12 +39,12 @@ struct Ui {
   int waiting() const { int n = 0; for (int i = 0; i < me.nContacts; i++) n += me.contacts[i].unread + (me.contacts[i].state == msg::ASKS_ME); return n; }       // unread texts and requests
   bool unseen = false;                                   // a text switched the screen on: it does not count as read until someone touches the Hail
   uint32_t talkTo() const { return page == CHAT || page == CONTACT || page == QUICKP ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
-  void moved() { if (page == MAP && me.fix.ok) { double m = 156543 * cos(me.fix.lat * 1.745e-9) / (1 << mz); msg::Fix f; f.ok = true; f.lat = drawnLat; f.lon = drawnLon; if (msg::metres(me.fix, f) > m) { drawnLat = me.fix.lat; drawnLon = me.fix.lon; dirty = true; } } } int32_t drawnLat = 0, drawnLon = 0;      // on the map every dot counts
+  void moved() { if ((page == MAP || page == ME) && me.fix.kmh != kmhShown && hal.ms() - kmhAt > 1000) { kmhShown = me.fix.kmh; kmhAt = hal.ms(); dirty = true; } if (page == MAP && me.fix.ok) { double m = 156543 * cos(me.fix.lat * 1.745e-9) / (1 << mz); msg::Fix f; f.ok = true; f.lat = drawnLat; f.lon = drawnLon; if (msg::metres(me.fix, f) > m) { drawnLat = me.fix.lat; drawnLon = me.fix.lon; dirty = true; } } } uint8_t kmhShown = 0; uint32_t kmhAt = 0; int32_t drawnLat = 0, drawnLon = 0;      // on the map every dot counts
   void mapsChanged() { for (Slot& s : slot) { s.ok = false; s.z = -1; s.used = 0; } for (Miss& m : miss) m.z = -1; dirty = true; }      // new tiles on the card
   void ownNumber(); void keypad(); void goTo(double lat, double lon, int zoom);           // map start position
  private:
-  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP, AIR, PINP, SUNP, TRIALP };
-  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN, OPENSUN, OPENTRIAL, TRIALGO, TRIALMAP, BUBBLE, PASSON, AGAIN, FORGET, SHUTMENU, MYSHARE };
+  enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP, AIR, PINP, SUNP, TRIALP, FIND, COMPASSP };
+  enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN, OPENSUN, OPENTRIAL, TRIALGO, TRIALMAP, BUBBLE, PASSON, AGAIN, FORGET, SHUTMENU, MYSHARE, OPENFIND, FINDSOUND, FINDBUZZ, ASKWHERE, OPENCOMPASS, TURNIT };
   enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG, F_WORDS, F_ZONE, F_SUMMER, F_HOURS, F_DUSK, F_AGAIN, F_POWER, F_LIFT };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
@@ -67,7 +72,7 @@ struct Ui {
   words::Choice offer; char offerFor[msg::TEXT_LEN + 1] = {1, 0}; void offerWords();      // up to three words over the keyboard
   char edit[msg::TEXT_LEN + 1] = {0}; bool shift = true, syms = false; char dial[8] = {0}; bool sure = false; uint32_t sureAt = 0;
   double mx = .5, my = .5; int mz = 13; bool follow = true, placed = false; uint32_t pick = 0;
-  struct Slot { int z = -1, x = 0, y = 0; bool ok = false; uint32_t used = 0; uint8_t* d = nullptr; }; static constexpr int SLOTS = 12; Slot slot[SLOTS]; uint32_t useN = 0;
+  struct Slot { int z = -1, x = 0, y = 0; bool ok = false; uint32_t used = 0; uint8_t* d = nullptr; }; static constexpr int SLOTS = 16; Slot slot[SLOTS]; uint32_t useN = 0;
   struct Miss { int z = -1, x = 0, y = 0; } miss[48]; int missN = 0; bool mapMore = false; uint32_t loadingFrom = 0;      // mapMore: tiles are still to be read
   bool dirty = true; uint32_t seen = 0, drawnAt = 0; int unreadWas = 0; uint32_t remindAt = 0; int reminded = 0; void remind();
   void hit(int x, int y, int w, int h, Act a, int32_t arg = 0); void tint(int x, int y, int w, int h, int r); int onCover = 0;
@@ -80,7 +85,7 @@ struct Ui {
   void face(float x, float y, float r, const msg::Contact& c); void chevron(int x, int y, bool left, uint16_t c); void tick(int x, int y, uint16_t c);
   void lookPage(); void easyPage(); void tipsPage(); void tipPage(); int tipN = 0; int kbTop() const { return look.bigKeys ? 256 : 300; }
   void segments(int y, const char* const* names, int n, int on, Field f, bool letters = false); int toggle(int y, const char* name, const char* about, bool on, Act a, int32_t arg); int toggle(int y, const char* name, const char* about, bool on, Field f) { return toggle(y, name, about, on, SET, f << 8 | !on); } int entry(int y, const char* name, const char* about, Act a); int section(int y, const char* s);
-  void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage(); void quickPage(); void airPage(); void pinPage(); void sunPage(); void trialPage();
+  void setup(); void chats(); void friends(); void map(); void mePage(); void settingsPage(); void chat(); void contact(); void add(); void nameIt(); void nearbyPage(); void sharePage(); void quickPage(); void airPage(); void pinPage(); void sunPage(); void trialPage(); void findPage(); void compassPage(); void ring(float x, float y, float r, float way, bool known, uint16_t c, bool letters = true); uint16_t findN = 0; uint32_t seekAt = 0, askedAt = 0; float facingShown = -1; Page compassFrom = ME; double turned() const { return look.turnMap && facing >= 0 ? facing * .017453292519943295 : 0; } void toWorld(double x, double y, double& a, double& b) const { double t = turned(), c = cos(t), s = sin(t); a = x * c - y * s; b = x * s + y * c; }
   // The clock and the sun
   bool clockText(uint32_t utc, char* o) const; bool sunToday(sun::Day& d) const; void daylight(uint32_t now); uint32_t duskAt = 0;
   Track track; bool trackDirty = false, pinOpen = false; uint32_t trackAt = 0; msg::Fix lastFix; void follows(); void trail(double s, int h); static bool placeIn(const char* s, msg::Fix& f);

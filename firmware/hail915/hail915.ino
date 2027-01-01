@@ -12,6 +12,8 @@
 #include "src/board/screen.h"
 #include "src/board/sensor.h"
 #include "src/board/ublox.h"
+#include "src/board/magnet.h"
+#include "src/core/compass.h"
 #include "src/core/motion.h"
 #include "src/core/steady.h"
 #include "src/board/gps.h"
@@ -41,6 +43,7 @@ struct Machine : msg::Hal, UiHal {
 #endif
     if (f < 0) return false; int got = 0, n; while (got < TILE && (n = read(f, to + got, TILE - got)) > 0) got += n; close(f); return got == TILE; }
   void buzz() override; void click() override { digitalWrite(PIN_VIB, HIGH); if (!vibOff) vibOff = mark(millis() + 18); }
+  void beep(int hz, int ms, bool sound, bool buzz) override;
   void keepLook(const void* p, size_t n) override { keeper.put(Keeper::LOOK, p, n); }
   void keepTrack(const void* p, size_t n) override { keeper.put(Keeper::TRACK, p, n); }
   size_t trackKept(void* p, size_t n) override { File f = LittleFS.open("/track.bin", "r"); if (!f) return 0; size_t k = f.read((uint8_t*)p, n); f.close(); return k; }
@@ -52,6 +55,7 @@ struct Machine : msg::Hal, UiHal {
 } machine;
 
 msg::Node* node; Ui* ui; uint16_t* pixels; bool awake = true; uint32_t usedAt = 0;
+void Machine::beep(int hz, int ms, bool s, bool b) { if (::sound.playing() || ::sound.recording() || node->talkFrom) return; if (s) ::sound.beep(hz, ms, node->volume); if (b) { digitalWrite(PIN_VIB, HIGH); vibOff = mark(millis() + max(ms, 50)); } }
 void Machine::buzz() { if (ui && ui->look.quiet) return; digitalWrite(PIN_VIB, HIGH); vibOff = mark(millis() + 140); }
 
 void Machine::tried(bool far, bool ok, int rssi) {
@@ -91,17 +95,21 @@ void Machine::play(uint32_t number, uint16_t seq) {
 char news[40] = {0}; uint32_t newsAt = 0;
 void tellUser(const char* s) { strlcpy(news, s, sizeof news); newsAt = millis(); machine.buzz(); }
 #if BOARD >= 18
-Sensor sensor; Lift lift; Steady steady; Ublox ublox;      // glance: lit because it was picked up, nobody has touched it yet
+Sensor sensor; Lift lift; Steady steady; Ublox ublox; Magnetometer magnet; Compass compass;      // glance: lit because it was picked up, nobody has touched it yet
 #endif
 // The light on the back of board v18. It stays on when the screen goes dark, until half an hour after the last touch, unless the battery is nearly empty.
 void motionOn() {
 #if BOARD >= 18
-  ublox.power(); if (sensor.begin()) { lift = Lift(); steady.slept(); }
+  ublox.power(); magnet.begin(); if (sensor.begin()) { lift = Lift(); steady.slept(); compass.slept(); }
 #endif
 }
 void pickedUp(uint32_t now) {
 #if BOARD >= 18
-  static uint32_t at = 0; if (!partsOn || !sensor.ok || now - at < 80) return; at = now; if (!sensor.read([&](uint32_t ago, float x, float y, float z, float gx, float gy, float gz) { steady.motion(now - ago, x, y, z, gx, gy, gz); })) return;
+  if (partsOn && sensor.ok && magnet.loop(now, radio.sending || machine.vibOff)) { float r[3] = {magnet.x, magnet.y, magnet.z}; compass.field(now, r, true, steady); }
+  if (ui->wantTurn) { ui->wantTurn = false; if (compass.turning) compass.stop(); else if (magnet.ok && sensor.ok) compass.begin(); node->changed++; } if (compass.turning && awake) usedAt = now;
+  if (compass.fresh) { compass.fresh = false; keeper.put(Keeper::MAGNET, &compass.own, sizeof compass.own); node->changed++; }
+  { int t = compass.turning ? compass.done : -1; uint8_t c = !magnet.ok || !sensor.ok ? 0 : !compass.own.ok() ? 1 : compass.odd ? 3 : 2; if (t != ui->turning || c != ui->compass) { ui->turning = t; ui->compass = c; node->changed++; } } ui->facing = sensor.ok && partsOn ? compass.looks(now, steady, gps.ok ? gps.course : -1, gps.kmh) : -1;
+  static uint32_t at = 0; if (!partsOn || !sensor.ok || now - at < 80) return; at = now; if (!sensor.read([&](uint32_t ago, float x, float y, float z, float gx, float gy, float gz) { steady.motion(now - ago, x, y, z, gx, gy, gz); compass.motion(now - ago, gx, gy, gz, steady); })) return;
   // not wake(): a Hail that swings in a bag must still go to standby
   if (lift.feed(now, sensor.x, sensor.y, sensor.z) && !awake && !ui->look.noLift) { awake = glance = true; ui->unseen = true; usedAt = now + 12000 - STAYS[ui->look.stay] * 1000; node->changed++; }
 #endif
@@ -144,6 +152,7 @@ void talk(uint32_t now) {
   else if (sound.playing()) snprintf(b, sizeof b, "Playing");
   else if (wifi.on) { if (wifi.got) snprintf(b, sizeof b, "New map, %lu tiles", (unsigned long)wifi.got / 10 * 10); else strcpy(b, "Waiting for a map"); }
   else if (node->busyTalking()) snprintf(b, sizeof b, node->clipState >= msg::CALLING && node->clipState <= msg::SENDING_FAR ? "Sending voice message" : "Sending the last words");
+  else if (node->sought()) snprintf(b, sizeof b, "%s is looking for you", name(node->soughtBy));
   else if (news[0] && (int32_t)(now - newsAt) < 4000) strlcpy(b, news, sizeof b); else news[0] = 0;
   if (strcmp(b, ui->banner)) { strlcpy(ui->banner, b, sizeof ui->banner); ui->bannerKind = kind; node->changed++; }
   sound.volume = ui->look.quiet ? 15 : node->volume; if (sound.playing()) usedAt = now;
@@ -183,7 +192,7 @@ void check(uint32_t now) {
     snprintf(s, sizeof s, "%lu MB", (unsigned long)(sdOk ? SD.cardSize() >> 20 : 0)); say("memory card", sdOk, sdOk ? s : "");
     snprintf(s, sizeof s, "%lu characters, %d satellites, %s", (unsigned long)gpsBytes, gps.sats, gps.ok ? "position found" : "no position yet"); say("GPS", gpsBytes > 0, gpsBytes ? s : "");
 #if BOARD >= 18
-    Serial.printf("  GPS chip    %s\n", ublox.found ? "u-blox, ten positions a second" : "no u-blox chip on the wires, so the older module (before draft 15)");
+    Serial.printf("  GPS chip    %s\n", ublox.found ? "u-blox, ten positions a second" : "no u-blox chip on the wires, so the older module (before draft 15)"); snprintf(s, sizeof s, "%.3f gauss, %s, you face %.0f degrees. Around Toronto it is .53", sqrtf(magnet.x * magnet.x + magnet.y * magnet.y + magnet.z * magnet.z), compass.own.ok() ? "set up" : "not set up yet", ui->facing); say("compass", magnet.ok, magnet.ok ? s : " (boards before draft 16 do not have it)");
 #endif
   } else Serial.println("  screen, card and GPS are switched off in standby. Press the power button and try again");
   say("sound", sound.ready); if (bt.connected) snprintf(s, sizeof s, "a phone is connected, %d dBm%s", bt.rssi, bt.far ? ", long distance mode" : ""); else snprintf(s, sizeof s, "waiting for a phone"); say("Bluetooth", bt.up, bt.up ? s : "");
@@ -211,6 +220,9 @@ void setup() {
   if (!(pixels = (uint16_t*)ps_malloc(W * H * 2))) { while (true) { Serial.println("No PSRAM: choose PSRAM: OPI PSRAM in the Tools menu (N16R8 module)."); delay(2000); } }
   xTaskCreatePinnedToCore([](void*) { uint32_t t = millis(); squeeze::learn(); Serial.printf("Learned to compress texts in %lu ms\n", (unsigned long)(millis() - t)); vTaskDelete(nullptr); }, "learn", 8192, nullptr, 1, nullptr, 0);
   sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); motionOn(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat"); keeper.begin();
+#if BOARD >= 18
+  { Magnet m; File f = LittleFS.open("/magnet.bin", "r"); if (f) { if (f.read((uint8_t*)&m, sizeof m) == sizeof m && m.ok()) compass.own = m; f.close(); } }
+#endif
   if (!(bigScreen = screenThere())) oled.begin();
 #if BOARD >= 18
   if (bigScreen) loadTouch();
@@ -282,8 +294,9 @@ void loop() {
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
     if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else { memcpy(l.ackTag, node->answerTag, 2); l.ackSealed = node->answerSealed; l.offer(buf, n, hop::Speed(node->mode), node->answer, node->twice); } } });
   while (Serial1.available()) if (gpsBytes++, gps.feed(Serial1.read())) {
-    if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch && !gps.ms) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh);
+    if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch && !gps.ms) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; static float speed = 0; speed = gps.ok ? speed + (gps.kmh - speed) * (gps.ms || speed == 0 ? .2f : .5f) : 0; f.kmh = min(255.0f, speed + .5f);      // ten a second: over half a second or so
 #if BOARD >= 18
+    if (gps.ok) compass.where(gps.lat / 1e7, gps.lon / 1e7, gps.epoch ? 1970 + gps.epoch / 31556952. : 2027);
     if (sensor.ok) { f.ok = steady.gps(now, gps.ok, gps.lat, gps.lon, gps.kmh, gps.course, gps.hdop); if (f.ok) { f.lat = steady.lat(); f.lon = steady.lon(); if (steady.lost || (steady.rides < 3 && steady.drift <= .5f && !steady.walking(now))) f.kmh = 0; } if (steady.lost && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f.ok = false; ui->bySteps = f.ok && steady.lost; }
 #endif
     f.battery = ui->battery; static msg::Fix shown; if (!f.ok && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f = node->fix; node->setFix(f); ui->satellites = gps.sats;
@@ -301,7 +314,8 @@ void loop() {
   static bool asked = false; if (asked != phone->wifiAsked) { asked = phone->wifiAsked; if (asked) { char n[12]; msg::numberText(node->number, n); wifi.card = sdOk; phone->wifi = wifi.begin(n) ? 1 : 2; phone->cardFree = wifi.freeMB(); phone->wifiPort = maps::PORT; phone->wifiName = wifi.name; phone->wifiPass = wifi.pass; phone->wifiKey = wifi.key; } else wifi.end(); }
   if (wifi.on) { wifi.loop(); static uint32_t shownAt = 0; if (wifi.changed && (now - shownAt > 3000 || !wifi.on)) { shownAt = now; wifi.changed = false; ui->mapsChanged(); } }
   if (phone->wifi == 1 && !wifi.on) { phone->wifi = 0; phone->wifiAsked = asked = false; ui->mapsChanged(); }
-  radio.chipDbm = ui->look.drive(); node->loop(); talk(now);
+  ui->seek(); if (ui->finding() && awake) usedAt = now;      // the screen stays on while you look for somebody
+  radio.chipDbm = node->soft() ? min(2, ui->look.drive()) : ui->look.drive(); node->loop(); talk(now);
   static bool checked = false; if ((!checked && now > 10000) || Serial.available()) { checked = true; while (Serial.available()) { static const uint32_t S[] = {20000000, 26700000, 40000000, 80000000}; int c = Serial.read(); if (c >= '1' && c <= '4') { screen.hz = S[c - '1']; screen.mirror.all = true; uint32_t t = micros(); screen.show(pixels); Serial.printf("Screen wire at %lu MHz: a whole picture takes %lu ms. Look for wrong dots\n", (unsigned long)S[c - '1'] / 1000000, (unsigned long)(micros() - t) / 1000); } else if (c == '5') { screen.rolls = !screen.rolls; Serial.printf("Lists move %s\n", screen.rolls ? "inside the screen's memory" : "by sending them again"); } } check(now); }
   static uint32_t logAt = 0; if (now - logAt > 30000) { logAt = now; radio.with([&](hop::Link& l) { int r = l.rank(); Serial.printf("radio: time from %s, %lu sent, %lu search calls, %lu late and %lu lost speech packets, %lu slow frames\n", r == 0 ? "GPS" : r < 200 ? "earlier GPS" : r == 200 ? "own guess" : "another unit", (unsigned long)l.packets, (unsigned long)l.probes, (unsigned long)l.burstsLate, (unsigned long)l.burstsLost, (unsigned long)sound.slow); }); Serial.printf("       noise %.1f dBm with the screen at rest, %.1f while it gets a picture (%ld and %ld looks)\n", radio.looks[0] ? radio.loud[0] / (double)radio.looks[0] : 0., radio.looks[1] ? radio.loud[1] / (double)radio.looks[1] : 0., radio.looks[0], radio.looks[1]); }
   static uint32_t batAt = 0; if (now - batAt > 5000 || !batAt) { batAt = mark(now); ui->battery = batteryPercent(); radio.checkBattery(volts * 1000); memcpy(ui->noise, radio.noise, sizeof ui->noise); ui->mended = radio.link.rebuilt + radio.link.joined + radio.link.guessedAnswers; ui->charging = digitalRead(PIN_VBUS);

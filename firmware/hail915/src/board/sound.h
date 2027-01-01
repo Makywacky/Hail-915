@@ -9,7 +9,7 @@
 #include "../core/talk.h"
 struct Sound {
   struct Frame { uint8_t q, quiet, d[45]; };
-  enum Doing : uint8_t { NOTHING, RECORD, LIVE, CLIP };
+  enum Doing : uint8_t { NOTHING, RECORD, LIVE, CLIP, BEEP };
   volatile speech::Quality quality = speech::FARQ; volatile int volume = 0; volatile bool ready = false; volatile uint32_t slow = 0;     // slow: frames that took longer to compress than to say
   msg::Incoming in;
   bool begin() {
@@ -27,7 +27,10 @@ struct Sound {
   void liveEnd() { take(); in.ended = true; give(); }
   void play(const uint8_t* p, size_t n) { want = NOTHING; for (int i = 0; i < 100 && now != NOTHING; i++) delay(2); clip.assign(p, p + n); turn = turn + 1; want = CLIP; }
   bool playing() const { return want == LIVE || want == CLIP || now == LIVE || now == CLIP; }
+  // A short tone, when nothing else uses the sound. The speaker stays ready for a second and a half, for the next one
+  void beep(int hz, int ms, int vol) { if (want != NOTHING && want != BEEP) return; tone_ = (uint32_t)hz << 16 | ms << 4 | vol; want = BEEP; }
  private:
+  volatile uint32_t tone_ = 0;
   static constexpr int HW = 16000;                         // the chips run at 16 kHz, speech at 8
   SemaphoreHandle_t lock = nullptr; QueueHandle_t recorded = nullptr; TaskHandle_t task = nullptr; volatile Doing want = NOTHING, now = NOTHING; volatile int turn = 0; i2s_chan_handle_t ch = nullptr; std::vector<uint8_t> clip; speech::Coder coder;
   int16_t pcm[640], *hw = nullptr;      // hw: 2560 samples, in the large external memory
@@ -78,6 +81,12 @@ struct Sound {
           if (!ch && !openSpeaker()) break; coder.decode(q, g == msg::Incoming::SOUND ? f : nullptr, pcm); speak(pcm, speech::SAMPLES[q]);
         }
         finish(LIVE, mine);
+      } else if (d == BEEP) {
+        uint32_t last = millis(); while (want == BEEP && millis() - last < 1500) {
+          uint32_t t = tone_; if (!t) { vTaskDelay(pdMS_TO_TICKS(5)); continue; } tone_ = 0; last = millis(); if (!ch && !openSpeaker()) break; int all = HW / 1000 * (t >> 4 & 0xFFF), hz = t >> 16, loud = 22000 >> (t & 15); float a = 0, step = 6.2831853f * hz / HW;
+          for (int i = 0; i < all && want == BEEP;) { int k = min(all - i, 320); for (int j = 0; j < k; j++, i++) { float e = min(1.f, min(i, all - i) / 64.f); a += step; if (a > 6.2831853f) a -= 6.2831853f; hw[2 * j] = hw[2 * j + 1] = (int16_t)(loud * e * sinf(a)); } size_t put; i2s_channel_write(ch, hw, k * 4, &put, pdMS_TO_TICKS(400)); }
+        }
+        close(); if (want == BEEP) want = NOTHING;
       } else {
         if (openSpeaker()) for (size_t i = 0; i + 13 <= clip.size() && want == CLIP; i += 13) { coder.decode(speech::FARQ, &clip[i], pcm); speak(pcm, 640); }
         finish(CLIP, mine);

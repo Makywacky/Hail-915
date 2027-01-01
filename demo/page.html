@@ -19,7 +19,8 @@ nav{display:flex;gap:8px;margin:0 16px 8px}nav button{flex:1}nav button[aria-pre
 canvas{display:block;outline:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:filter .12s;width:var(--cw,308px);height:calc(var(--cw,308px)*1.5);border-radius:7px;background:#121514;touch-action:none;cursor:pointer}
 .case.torch{box-shadow:0 0 70px 26px #fffbe0,0 0 14px 6px #fff}.case.off canvas{visibility:hidden}.case.off .dark{display:grid}.dark{display:none;position:absolute;inset:14px var(--pad,9px) 16px;border-radius:7px;background:#050706;color:#8b978f;place-items:center;text-align:center;font-size:14px;padding:24px}
 .sw{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100% - 32px,max(280px,var(--cw,308px) + 18px))}.sw .wide{grid-column:1/-1}.sw .talk{grid-column:1/-1;min-height:56px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.sw .talk.on{background:var(--hot);border-color:var(--hot);color:#fff}
-.set{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;border:0}.set legend{padding:0;color:var(--soft);margin-bottom:8px}button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
+.go3{display:flex;gap:8px}.go3 button{flex:1;padding:0 6px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.go3 button.on{background:var(--ink);color:var(--bg)}
+.lead{margin:0 16px 12px}.set{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;border:0}.set legend{padding:0;color:var(--soft);margin-bottom:8px}button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:600}
 #air{margin:10px 0 0;padding:0;list-style:none;font-size:14px}#air li{margin:0;padding:8px 0;border-top:1px solid var(--line)}#air code{display:block;font:12px/1.45 ui-monospace,monospace;color:var(--soft);overflow-wrap:anywhere}
 section{margin:26px 16px 0;max-width:62ch}.two{display:grid}h2{font-size:19px;margin:0 0 6px}ol{margin:0;padding-inline-start:22px}li{margin:4px 0}p{margin:10px 0 0;color:var(--soft)}#err{margin:0 16px;color:var(--hot)}
 dialog{border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:var(--bg);color:var(--ink);overflow:auto}dialog[open]{display:flex;flex-direction:column}dialog>div:not(#card){padding:12px 16px;width:min(100%,62ch);align-self:center}dialog h2{margin:0 0 4px}dialog p{margin:0}dialog p+p{margin-top:4px}
@@ -42,7 +43,8 @@ dialog{border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-
 <li><b>Pick a number:</b> press "Set up as new" on Sam, then Change. Try the number that Max or Alex has: the Hail finds out that it is taken.</li>
 <li><b>Jammer:</b> block 15 of the 50 channels and send a text.</li>
 <li><b>Standby:</b> press Power on Sam and wait for his screen to go dark, then text him from Alex. The text wakes him in about 10 seconds.</li>
-<li><b>Map:</b> turn on Walk for Alex and watch him move on Max's map.</li></ol></section>
+<li><b>Map:</b> turn on Walk for Alex and watch him move on Max's map. Tap the round button with the dot until the map turns with Max.</li>
+<li><b>Find a friend:</b> on Max, open Friends, then Alex, and tap Find them. Turn Max until the arrow points up, then hold Walk ahead. It beeps faster and higher on the way. On an Android phone you can also turn the phone itself.</li></ol></section>
 <section><h2>Radio</h2>
 <fieldset class="set" id="links"><legend>Who can hear each other</legend></fieldset>
 <fieldset class="set" id="jam"><legend>Jammer</legend></fieldset>
@@ -56,7 +58,7 @@ dialog{border:0;padding:0;margin:0;width:100vw;max-width:none;height:100dvh;max-
 <script>
 const WASM="@@WASM@@";
 const VOICE="@@VOICE@@";
-{const $=s=>document.querySelector(s),row=$('#row'),nav=$('nav'),names=['Max','Alex','Sam'],W=320,H=480,cv=[],cx=[],im=[],walk=[0,0,0],bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+{const $=s=>document.querySelector(s),row=$('#row'),nav=$('nav'),names=['Max','Alex','Sam'],W=320,H=480,cv=[],cx=[],im=[],walk=[0,0,0],spin=[0,0,0],go_=[0,0,0],bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const maps={12:[2105,1350,3,3],13:[4211,2701,3,3],14:[8423,5403,4,4],15:[16847,10808,6,5]},ctx={},home=[[52.0907,5.1214],[52.0951,5.1105],[52.0842,5.1290]];let ex,cur=0;const lamp=[85,85,85],raw=[];
 // sound
 const voice=Float32Array.from(bytes(VOICE),v=>{v=~v&255;const t=(((v&15)<<3)+132<<(v>>4&7))-132;return(v&128?-t:t)/32768});
@@ -71,12 +73,13 @@ $('#mic').onclick=async e=>{const b=e.currentTarget,say=t=>$('#micsays').textCon
  catch(x){say('This browser does not let the page use the microphone, so Talk plays a recorded sentence.')}};
 // the three Hails
 names.forEach((n,i)=>{const b=document.createElement('button');b.id='go'+i;b.textContent=n;b.setAttribute('aria-pressed',i==0);b.onclick=()=>row.scrollTo({left:i*row.clientWidth});nav.append(b);
- const u=document.createElement('div');u.className='unit';u.innerHTML=`<div class="case"><canvas id="screen${i}" width="320" height="480" aria-label="${n}'s messenger screen" role="img"></canvas><div class="dark">Standby. It listens three times a second for a call from a friend. Press Power to wake it.</div></div><div class="sw"><button class="talk" id="talk${i}">Hold to talk</button><button id="power${i}">Power</button><button id="walk${i}" aria-pressed="false">Walk: off</button><button class="wide" id="renew${i}">Set up as new</button></div>`;row.append(u);
+ const u=document.createElement('div');u.className='unit';u.innerHTML=`<div class="case"><canvas id="screen${i}" width="320" height="480" aria-label="${n}'s messenger screen" role="img"></canvas><div class="dark">Standby. It listens three times a second for a call from a friend. Press Power to wake it.</div></div><div class="sw"><button class="talk" id="talk${i}">Hold to talk</button><div class="wide go3"><button id="left${i}" aria-label="Turn left">↺ Turn</button><button id="ahead${i}">Walk ahead</button><button id="right${i}" aria-label="Turn right">Turn ↻</button></div><button id="power${i}">Power</button><button id="walk${i}" aria-pressed="false">Walk: off</button><button class="wide" id="renew${i}">Set up as new</button></div>`;row.append(u);
  const c=cv[i]=u.querySelector('canvas');cx[i]=c.getContext('2d');im[i]=cx[i].createImageData(W,H);{const q=raw[i]=document.createElement('canvas');q.width=W;q.height=H;q.x=q.getContext('2d')}
  const at=e=>{const r=c.getBoundingClientRect(),q=(v,m)=>Math.max(0,Math.min(m-1,Math.round(v)));return[q((e.clientX-r.left)*W/r.width,W),q((e.clientY-r.top)*H/r.height,H)]};let d=0;
  c.onpointerdown=e=>{if(!ex)return;wake();d=1;c.setPointerCapture(e.pointerId);ex.touch(i,0,...at(e))};c.onpointermove=e=>{if(d)ex.touch(i,1,...at(e))};c.onpointerup=c.onpointercancel=e=>{if(d){d=0;ex.touch(i,2,...at(e))}};
  const t=u.querySelector('.talk'),on=()=>{if(!ex||held>=0)return;wake();held=i;spoken=left=0;t.classList.add('on');ex.talk(i,1)},off=()=>{if(held!=i)return;held=-1;t.classList.remove('on');ex.talk(i,0)};
  t.onpointerdown=e=>{t.setPointerCapture(e.pointerId);on()};t.onpointerup=t.onpointercancel=t.onblur=off;t.oncontextmenu=e=>e.preventDefault();t.onkeydown=e=>{if((e.key==' '||e.key=='Enter')&&!e.repeat){e.preventDefault();on()}};t.onkeyup=e=>{if(e.key==' '||e.key=='Enter')off()};
+ for(const[k,v]of[['left',-1],['right',1],['ahead',0]]){const b=u.querySelector('#'+k+i),go=()=>{wake();if(v)spin[i]=v;else go_[i]=1;b.classList.add('on')},no=()=>{if(v)spin[i]=0;else go_[i]=0;b.classList.remove('on')};b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);go()};b.onpointerup=b.onpointercancel=b.onblur=no;b.oncontextmenu=e=>e.preventDefault();b.onkeydown=e=>{if((e.key==' '||e.key=='Enter')&&!e.repeat){e.preventDefault();go()}};b.onkeyup=no}
  u.querySelector('#power'+i).onclick=()=>ex?.power(i);
  u.querySelector('#renew'+i).onclick=()=>ex?.renew(i);
  u.querySelector('#walk'+i).onclick=e=>{walk[i]=walk[i]?0:1;e.target.textContent='Walk: '+(walk[i]?'on':'off');e.target.setAttribute('aria-pressed',!!walk[i])}});
@@ -109,9 +112,16 @@ function air(){const p=ex.packet(),v=new DataView(ex.memory.buffer,p,16),nr=v.ge
 function tile(z,x,y,to){const m=maps[z];if(!m||!ctx[z])return 0;x-=m[0];y-=m[1];if(x<0||y<0||x>=m[2]||y>=m[3])return 0;const p=ctx[z].getImageData(x*256,y*256,256,256).data,pal=new Uint16Array(ex.memory.buffer,to,256),o=new Uint8Array(ex.memory.buffer,to+512,65536),seen=new Map;
  for(let i=0,j=0;i<65536;i++,j+=4){const c=p[j]>>3<<11|p[j+1]>>2<<5|p[j+2]>>3;let k=seen.get(c);if(k===undefined){k=seen.size&255;seen.set(c,k);pal[k]=c}o[i]=k}return 1}
 const load=z=>new Promise((ok,no)=>{const g=new Image;g.onload=()=>{const c=document.createElement('canvas');c.width=g.width;c.height=g.height;(ctx[z]=c.getContext('2d',{willReadFrequently:true})).drawImage(g,0,0);ok()};g.onerror=()=>no(Error('map '+z));g.src=`map${z}.png`});
-let ang=[0,0,0],last=0,rest=0;
+let ang=[0,0,0],last=0,rest=0,north=null;
+// A phone knows which way it points: then the Hail on its screen does too
+addEventListener('deviceorientationabsolute',e=>{if(e.absolute&&e.alpha!=null&&matchMedia('(pointer:coarse)').matches){const r=Math.PI/180,a=e.alpha*r,b=(e.beta||0)*r,g=(e.gamma||0)*r,s=Math.sin,c=Math.cos;
+ // where the top edge and the back of the phone point to, as on the Hail
+ const x=-c(b)*s(a)-(c(a)*s(g)+s(a)*s(b)*c(g)),y=c(a)*c(b)-(s(a)*s(g)-c(a)*s(b)*c(g));if(x*x+y*y>.05)north=(Math.atan2(x,y)/r+360)%360}});
+function move(i,dt){if(spin[i]){ex.turn(i,ex.facing(i)+spin[i]*dt*.09);north=null}else if(north!=null&&i==cur)ex.turn(i,north);if(!go_[i])return;walk[i]&&$('#walk'+i).click();
+ const a=ex.latOf(i),o=ex.lonOf(i),k=111320,q=k*Math.cos(a*Math.PI/180);let near=1e9;for(let j=0;j<3;j++)if(j!=i)near=Math.min(near,Math.hypot((ex.latOf(j)-a)*k,(ex.lonOf(j)-o)*q));
+ const m=Math.max(1.5,Math.min(40,near/10))*dt/1000,w=ex.facing(i)*Math.PI/180;ex.place(i,a+m*Math.cos(w)/k,o+m*Math.sin(w)/q)}      // from far quicker than real, close by at a walk
 function frame(t){let dt=Math.min(250,t-last);last=t;rest+=dt;dt=rest-rest%5;rest-=dt;if(dt>0){sound(dt);ex.step(dt);air()}
- for(let i=0;i<3;i++){if(walk[i]){ang[i]+=dt/60000*2*Math.PI/1.6;ex.place(i,home[i][0]+.0042*Math.sin(ang[i]),home[i][1]+.007*(Math.cos(ang[i])-1))}
+ for(let i=0;i<3;i++){move(i,dt);{const b=ex.buzz(i);if(b&&i==cur&&navigator.userActivation?.hasBeenActive!==false)navigator.vibrate?.(b)}if(walk[i]){ang[i]+=dt/60000*2*Math.PI/1.6;ex.place(i,home[i][0]+.0042*Math.sin(ang[i]),home[i][1]+.007*(Math.cos(ang[i])-1))}
   const s=ex.state(i),k=cv[i].parentNode.classList;k.toggle('tx',!!(s&1));k.toggle('off',!!(s&2));k.toggle('torch',!!(s&16));const p=$('#power'+i),q=s&2?'Wake up':s&4?'Going to sleep':'Power';if(p.textContent!=q)p.textContent=q;
   {const l=ex.light(i);if(l!=lamp[i]){lamp[i]=l;cv[i].style.filter=`brightness(${.3+.7*l/85})`}}
   if(!(s&2)&&ex.draw(i)){const s=new Uint16Array(ex.memory.buffer,ex.pixels(i),W*H),d=im[i].data;for(let k=0,j=0;k<s.length;k++,j+=4){const c=s[k];d[j]=(c>>11)*255/31;d[j+1]=(c>>5&63)*255/63;d[j+2]=(c&31)*255/31;d[j+3]=255}raw[i].x.putImageData(im[i],0,0);show(i)}}

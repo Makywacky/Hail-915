@@ -150,9 +150,11 @@ class Node {
   void setFix(const Fix& f) { fix = f; }
   void lookNearby();
   // Range test: a small packet to one friend every few seconds, in FAR and LONG by turns, and what comes back. Walk away and see how far it goes
-  struct Trial { uint32_t who = 0, at = 0, startAt = 0; uint16_t seq = 0, sent[2] = {0}, got[2] = {0}; bool wait = false, longer = false, last = false; uint8_t row = 0; int16_t rssi = 0; } trial;      // [0] FAR, [1] LONG. row: how many were lost one after the other
+  struct Trial { uint32_t who = 0, at = 0, startAt = 0; uint16_t seq = 0, sent[2] = {0}, got[2] = {0}; bool wait = false, longer = false, last = false; uint8_t row = 0; int16_t rssi = 0; bool find = false, soft = false, softly = false; uint16_t n = 0; } trial;      // [0] FAR, [1] LONG. row: how many were lost one after the other
   struct Dot { int32_t lat, lon; uint8_t far, lng; } dots[150]; int nDots = 0;                    // where it worked. 0 not tried there, 1 lost, 2 arrived
-  bool trialStart(uint32_t number); void trialStop(); void trialDone(bool ok, int rssi);
+  // The same to find a friend: more often, and only how strong the answer is counts (find, n: how many came). soft: they are asked to answer with little power. softly: they were, for the last answer
+  uint32_t soughtBy = 0, soughtTill = 0, softTill = 0; bool sought() { return soughtBy && (int32_t)(soughtTill - t()) > 0; } bool soft() { return softTill && (int32_t)(softTill - t()) > 0; }      // the other side: who is looking for us
+  bool trialStart(uint32_t number, bool find = false); void trialStop(); void trialDone(bool ok, int rssi);
   Contact* find(uint32_t number);             // by what they are filed under
   Contact* findReal(uint32_t n) { Contact* best = nullptr; for (int i = 0; i < nContacts; i++) if (contacts[i].real == n && (!best || contacts[i].state > best->state)) best = &contacts[i]; return best; }      // by the number they have
   bool twin(const Contact& c) const { for (int i = 0; i < nContacts; i++) if (&contacts[i] != &c && contacts[i].real == c.real) return true; return false; }

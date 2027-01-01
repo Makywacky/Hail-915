@@ -29,6 +29,12 @@ void Gfx::line(float x0, float y0, float x1, float y1, float w, uint16_t c) {
   for (int j = ay; j <= by; j++) { int i0 = ax, i1 = bx; if (reach < W) { float m = x0 + (j + .5f - y0) * dx / dy; if (m - reach > i0) i0 = (int)(m - reach); if (m + reach < i1) i1 = (int)(m + reach) + 1; if (i1 > bx) i1 = bx; }
     for (int i = i0; i <= i1; i++) { float px_ = i + .5f - x0, py = j + .5f - y0, t = l > 0 ? (px_ * dx + py * dy) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; float a = px_ - t * dx, b = py - t * dy; dot(i, j, c, cover(w / 2 + .5f - sqrtf(a * a + b * b))); } }
 }
+void Gfx::arrow(float x, float y, float r, float deg, uint16_t c, float wide) {
+  float a = deg * .0174532925f, s = sinf(a), k = cosf(a); const float P[4][2] = {{0, -r}, {wide * r, .75f * r}, {0, .42f * r}, {-wide * r, .75f * r}}; float q[4][2]; for (int i = 0; i < 4; i++) { q[i][0] = x + P[i][0] * k - P[i][1] * s; q[i][1] = y + P[i][0] * s + P[i][1] * k; }
+  int a0 = (int)(x - r * 1.1f) - 1, a1 = (int)(x + r * 1.1f) + 1, b0 = (int)(y - r * 1.1f) - 1, b1 = (int)(y + r * 1.1f) + 1; if (a0 < cx0) a0 = cx0; if (a1 >= cx1) a1 = cx1 - 1; if (b0 < cy0) b0 = cy0; if (b1 >= cy1) b1 = cy1 - 1;
+  float n[2][3][3]; for (int h = 0; h < 2; h++) for (int e = 0; e < 3; e++) { static const int T[2][3] = {{0, 1, 2}, {0, 2, 3}}; const float *u = q[T[h][e]], *v = q[T[h][(e + 1) % 3]]; float dx = v[0] - u[0], dy = v[1] - u[1], l = sqrtf(dx * dx + dy * dy); n[h][e][0] = -dy / l; n[h][e][1] = dx / l; n[h][e][2] = -(n[h][e][0] * u[0] + n[h][e][1] * u[1]); }
+  for (int j = b0; j <= b1; j++) for (int i = a0; i <= a1; i++) { int most = 0; for (int h = 0; h < 2; h++) { float d = 9; for (int e = 0; e < 3; e++) { float v = n[h][e][0] * (i + .5f) + n[h][e][1] * (j + .5f) + n[h][e][2] + ((h == 0 && e == 2) || (h == 1 && e == 0) ? 1 : 0); if (v < d) d = v; } int v = cover(d + .5f); if (v > most) most = v; } dot(i, j, c, most); }
+}
 int nextChar(const char*& s) {
   uint8_t c = *s; if (!c) return -1; s++; int u = c;
   if (c >= 0xF0) u = '?'; else if (c >= 0xE0) u = '?'; else if (c >= 0xC0) u = (c & 31) << 6 | (*s & 63); else if (c >= 0x80) u = '?';

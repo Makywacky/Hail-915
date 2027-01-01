@@ -15,6 +15,7 @@ struct Gfx {
   void round(int x, int y, int w, int h, int r, uint16_t c);
   void disc(float x, float y, float r, uint16_t c);
   void line(float x0, float y0, float x1, float y1, float w, uint16_t c);
+  void arrow(float x, float y, float r, float deg, uint16_t c, float wide = .62f);      // a pointer like on a map, its tip r from the middle, deg clockwise from up
   int text(int x, int y, const char* s, const Font& f, uint16_t c, int maxw = 9999);   // y = top. Returns the end x
 };
 inline uint16_t mix(uint16_t a, uint16_t b, int k) {      // k of 32 parts b
