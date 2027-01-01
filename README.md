@@ -12,7 +12,7 @@ The name: to hail someone is to call out to them, and the radio works around 915
 
 | Part | State |
 | --- | --- |
-| Circuit board (v18, draft 14) | Laid out and checked by computer, never built. See [`hardware/`](hardware/) |
+| Circuit board (v18, draft 15) | Laid out and checked by computer, never built. See [`hardware/`](hardware/) |
 | Case (v10) | Drawn and checked in 3D, never printed |
 | Software (v17) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | Between friends: texts, voice, live positions. Our own design, **not checked by an expert**. See [what it hides](firmware/README.md#encryption) |
@@ -43,17 +43,17 @@ Encrypted between friends since v13, with labels on the air that change every 15
 | Processor | ESP32-S3-WROOM-1, 16 MB flash, 8 MB PSRAM |
 | Radio | EBYTE E32-900M30S (SX1276, up to 1 W, 902 to 928 MHz) |
 | Screen | bare 4 inch panel, ILI9488, 320 x 480, resistive touch that works with gloves. microSD slot on the board |
-| GPS | ATGM336H |
+| GPS | u-blox MAX-M10S with an 18 x 18 mm antenna |
 | Sound | NS4168 amplifier, T3902 microphone |
 | Power | swappable BL-5C battery, about 1000 mAh, USB-C charging |
 
 Size: 65 x 112.6 x 11.1 mm. The board has four copper layers and is 1.0 mm thick.
 
-![Board v18 in case v13: front, back, battery bay, inside](docs/hail-915-v18.png)
+![Board v18 in case v14: front, back, battery bay, inside](docs/hail-915-v18.png)
 
 ## What is in here
 
-- [`hardware/`](hardware/): the current board v18 and case v13, with [parts and prices](hardware/v18-draft14/PARTS.md) and a [build guide with pictures](hardware/v18-draft14/BUILD-GUIDE.md)
+- [`hardware/`](hardware/): the current board v18 and case v14, with [parts and prices](hardware/v18-draft15/PARTS.md) and a [build guide with pictures](hardware/v18-draft15/BUILD-GUIDE.md)
 - Board v17 is replaced. Its files are still in `hardware/`, with [`PARTS.md`](PARTS.md) and the [old build guide](hardware/README-v17.md)
 - `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md). Scripts that measure it on simulated radios are in [`firmware/tools/sim/`](firmware/tools/sim/)
 - `docs/`: the project page and browser demo

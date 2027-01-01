@@ -1,6 +1,6 @@
 # Parts list for board v17 (replaced)
 
-The current list, for board v18, is [here](hardware/v18-draft14/PARTS.md).
+The current list, for board v18, is [here](hardware/v18-draft15/PARTS.md).
 
 For **two** messengers with the v17 board. Prices are in Canadian dollars, before tax and most shipping. "Seen" was a live listing in December 2026, "guess" is an estimate.
 
