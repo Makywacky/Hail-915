@@ -13,7 +13,7 @@ class H:
         for _ in range(100):
             if os.path.exists(f'{A}ctl{i}'): break
             time.sleep(.05)
-        s.gps=gps
+        s.gps=gps; s.hz=getattr(s,'hz',1)      # positions a second
         if gps: threading.Thread(target=s.feed,daemon=True).start()
     def feed(s):
         q=socket.socket(socket.AF_UNIX); 
@@ -21,9 +21,9 @@ class H:
             try: q.connect(f'{A}gps{s.i}'); break
             except OSError: time.sleep(.1)
         while s.p.poll() is None:
-            now=time.time(); time.sleep(1-now%1+.12); t=time.gmtime(time.time()); la,lo,kn,co,good=(*s.gps,0.1,'','A')[:5] if len(s.gps)==2 else (*s.gps,'A')[:5]      # also (lat, lon, knots, course) and a fifth: 'V' for no position
+            w=1/s.hz; lag=.12 if s.hz==1 else .05; now=time.time()-lag; time.sleep(w-now%w); tick=round((time.time()-lag)/w)*w; t=time.gmtime(tick+.001); la,lo,kn,co,good=(*s.gps,0.1,'','A')[:5] if len(s.gps)==2 else (*s.gps,'A')[:5]      # also (lat, lon, knots, course) and a fifth: 'V' for no position
             f=lambda v,w: '%0*d%07.4f'%(w,int(abs(v)),(abs(v)%1)*60)
-            hms=time.strftime('%H%M%S.00',t); dmy=time.strftime('%d%m%y',t); ns='N' if la>=0 else 'S'; ew='E' if lo>=0 else 'W'; o=''
+            hms=time.strftime('%H%M%S',t)+'.%02d'%round(tick%1*100%100); dmy=time.strftime('%d%m%y',t); ns='N' if la>=0 else 'S'; ew='E' if lo>=0 else 'W'; o=''
             for b in (f'GNRMC,{hms},{good},{f(la,2)},{ns},{f(lo,3)},{ew},{kn:.2f},{co},{dmy},,,A',f'GNGGA,{hms},{f(la,2)},{ns},{f(lo,3)},{ew},1,09,1.0,100.0,M,,,,'):
                 c=0
                 for x in b: c^=ord(x)

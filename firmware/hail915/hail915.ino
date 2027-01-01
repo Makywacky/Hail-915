@@ -11,6 +11,7 @@
 #include "src/board/radio.h"
 #include "src/board/screen.h"
 #include "src/board/sensor.h"
+#include "src/board/ublox.h"
 #include "src/core/motion.h"
 #include "src/core/steady.h"
 #include "src/board/gps.h"
@@ -90,12 +91,12 @@ void Machine::play(uint32_t number, uint16_t seq) {
 char news[40] = {0}; uint32_t newsAt = 0;
 void tellUser(const char* s) { strlcpy(news, s, sizeof news); newsAt = millis(); machine.buzz(); }
 #if BOARD >= 18
-Sensor sensor; Lift lift; Steady steady;      // glance: lit because it was picked up, nobody has touched it yet
+Sensor sensor; Lift lift; Steady steady; Ublox ublox;      // glance: lit because it was picked up, nobody has touched it yet
 #endif
 // The light on the back of board v18. It stays on when the screen goes dark, until half an hour after the last touch, unless the battery is nearly empty.
 void motionOn() {
 #if BOARD >= 18
-  if (sensor.begin()) { lift = Lift(); steady.slept(); }
+  ublox.power(); if (sensor.begin()) { lift = Lift(); steady.slept(); }
 #endif
 }
 void pickedUp(uint32_t now) {
@@ -181,6 +182,9 @@ void check(uint32_t now) {
 #endif
     snprintf(s, sizeof s, "%lu MB", (unsigned long)(sdOk ? SD.cardSize() >> 20 : 0)); say("memory card", sdOk, sdOk ? s : "");
     snprintf(s, sizeof s, "%lu characters, %d satellites, %s", (unsigned long)gpsBytes, gps.sats, gps.ok ? "position found" : "no position yet"); say("GPS", gpsBytes > 0, gpsBytes ? s : "");
+#if BOARD >= 18
+    Serial.printf("  GPS chip    %s\n", ublox.found ? "u-blox, ten positions a second" : "no u-blox chip on the wires, so the older module (before draft 15)");
+#endif
   } else Serial.println("  screen, card and GPS are switched off in standby. Press the power button and try again");
   say("sound", sound.ready); if (bt.connected) snprintf(s, sizeof s, "a phone is connected, %d dBm%s", bt.rssi, bt.far ? ", long distance mode" : ""); else snprintf(s, sizeof s, "waiting for a phone"); say("Bluetooth", bt.up, bt.up ? s : "");
   Serial.printf("  battery     %.2f V, about %d%%, USB power %s\n  buttons     power %s, talk %s\n  memory      %lu kB free (at least %lu so far, largest piece %lu), %lu kB large memory free, stacks at least %u and %u bytes free\n  running     %lu s\n", volts, ui->battery, digitalRead(PIN_VBUS) ? "yes" : "no", digitalRead(PIN_POWER) ? "up" : "PRESSED", digitalRead(PIN_TALK) ? "up" : "PRESSED", (unsigned long)ESP.getFreeHeap() / 1024, (unsigned long)ESP.getMinFreeHeap() / 1024, (unsigned long)ESP.getMaxAllocHeap() / 1024, (unsigned long)ESP.getFreePsram() / 1024, (unsigned)uxTaskGetStackHighWaterMark(nullptr), radio.task ? (unsigned)uxTaskGetStackHighWaterMark(radio.task) : 0u, (unsigned long)now / 1000);
@@ -225,9 +229,13 @@ void setup() {
 }
 
 // The time line arrives a little after the second it names. The least delayed of the last 16 is the best one.
-// GPS_LAG is a guess at that smallest delay. It is the same in every Hail, so an error in it does not matter between them.
+// GPS_LAG is a guess at that smallest delay. It is the same in every Hail with the same GPS chip, so an error in it does not matter between them. The u-blox chip is much quicker (also a guess).
 void gpsClock() {
-  static constexpr int GPS_LAG = 350; static int64_t s[16]; static int n = 0; static uint32_t last = 0; uint32_t at = millis(); if (at - last > 5000) n = 0; last = at; s[n++ % 16] = (int64_t)gps.epoch * 1000 - at; if (n < 3) return;
+  int GPS_LAG = 350; static int64_t s[16];
+#if BOARD >= 18
+  if (ublox.found) GPS_LAG = 70;
+#endif
+  static int n = 0; static uint32_t last = 0; uint32_t at = millis(); if (at - last > 5000) n = 0; last = at; s[n++ % 16] = (int64_t)gps.epoch * 1000 - at; if (n < 3) return;
   int64_t best = s[0]; for (int i = 1; i < min(n, 16); i++) best = max(best, s[i]);
   radio.with([&](hop::Link& l) { l.gpsTime(at, (uint64_t)(best + at + GPS_LAG)); });
 }
@@ -274,13 +282,17 @@ void loop() {
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
     if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else { memcpy(l.ackTag, node->answerTag, 2); l.ackSealed = node->answerSealed; l.offer(buf, n, hop::Speed(node->mode), node->answer, node->twice); } } });
   while (Serial1.available()) if (gpsBytes++, gps.feed(Serial1.read())) {
-    if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh);
+    if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch && !gps.ms) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh);
 #if BOARD >= 18
-    if (sensor.ok) { f.ok = steady.gps(now, gps.ok, gps.lat, gps.lon, gps.kmh, gps.course, gps.hdop); if (f.ok) { f.lat = steady.lat(); f.lon = steady.lon(); if (steady.lost || (steady.rides < 3 && !steady.walking(now))) f.kmh = 0; } if (steady.lost && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f.ok = false; ui->bySteps = f.ok && steady.lost; }
+    if (sensor.ok) { f.ok = steady.gps(now, gps.ok, gps.lat, gps.lon, gps.kmh, gps.course, gps.hdop); if (f.ok) { f.lat = steady.lat(); f.lon = steady.lon(); if (steady.lost || (steady.rides < 3 && steady.drift <= .5f && !steady.walking(now))) f.kmh = 0; } if (steady.lost && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f.ok = false; ui->bySteps = f.ok && steady.lost; }
 #endif
     f.battery = ui->battery; static msg::Fix shown; if (!f.ok && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f = node->fix; node->setFix(f); ui->satellites = gps.sats;
     if (f.ok != shown.ok || msg::metres(f, shown) > 5) { shown = f; node->changed++; }
+    if (awake) ui->moved();
   }
+#if BOARD >= 18
+  if (partsOn) ublox.loop(now, gps.lines);
+#endif
   if (node->fix.ok && now - gpsAt > 10000 && !(phone->phoneFix.ok && now - phone->phoneFixAt < 60000)) { node->fix.ok = false; node->changed++; }
   static uint32_t placeAt = 0; bool lent = phone->phoneFix.ok && now - phone->phoneFixAt < 60000;                  // no GPS here: use the phone's position
   if (lent && !gps.ok && placeAt != phone->phoneFixAt) { placeAt = phone->phoneFixAt; msg::Fix f = phone->phoneFix; f.battery = ui->battery; node->setFix(f); node->changed++; }

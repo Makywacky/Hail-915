@@ -114,7 +114,7 @@ static void spWrite(void *o, hwaddr a, uint64_t v, unsigned n) {
 /* ---------- I2C and the touch chip */
 static uint32_t ic[128]; static uint8_t txf[64], rxf[64]; static int ntx, atx, nrx, arx, dev, i2ptr; static bool wantAddr; static uint32_t raw; static qemu_irq icIrq; static int tx_ = -1, ty_;
 static void icUpdate(void) { qemu_set_irq(icIrq, (raw & ic[0x28 / 4]) != 0); }
-static bool there(int d) { return pin(PER_EN) ? false : d == (board >= 18 ? 0x48 : 0x38) || (d == 0x6A && board >= 18 && !getenv("HAIL_NO_MOTION")); }
+static bool there(int d) { return pin(PER_EN) ? false : d == (board >= 18 ? 0x48 : 0x38) || (d == 0x6A && board >= 18 && !getenv("HAIL_NO_MOTION")) || (d == 0x42 && board >= 18 && !getenv("HAIL_OLD_GPS")); }
 static int acc[3] = {0, 0, -1000}, walk_; static uint64_t took;      /* the motion sensor, in thousandths of a g */
 static uint8_t touchRead(int k) {
     if (dev == 0x6A) { int r = i2ptr + k; if (r == 0x0F) return 0x6A; uint64_t all = NOW() / 19230769 * 6; if (all - took > 2040) took = all - 2040;      /* its queue: 52 times a second three of turning, three of acceleration */ if (r == 0x3A) return all - took; if (r == 0x3B) return (all - took) >> 8 & 7; if (r == 0x3C) return took % 6; if (r == 0x3D) return 0;
@@ -123,10 +123,14 @@ static uint8_t touchRead(int k) {
     if (board >= 18) { int v = 0, c = i2ptr & 0xF0; if (tx_ >= 0) v = c == 0xC0 ? tx_ * 11 + 200 : c == 0xD0 ? ty_ * 7 + 300 : c == 0xE0 ? 900 : 0; return k ? v << 4 : v >> 4; }
     int r = (i2ptr + k) & 255; return r == 2 ? tx_ >= 0 : r == 3 ? tx_ >> 8 & 15 : r == 4 ? tx_ : r == 5 ? ty_ >> 8 & 15 : r == 6 ? ty_ : 0;
 }
+/* the u-blox GPS chip: says what it is set to (HAIL_GPS names the file) */
+static uint8_t ub[256]; static int ubN;
+static void ubDone(void) { const char *f = getenv("HAIL_GPS"); FILE *o = f && ubN ? fopen(f, "a") : NULL; if (o) { uint8_t x = 0, y = 0; for (int i = 2; i < ubN - 2; i++) y += x += ub[i]; fprintf(o, "%d bytes, %s:", ubN, ubN > 8 && ub[0] == 0xB5 && ub[1] == 0x62 && ub[2] == 6 && ub[3] == 0x8A && (ub[4] | ub[5] << 8) == ubN - 8 && x == ub[ubN - 2] && y == ub[ubN - 1] ? "good" : "BAD");
+    for (int i = 10; i + 4 < ubN - 2;) { uint32_t k = ldl_le_p(ub + i), v = 0; int n = (int[]){0, 1, 1, 2, 4, 8, 0, 0}[k >> 28 & 7]; i += 4; for (int j = 0; j < n && j < 4; j++) v |= (uint32_t)ub[i + j] << 8 * j; i += n; fprintf(o, " %08x=%u", k, v); } fputc('\n', o); fclose(o); } ubN = 0; }
 static int rdAt; static void icGo(void) {
     for (int i = 0; i < 8; i++) { uint32_t c = ic[0x58 / 4 + i]; int op = c >> 11 & 7, n = c & 255; ic[0x58 / 4 + i] |= 1u << 31;
-        if (op == 6) wantAddr = true; else if (op == 1) { bool ok = true; for (int j = 0; j < n; j++) { uint8_t b = atx < ntx ? txf[atx++] : 0; if (wantAddr) { wantAddr = false; dev = b >> 1; rdAt = 0; ok = there(dev); if (!ok) break; } else i2ptr = b; } if (!ok && c >> 8 & 1) { raw |= 1 << 10; ntx = atx = 0; raw |= 1 << 7; icUpdate(); return; } }
-        else if (op == 3) { for (int j = 0; j < n; j++) if (nrx < 64) rxf[nrx++] = touchRead(rdAt++); } else if (op == 2) { raw |= 1 << 7; break; } else if (op == 4) { raw |= 1 << 3; break; } }
+        if (op == 6) wantAddr = true; else if (op == 1) { bool ok = true; for (int j = 0; j < n; j++) { uint8_t b = atx < ntx ? txf[atx++] : 0; if (wantAddr) { wantAddr = false; dev = b >> 1; rdAt = 0; ok = there(dev); if (!ok) break; } else if (dev == 0x42) { if (ubN < 256) ub[ubN++] = b; } else i2ptr = b; } if (!ok && c >> 8 & 1) { raw |= 1 << 10; ntx = atx = 0; raw |= 1 << 7; icUpdate(); return; } }
+        else if (op == 3) { for (int j = 0; j < n; j++) if (nrx < 64) rxf[nrx++] = touchRead(rdAt++); } else if (op == 2) { ubDone(); raw |= 1 << 7; break; } else if (op == 4) { raw |= 1 << 3; break; } }
     if (atx >= ntx) atx = ntx = 0; icUpdate();
 }
 static uint64_t icRead(void *o, hwaddr a, unsigned n) { switch (a) { case 8: return (nrx - arx) << 8 | (ntx - atx) << 18; case 0x1C: { uint8_t v = arx < nrx ? rxf[arx++] : 0; if (arx >= nrx) arx = nrx = 0; return v; } case 0x20: return raw; case 0x2C: return raw & ic[0x28 / 4]; } return a / 4 < 128 ? ic[a / 4] : 0; }

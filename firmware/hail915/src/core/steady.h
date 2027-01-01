@@ -11,7 +11,7 @@ struct Steady {
   float yaw = 0, bias = 0, calm = 0; uint32_t calmAt = 0; float agreed = 0; uint32_t courseAt = 0;      // yaw: where the way leads, degrees clockwise from north. agreed: 0 to 1, how well it follows the course of GPS
   float len = .7f; uint32_t lenSteps = 0; float lenWay = 0;                                    // metres in a step, learned from GPS
   // --- where we are
-  bool have = false, lost = false; double lat0 = 0, lon0 = 0; float kx = 1, x = 0, y = 0, farX = 0, farY = 0; int still = 0, rides = 0, far = 0; uint32_t fixAt = 0, walkedAt = 0, restAt = 0, doneSteps = 0;
+  bool have = false, lost = false; double lat0 = 0, lon0 = 0; float kx = 1, x = 0, y = 0, farX = 0, farY = 0; float still = 0, rides = 0, far = 0; float ve = 0, vn = 0, drift = 0; uint32_t fixAt = 0, walkedAt = 0, restAt = 0, doneSteps = 0;
   static float turn(float a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a; }
 
   // 52 times a second. Acceleration in g, turning in degrees a second
@@ -34,21 +34,24 @@ struct Steady {
   void carry(uint32_t now) {                                // on by the steps since last time
     uint32_t k = steps - doneSteps; doneSteps = steps; if (!k) return; walkedAt = now; still = 0; if (agreed < .5f || rides >= 3) return; float d = k * len; x += d * sinf(yaw * RAD); y += d * cosf(yaw * RAD);
   }
-  // Once a second, with what GPS says. hdop: how well the satellites stand, 1 is good. Returns whether there is a position
+  // With every position of GPS, one or ten a second: what it does goes by the time since the last one (r, in seconds). hdop: how well the satellites stand, 1 is good. Returns whether there is a position
   bool gps(uint32_t now, bool ok, int32_t lat, int32_t lon, float kmh, float course, float hdop) {
-    if (!ok) return gone(now); double la = lat / 1e7, lo = lon / 1e7; uint32_t dt = now - fixAt; lost = false;
+    if (!ok) return gone(now); double la = lat / 1e7, lo = lon / 1e7; uint32_t dt = now - fixAt; float r = dt > 800 ? 1 : dt / 1000.f; lost = false;
     if (!have || dt > 1200000 || fabs(la - lat0) > .3 || fabs(lo - lon0) > .3) { lat0 = la; lon0 = lo; kx = cos(la * RAD); x = y = 0; have = true; still = far = 0; fixAt = now; doneSteps = steps; return true; }
     float gx = (float)((lo - lon0) * 111320) * kx, gy = (float)((la - lat0) * 111320); fixAt = now; if (!(hdop >= 1)) hdop = 1; if (hdop > 6) hdop = 6;
-    uint32_t k = steps - doneSteps; bool walk = walking(now), fast = kmh > 9 || (kmh > 4 && !walk && hdop < 3); rides = fast ? rides < 6 ? rides + 1 : 6 : rides ? rides - 1 : 0;
+    uint32_t k = steps - doneSteps; bool walk = walking(now), fast = kmh > 9 || (kmh > 4 && !walk && hdop < 3); rides = fast ? fminf(rides + r, 6) : fmaxf(rides - r, 0);
     // the way GPS says we go sets the direction right, a little every second, and shows the error of the gyroscope
-    if (walk && course >= 0 && kmh > 2.2f && kmh < 9 && hdop < 4) { float e = turn(course - yaw); if (agreed < .05f) { yaw = course; agreed = .1f; } else { yaw = turn(yaw + e * .12f); if (fabsf(e) < 60) bias += e * .0025f; if (bias > 15) bias = 15; if (bias < -15) bias = -15; agreed += ((fabsf(e) < 50) - agreed) * .12f; } courseAt = now;
-      if (k && dt < 2500 && fabsf(e) < 50) { lenSteps += k; lenWay += kmh / 3.6f * dt / 1000; if (lenSteps >= 20) { float l = lenWay / lenSteps; if (l > .35f && l < 1.3f) len += (l - len) * .3f; lenSteps = 0; lenWay = 0; } } }
+    if (walk && course >= 0 && kmh > 2.2f && kmh < 9 && hdop < 4) { float e = turn(course - yaw); if (agreed < .05f) { yaw = course; agreed = .1f; } else { yaw = turn(yaw + e * .12f * r); if (fabsf(e) < 60) bias += e * .0025f * r; if (bias > 15) bias = 15; if (bias < -15) bias = -15; agreed += ((fabsf(e) < 50) - agreed) * .12f * r; } courseAt = now;
+      if (dt < 2500 && fabsf(e) < 50) { lenSteps += k; lenWay += kmh / 3.6f * dt / 1000; if (lenSteps >= 20) { float l = lenWay / lenSteps; if (l > .35f && l < 1.3f) len += (l - len) * .3f; lenSteps = 0; lenWay = 0; } } }
+    if (course >= 0 || kmh < .5f) { float c = course * RAD, v = course < 0 ? 0 : kmh / 3.6f, q = r * .1f; ve += (v * sinf(c) - ve) * q; vn += (v * cosf(c) - vn) * q; } drift = sqrtf(ve * ve + vn * vn);
     carry(now); float dx = gx - x, dy = gy - y, off = sqrtf(dx * dx + dy * dy);
     if (rides >= 3) { x = gx; y = gy; still = far = 0; return true; }
-    if (walk || k || now - walkedAt < 3000) { still = 0; float g = agreed > .5f ? .12f : .5f; g /= hdop; if (off > 30) g = far++ > 5 ? .5f : g * .5f; else far = 0; x += dx * g; y += dy * g; return true; }
+    if (walk || k || now - walkedAt < 3000) { still = 0; float g = agreed > .5f ? .12f : .5f; g /= hdop; if (off > 30) g = far > 5 ? .5f : g * .5f, far += r; else far = 0; g *= r; x += dx * g; y += dy * g; return true; }
+    // no steps, but moving the same way for a while: a boat that drifts
+    if (drift > .5f) { still = far = 0; x += dx * .4f * r; y += dy * .4f * r; return true; }
     // standing: the middle of what GPS said since then. Only when it stays away for long were we wrong
-    if (still < 60) still++; if (off > 25 * hdop) { if (!far || fabsf(gx - farX) + fabsf(gy - farY) > 20) { far = 1; farX = gx; farY = gy; } if (++far > 15) { x = gx; y = gy; far = 0; still = 1; } return true; }
-    far = 0; float g = 1.f / (still + 12); x += dx * g; y += dy * g; return true;
+    if (still < 60) still += r; if (off > 25 * hdop) { if (far == 0 || fabsf(gx - farX) + fabsf(gy - farY) > 20) { far = r; farX = gx; farY = gy; } if ((far += r) > 15) { x = gx; y = gy; far = 0; still = 1; } return true; }
+    far = 0; float g = r / (still + 12); x += dx * g; y += dy * g; return true;
   }
   bool gone(uint32_t now) {                                  // no GPS at the moment
     if (!have || !any || now - sampleAt > 2000 || rides >= 3) { doneSteps = steps; return lost = false; } bool walk = steps != doneSteps || now - walkedAt < 3000;
@@ -56,5 +59,5 @@ struct Steady {
     carry(now); return true;
   }
   int32_t lat() const { return (int32_t)lround((lat0 + y / 111320) * 1e7); } int32_t lon() const { return (int32_t)lround((lon0 + x / 111320 / kx) * 1e7); }
-  void slept() { any = up = false; row = 0; agreed = 0; have = lost = false; }      // the sensor had no power
+  void slept() { any = up = false; row = 0; agreed = 0; have = lost = false; ve = vn = drift = 0; }      // the sensor had no power
 };

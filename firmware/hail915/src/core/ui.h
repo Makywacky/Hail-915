@@ -34,6 +34,7 @@ struct Ui {
   int waiting() const { int n = 0; for (int i = 0; i < me.nContacts; i++) n += me.contacts[i].unread + (me.contacts[i].state == msg::ASKS_ME); return n; }       // unread texts and requests
   bool unseen = false;                                   // a text switched the screen on: it does not count as read until someone touches the Hail
   uint32_t talkTo() const { return page == CHAT || page == CONTACT || page == QUICKP ? who : lastTalk; } uint32_t lastTalk = 0;    // whom the Talk button is for
+  void moved() { if (page == MAP && me.fix.ok) { double m = 156543 * cos(me.fix.lat * 1.745e-9) / (1 << mz); msg::Fix f; f.ok = true; f.lat = drawnLat; f.lon = drawnLon; if (msg::metres(me.fix, f) > m) { drawnLat = me.fix.lat; drawnLon = me.fix.lon; dirty = true; } } } int32_t drawnLat = 0, drawnLon = 0;      // on the map every dot counts
   void mapsChanged() { for (Slot& s : slot) { s.ok = false; s.z = -1; s.used = 0; } for (Miss& m : miss) m.z = -1; dirty = true; }      // new tiles on the card
   void ownNumber(); void keypad(); void goTo(double lat, double lon, int zoom);           // map start position
  private:
