@@ -1,6 +1,6 @@
 # Hail 915 hardware: board v18 and case v14
 
-**Current design:** board v18 draft 15 and case v14. Checked by computer, **never built**. Order the smallest batch first.
+**Current design:** board v18 draft 16 and case v14. Checked by computer, **never built**. Order the smallest batch first.
 
 ![Case v14: front, back, battery bay, inside](case-v14/hail-915-case-v14.png)
 
@@ -8,13 +8,13 @@
 
 | Folder or file | For |
 | --- | --- |
-| [`v18-draft15/`](v18-draft15/) | the board: overview, KiCad files, circuit as PDF, 3D model |
-| [`v18-draft15/factory-files/`](v18-draft15/factory-files/) | gerbers, parts list and placement for JLCPCB |
-| [`v18-draft15/PARTS.md`](v18-draft15/PARTS.md), [`QUOTE.md`](v18-draft15/QUOTE.md), [`BUILD-GUIDE.md`](v18-draft15/BUILD-GUIDE.md), [`FIRST-POWER-UP.md`](v18-draft15/FIRST-POWER-UP.md) | what to buy, what the board costs, how to build it with a picture for each step, and how to test it |
-| [`v18-draft15-checks/`](v18-draft15-checks/CHECKS.md) | proof that the factory files match the circuit, and what only a real board can show |
+| [`v18-draft16/`](v18-draft16/) | the board: overview, KiCad files, circuit as PDF, 3D model |
+| [`v18-draft16/factory-files/`](v18-draft16/factory-files/) | gerbers, parts list and placement for JLCPCB |
+| [`v18-draft16/PARTS.md`](v18-draft16/PARTS.md), [`QUOTE.md`](v18-draft16/QUOTE.md), [`BUILD-GUIDE.md`](v18-draft16/BUILD-GUIDE.md), [`FIRST-POWER-UP.md`](v18-draft16/FIRST-POWER-UP.md) | what to buy, what the board costs, how to build it with a picture for each step, and how to test it |
+| [`v18-draft16-checks/`](v18-draft16-checks/CHECKS.md) | proof that the factory files match the circuit, and what only a real board can show |
 | [`case-v14/`](case-v14/) | the case: STEP to edit, print files, and [what a new case must respect](case-v14/NEW-CASE-RULES.md) |
 
-The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft15/README.md#measured-gaps).
+The motor and the GPS antenna fit beside the radio in this version. The measured gaps are in the [overview](v18-draft16/README.md#measured-gaps).
 
 **Older, replaced:** board v17 (files in this folder and `order/`, [its build guide](README-v17.md)), `v18-draft7/` and `case-v9-draft/`.
 
@@ -49,7 +49,7 @@ When the battery falls to about 3.05 V, the board cuts the power to everything b
 - **Off with the Power button** is deep sleep: radio in sleep mode, RXEN and TXEN low, peripherals off. About 0.1 mA. At about 3.05 V the board cuts the power itself, without warning the software, so save as you go.
 - Before switching the peripherals off, set every pin that goes to them low or floating.
 - Hold the button on the left side (Talk) and tap Reset for update mode, also when the two buttons are swapped for right-hand use.
-- The radio has no reset line (it resets itself at power-up). Use DIO1 for the hop signal. The touch chip is an NS2009 at I2C address 0x48. Its interrupt line is not connected. From draft 15 the GPS is a u-blox MAX-M10S, set up over I2C at address 0x42. The motion sensor LSM6DS3TR-C (draft 14 and later) is on the same wires at 0x6A, also without an interrupt line.
+- The radio has no reset line (it resets itself at power-up). Use DIO1 for the hop signal. The touch chip is an NS2009 at I2C address 0x48. Its interrupt line is not connected. From draft 15 the GPS is a u-blox MAX-M10S, set up over I2C at address 0x42. From draft 16 the compass MMC5983MA is on the same wires at 0x30. The motion sensor LSM6DS3TR-C (draft 14 and later) is on the same wires at 0x6A, also without an interrupt line.
 - **Flashlight:** GPIO15 high. Keep the 5 V booster (GPIO5) on with it, otherwise the LED is only dim. Off before deep sleep and while the radio sends.
 - Full 1 W in Canada is for hopping over 50 or more channels in 902 to 928 MHz (RSS-247). The anti-jam hopping needs that anyway.
 
