@@ -91,7 +91,7 @@ Behind the GPS antenna there is only 0.8 mm of air and the plastic back. It look
 - Out of 100 other layouts tried, none was better by more than about 1 C or 5 milliohm.
 
 ## Not proven yet
-1. That the outer contact of the bought BL-5C is plus, as its label shows, and that its contacts sit where the springs press: 4.35 and 10.6 mm from its edge.
+1. That the bought BL-5C copy matches the standard. The springs press 4.35 and 10.6 mm from its edge. A published printed holder ([HexRx](https://github.com/HexRx/nokia_bl5c_battery_holder)) uses 4.4 and 10.6 mm. A published connector board ([will127534](https://github.com/will127534/BL-5C-Battery-Breakout-Board)) has its contacts about 0.5 mm further in and also has plus on the outer contact.
 2. The door catches in resin. Tough or ABS-like resin is safer than the standard one.
 3. The bend of the screen ribbon, and the ribbon of the screen that arrives (check pins 5, 16, 37 = ground).
 4. Bluetooth range behind the screen.
