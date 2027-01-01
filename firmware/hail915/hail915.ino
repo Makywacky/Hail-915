@@ -105,7 +105,7 @@ void motionOn() {
 }
 void pickedUp(uint32_t now) {
 #if BOARD >= 18
-  if (partsOn && sensor.ok && magnet.loop(now, radio.sending || machine.vibOff)) { float r[3] = {magnet.x, magnet.y, magnet.z}; compass.field(now, r, true, steady); }
+  if (partsOn && sensor.ok && magnet.loop(now, radio.sending || machine.vibOff)) { float r[3] = {magnet.x, magnet.y, magnet.z}; compass.field(now, r, true, steady); steady.compass(now, compass.goodAt == now ? compass.facing(now, steady) : -1); }
   if (ui->wantTurn) { ui->wantTurn = false; if (compass.turning) compass.stop(); else if (magnet.ok && sensor.ok) compass.begin(); node->changed++; } if (compass.turning && awake) usedAt = now;
   if (compass.fresh) { compass.fresh = false; keeper.put(Keeper::MAGNET, &compass.own, sizeof compass.own); node->changed++; }
   { int t = compass.turning ? compass.done : -1; uint8_t c = !magnet.ok || !sensor.ok ? 0 : !compass.own.ok() ? 1 : compass.odd ? 3 : 2; if (t != ui->turning || c != ui->compass) { ui->turning = t; ui->compass = c; node->changed++; } } ui->facing = sensor.ok && partsOn ? compass.looks(now, steady, gps.ok ? gps.course : -1, gps.kmh) : -1;
@@ -296,8 +296,8 @@ void loop() {
   while (Serial1.available()) if (gpsBytes++, gps.feed(Serial1.read())) {
     if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch && !gps.ms) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; static float speed = 0; speed = gps.ok ? speed + (gps.kmh - speed) * (gps.ms || speed == 0 ? .2f : .5f) : 0; f.kmh = min(255.0f, speed + .5f);      // ten a second: over half a second or so
 #if BOARD >= 18
-    if (gps.ok) compass.where(gps.lat / 1e7, gps.lon / 1e7, gps.epoch ? 1970 + gps.epoch / 31556952. : 2027);
-    if (sensor.ok) { f.ok = steady.gps(now, gps.ok, gps.lat, gps.lon, gps.kmh, gps.course, gps.hdop); if (f.ok) { f.lat = steady.lat(); f.lon = steady.lon(); if (steady.lost || (steady.rides < 3 && steady.drift <= .5f && !steady.walking(now))) f.kmh = 0; } if (steady.lost && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f.ok = false; ui->bySteps = f.ok && steady.lost; }
+    if (gps.ok) ublox.speed(now, gps.kmh); if (gps.ok) compass.where(gps.lat / 1e7, gps.lon / 1e7, gps.epoch ? 1970 + gps.epoch / 31556952. : 2027);
+    if (sensor.ok) { f.ok = steady.gps(now, gps.ok, gps.lat, gps.lon, gps.kmh, gps.course, gps.hdop, gps.err); if (f.ok) { f.lat = steady.lat(); f.lon = steady.lon(); if (steady.lost || (steady.rides < 3 && steady.drift <= .5f && !steady.walking(now))) f.kmh = 0; } if (steady.lost && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f.ok = false; ui->bySteps = f.ok && steady.lost; }
 #endif
     f.battery = ui->battery; static msg::Fix shown; if (!f.ok && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f = node->fix; node->setFix(f); ui->satellites = gps.sats;
     if (f.ok != shown.ok || msg::metres(f, shown) > 5) { shown = f; node->changed++; }
