@@ -20,7 +20,14 @@ inline float batteryMv() {
 struct Radio : hop::Phy {
   static constexpr uint8_t SYNC = 0x5D;                  // everyone must use the same
   volatile bool weak = false;                            // battery below 3.6 V: the module needs the booster for listening too
-  volatile bool torch = false;                           // the light on the back runs on the booster too
+  // The light on the back runs on the same booster as the radio's amplifier. It goes off for as long as the radio sends, so the booster never feeds both
+  volatile bool torch = false, sending = false;
+  static void light(bool on) {
+#if BOARD >= 18
+    digitalWrite(PIN_TORCH, on);
+#endif
+  }
+  void setTorch(bool on) { if (lock && ok) xSemaphoreTake(lock, portMAX_DELAY); torch = on; if (!sending) { if (on) digitalWrite(PIN_5V_EN, HIGH); light(on); } if (lock && ok) xSemaphoreGive(lock); }      // going off, the booster follows at the next change of channel
   volatile int chipDbm = 2;                              // SX1276 drive, 2 to 17. The module's amplifier adds to it. From the settings
   struct Packet { uint8_t n, mode; int16_t rssi; uint8_t d[255]; };
   SPIClass spi{HSPI}; bool ok = false; hop::Link link{*this}; SemaphoreHandle_t lock = nullptr; QueueHandle_t inbox = nullptr; TaskHandle_t task = nullptr; volatile bool stop = false; bool tx = false; intr_handle_t alarm = nullptr;
@@ -56,12 +63,12 @@ struct Radio : hop::Phy {
   Ease ease{BOARD >= 18 ? 3200 : 3600};                   // less power when that pulls the battery down
   void drive() { int d = ease.of(chipDbm); wr(0x09, 0x80 | (constrain(d, 2, 17) - 2)); }
   void basics() { drive(); wr(0x4D, 0x84); wr(0x0B, 0x2B); wr(0x0C, 0x23); wr(0x0E, 0); wr(0x0F, 0); wr(0x39, SYNC); }
-  void amplifier() { digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, HIGH); vTaskDelay(pdMS_TO_TICKS(4)); digitalWrite(PIN_TXEN, HIGH); delayMicroseconds(200); }
+  void amplifier() { sending = true; light(false); digitalWrite(PIN_RXEN, LOW); digitalWrite(PIN_5V_EN, HIGH); vTaskDelay(pdMS_TO_TICKS(4)); digitalWrite(PIN_TXEN, HIGH); delayMicroseconds(200); }
   // Plain chirps: start a packet with an endless warm-up, and cut it off again in endBurst
   void burst(int ch) override { mode(1); amplifier(); speed(hop::LONG, true); tune(ch); wr(0x20, 0xFF); wr(0x21, 0xFF); wr(0x24, 0); wr(0x12, 0xFF); wr(0x0E, 0); wr(0x0D, 0); wr(0x22, 1); wr(0x00, 0); wr(0x40, 0xF0); tx = false; mode(3); }
   void endBurst() override { mode(1); digitalWrite(PIN_TXEN, LOW); wr(0x12, 0xFF); }
   void listen(int ch, hop::Speed s) override {
-    tx = false; digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, HIGH); digitalWrite(PIN_5V_EN, weak || torch);
+    tx = false; digitalWrite(PIN_TXEN, LOW); digitalWrite(PIN_RXEN, HIGH); digitalWrite(PIN_5V_EN, weak || torch); sending = false; light(torch);
     mode(1); speed(s); tune(ch); wr(0x12, 0xFF); wr(0x0F, 0); wr(0x0D, 0); wr(0x40, 0x10); mode(5);        // DIO0 packet in, DIO1 change channel
   }
   void send(int ch, hop::Speed s, const uint8_t* p, size_t n) override {

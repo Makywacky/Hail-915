@@ -90,7 +90,7 @@ void tellUser(const char* s) { strlcpy(news, s, sizeof news); newsAt = millis();
 void torchLight(uint32_t now) {
 #if BOARD >= 18
   static bool on = false; if (ui->torch && ((int32_t)(now - usedAt) > 1800000 || (ui->battery && ui->battery <= 5 && !ui->charging))) { ui->torchOff(); if (ui->battery <= 5) tellUser("Battery too low for the torch"); }
-  if (ui->torch == on) return; on = ui->torch; radio.torch = on; if (on) digitalWrite(PIN_5V_EN, HIGH); digitalWrite(PIN_TORCH, on);      // the radio switches the booster off again by itself, at its next change of channel
+  if (ui->torch == on) return; on = ui->torch; radio.setTorch(on);
 #endif
 }
 void talk(uint32_t now) {
