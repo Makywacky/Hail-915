@@ -1,10 +1,10 @@
-# Hail 915: the one shopping list, board v18 draft 13 and case v13
+# Hail 915: the one shopping list, board v18 draft 14 and case v13
 31 December 2026. Canadian dollars, before tax and JLCPCB's shipping. US$1 = C$1.4426. Nothing is ordered or built.
 
 ## 1. From JLCPCB
 | | For 2 messengers | For 5 messengers | |
 | --- | --- | --- | --- |
-| Board with 102 small parts soldered on | 5 boards, 2 of them with parts: C$115 | 5 boards, all with parts: C$142 | partly calculated, see QUOTE.md |
+| Board with 106 small parts soldered on | 5 boards, 2 of them with parts: C$124 | 5 boards, all with parts: C$159 | partly calculated, see QUOTE.md |
 | Case v13, resin: front shell, back cover, battery door, Talk button, power button | 2 of each | 5 of each | price open |
 
 With 2 messengers, 3 blank boards are left over for soldering practice. Choose one front shell: closed, or with an opening for the memory card.
@@ -21,17 +21,17 @@ With 2 messengers, 3 blank boards are left over for soldering practice. Choose o
 | Speaker | 15 x 11 x 3.2 mm, 8 ohm (ask the seller), 1 W, with wires | AliExpress | 1 pack of 2 | 5.21 | 3 packs of 2 | 15.63 | seen |
 | Vibration motor | coin type, 10 x 2.7 mm, 3 V, with wires | AliExpress | 1 pack of 10 | 3.00 | 1 pack of 10 | 3.00 | seen |
 | USB-C socket | TYPE-C-31-M-12, 16 pins | AliExpress | 2 (buy a few spare) | 1.00 | 5 | 2.50 | guess |
-| Flashlight LED | white 2835 SMD LED, **3 V**, 0.2 W, 60 mA, 6000 to 6500 K (not the 6, 9 or 18 V kind, which looks the same). Checked: Honglitronic HL-AM-2835H489W-S1-08HL-HR3, LCSC C210314 | AliExpress or LCSC | 1 small pack | 2.00 | 1 small pack | 2.00 | guess; at LCSC 50 pieces are US$0.47 plus shipping |
+| Flashlight LED | white 2835 SMD LED, **3 V, 0.5 W, 150 mA**, 6000 to 6500 K (not the 6, 9 or 18 V kind, which looks the same). Checked: Honglitronic HL-AM-2835D1W-S1-08-HR3, LCSC C210324 | AliExpress or LCSC | 1 small pack | 2.00 | 1 small pack | 2.00 | guess; at LCSC 50 pieces are US$0.80 plus shipping |
 | Screws, tapes, plastic sheet | M2 x 6 mm countersunk, 2 per messenger; 0.4 mm double-sided tape; heat-proof tape; 0.25 mm clear plastic sheet | any | 4 screws, 1 roll each | 3.00 | 10 screws, 1 roll each | 7.50 | guess |
 | **Together** | | | | **134** | | **318** | |
 | microSD card | 8 to 32 GB, for the maps (300 to 500 MB) | any | 2 | open | 5 | open | not in the total |
 
-**With the boards: about C$249 for 2 (C$124 each), about C$460 for 5 (C$92 each).** The case, JLCPCB's shipping, tax and memory cards come on top.
+**With the boards: about C$258 for 2 (C$129 each), about C$477 for 5 (C$95 each).** The case, JLCPCB's shipping, tax and memory cards come on top.
 
 ## 3. Who solders what
 | JLCPCB | You |
 | --- | --- |
-| all 102 small parts: chips, resistors, capacitors, diodes, buttons, microphone, screen connector, card slot, battery springs | USB-C socket, ESP32-S3, radio, flashlight LED, 5 GPS joints, 2 speaker wires, 2 motor wires |
+| all 106 small parts: chips, resistors, capacitors, diodes, buttons, microphone, motion sensor, screen connector, card slot, battery springs | USB-C socket, ESP32-S3, radio, flashlight LED, 5 GPS joints, 2 speaker wires, 2 motor wires |
 
 ## 4. On the table
 Soldering iron with a fine tip, 0.5 mm solder, flux, solder braid, tweezers, multimeter, USB-C cable, small screwdriver, thin glue, epoxy. A bench supply with a current limit helps a lot. For step 2 of the first power-up: one 1 kohm resistor.
@@ -51,7 +51,7 @@ This comes from the parts file that is uploaded, so nothing here has to be bough
 | 4 | SS34F (SMAF) | C18199199 | D1, D9, D2, D3 |
 | 1 | Red LED 0603 | C2286 | D7 |
 | 2 | 300k | C23024 | R3, R4 |
-| 13 | 100n | C14663 | C23, C30, C28, C6, C14, C15, C16, C29, C21, C18, C20, C26, C35 |
+| 14 | 100n | C14663 | C23, C30, C28, C6, C14, C15, C16, C29, C21, C18, C20, C26, C35, C36 |
 | 1 | SSP61CC3002MR | C277924 | U9 |
 | 1 | 47k | C25819 | R30 |
 | 2 | FDV301N | C20069151 | Q12, Q10 |
@@ -77,4 +77,5 @@ This comes from the parts file that is uploaded, so nothing here has to be bough
 | 2 | 0R 2A | C17477 | R35, R36 |
 | 2 | YZF0027-21070-01 spring pin | C5203985 | J2, J8 |
 | 2 | 33R 0402 | C25105 | R37, R38 |
-| 2 | 68R | C27592 | R39, R40 |
+| 4 | 68R | C27592 | R39, R40, R42, R43 |
+| 1 | LSM6DS3TR-C motion sensor | C967633 | U10 |

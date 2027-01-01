@@ -1,14 +1,21 @@
-# Hail 915 board v18 draft 13 with case v13, 31 December 2026
-Not ordered, not built. Replaces draft 12. Outside size 65 x 112.6 x 11.1 mm, as before. The case is the same.
+# Hail 915 board v18 draft 14 with case v13, 31 December 2026
+Not ordered, not built. Replaces draft 13. Outside size 65 x 112.6 x 11.1 mm, as before. The case is the same.
 
-## Changed since draft 12
+## Changed since draft 13
+- **Brighter flashlight, about twice the light.** The LED is now a 0.5 W white 2835, Honglitronic HL-AM-2835D1W-S1-08-HR3 (LCSC C210324): 65 lumens typical at 150 mA, the same pads and direction as before. Four 68 ohm resistors instead of two (R39, R40, R42, R43) give it about 120 mA, which is about 50 lumens. It stays under the LED's limit of 150 mA even with the lowest LED voltage. Roughly a third of the light leaves the hole (estimate). A 0.2 W LED must not be fitted any more, it would get too much current.
+- The light draws about 180 mA from the battery. **The software switches it off while the radio sends**, so the peak on the battery stays as it was.
+- **Motion sensor (U10)**, ST LSM6DS3TR-C: acceleration and turning, no compass. The factory fits it. It sits by the Talk button on the touch chip's I2C wires (SDA GPIO44, SCL GPIO42) at address **0x6A**, its identity register 0x0F reads 0x6A. It is on the switched 3.3 V supply (GPIO6 low = on). Its interrupt pins are not connected, because no processor pin is free, so it cannot wake the messenger from deep sleep.
+- Sensor axes, messenger upright and seen from the front: X points up, Y points right, Z points out of the back.
+- No processor pin changed.
+
+## Changed in draft 13, since draft 12
 - **Motor and speaker joints (J5, J6) moved out of the antenna cable's way.** In draft 12 the motor joints sat right behind the antenna socket, where the cable has to bend. Now all four joints sit side by side between the light and the cable, with about 2.4 mm free beside the cable. The four pads are narrower for that, 1.3 x 2.8 mm.
 - **Battery plus is now the outer spring J8.** The label of the chosen BL-5C shows plus at the outer contact, so the links R35 and R36 are fitted and R33 and R34 stay empty. A label is not proof: measure the real battery first. If the inner contact is plus after all, only two lines of the parts file and placement file change, not the board.
 - Every other part, wire and processor pin is as in draft 12. The same software fits.
 
 ## Changed in draft 12, since draft 11
 - **Flashlight LED (D10)** on the back of the board, near the top. It shines through a hole in the back cover, so no wire goes to the cover. The hole is 7 mm wide outside; its middle is 18.9 mm from the antenna-side edge of the case and 15.7 mm from the top edge. An antenna up to about 15 mm thick, folded straight down over the back, stays beside it.
-- The LED is a white 2835, Honglitronic HL-AM-2835H489W-S1-08HL-HR3 (LCSC C210314): 27 lumens typical at 60 mA by its data sheet. The board gives it about 56 mA. Roughly a third of the light leaves the hole (estimate), as a spot of about 70 degrees.
+- The LED of that draft was a white 2835, Honglitronic HL-AM-2835H489W-S1-08HL-HR3 (LCSC C210314): 27 lumens typical at 60 mA by its data sheet. That board gave it about 56 mA. Roughly a third of the light leaves the hole (estimate), as a spot of about 70 degrees.
 - New small parts: transistor Q13, resistors R39, R40 and R41, capacitor C35. The factory fits them. You solder the LED itself.
 - **GPIO15 now switches the LED** (high = on). It was the touch interrupt, which the software never used. The LED hangs on the 5 V booster, so GPIO5 has to stay on with it. **The ready-made board 18 software with the flashlight needs draft 12 or later. Do not use it with draft 11.**
 - The pads for the motor (J5) and the speaker (J6) moved to make room. Every other part and wire is as in draft 11.
@@ -56,8 +63,8 @@ Behind the GPS antenna there is only 0.8 mm of air and the plastic back. It look
 - Messages stay saved during a swap. The clock comes back from GPS or from the other messenger. With USB plugged in it should stay on during a swap, which is not tested.
 
 ## Checked by computer
-- All 402 connections match the circuit, no open connection, no spacing fault. Five courtyard overlaps are left on purpose.
-- Narrowest line 0.15 mm, smallest hole 0.3 mm, copper 0.3 mm from the edge. 102 parts are placed by the factory.
+- All 422 connections match the circuit, no open connection, no spacing fault. Five courtyard overlaps are left on purpose.
+- Narrowest line 0.15 mm, smallest hole 0.3 mm, copper 0.3 mm from the edge. 106 parts are placed by the factory.
 - Every building step was tried in the 3D model, and an iron reaches every hand-made joint.
 - Case v13, closed and with card opening: no collisions. Door and battery movement: free.
 
@@ -81,11 +88,12 @@ Behind the GPS antenna there is only 0.8 mm of air and the plastic back. It look
 | Microphone U8 | T3902, C3171752 | SPH0641LM4H-1 C497724: same pins, outline and pad places, ground pad split in four |
 | 3.3 V chip U3 | TLV75733PDYDR, C22399950 | TLV75733PDBVR C485517, but runs much hotter on USB |
 | Card slot J9 | DM3AT-SF-PEJM5(21), C49260564 | the same slot, C597971, dearer |
+| Motion sensor U10 | LSM6DS3TR-C, C967633 | LSM6DSLTR C126672: same pins and address |
 | Battery springs | YZF0027-21070-01, C5203985, only 466 left | none found with the same shape |
 | 5 V chip U4 | TPS61023DRLR, C919459, 1898 left | DRLT version C1852149, only 50 |
 
 ## Calculated losses and heat
-- Flashlight: about 90 mA from the battery, not more than the white screen. The LED turns about 0.17 W into heat, so it should end up 15 to 25 C warmer than the air in the case, also after 30 minutes (estimate).
+- Flashlight: about 180 mA from the battery. Left on for good, the board under the LED gets about 30 C warmer than the air in the case (calculated, 13 C in draft 13). The LED then stays below its limit, but the resin around it gets warm.
 - Copper between the battery and the radio, with the wide areas: about 20 milliohm. The battery itself has about 150, the three transistor stages about 100 together, so better copper would gain almost nothing.
 - Charging from USB for a long time: the area around the charger gets about 37 C warmer than the air in the case, the 3.3 V chip about 18 C. Long talking: the 5 V chip about 30 C.
 - Out of 100 other layouts tried, none was better by more than about 1 C or 5 milliohm.

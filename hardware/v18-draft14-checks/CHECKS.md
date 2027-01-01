@@ -1,13 +1,13 @@
-# Checks of board v18 draft 13, 31 December 2026
+# Checks of board v18 draft 14, 31 December 2026
 The checks were run again for this draft. They use only its factory files and the schematic. Nothing was tested on a real board.
 
 ## Result
 | Check | Result |
 | --- | --- |
-| Circuit rebuilt from the gerbers and drill files alone (4 copper layers, 375 plated holes) against the schematic | all 402 pins on the right net, 96 nets, 0 open, 0 shorted, no stray copper |
-| Placement file: library footprint of each exact part number put on the board as the file says, all 102 parts | 102 pass |
+| Circuit rebuilt from the gerbers and drill files alone (4 copper layers, 393 plated holes) against the schematic | all 422 pins on the right net, 0 open, 0 shorted, no stray copper |
+| Placement file: library footprint of each exact part number put on the board as the file says, all 106 parts | 106 pass |
 | Side | all on top, as designed |
-| Part numbers against value and package | all 35 lines agree |
+| Part numbers against value and package | all 36 lines agree |
 | LED | not placed by the factory. Its large pad is minus, as in the maker's data sheet, and lands on TORCH_K |
 | Do the checks notice faults? | yes: tried on draft 11: draft 10's file fails at Q1, Q2, Q4, Q5, Q11, U3 and U4 (its springs J2 and J8 had the right pad but pointed the wrong way), and an added short circuit was found |
 | Antenna cable | the joints J5 and J6 leave about 2.4 mm beside the cable behind its socket |
@@ -49,10 +49,11 @@ Method: gerbv draws the copper at 0.02 mm per dot, touching copper is joined thr
 | D4 | C19077497 | SMF5.0A | 180 | Pass | 2:A=GND 1:K=VBUS |
 | D5 | C20615824 | H5VUT2U | 180 | Pass | 3:3=GND 2:2=USB_DP 1:1=USB_DN |
 | U7 | C219024 | NS2009 | 90 | Pass | 1:VDD=3V3P 2:XP=TP_XR 3:YP=TP_YU 4:XN=TP_XL 5:YN=TP_YD 10:SCL=I2C_SCL 9:SDA=I2C_SDA 8:A0=GND 7:PENIRQ=not used 6:GND=GND |
+| U10 | C967633 | LSM6DS3TR-C | 90 | Pass | 1:SA0=GND 2:SDx=GND 3:SCx=GND 4:INT1=not used 5:VDDIO=3V3P 6:GND=GND 7:GND=GND 8:VDD=3V3P 9:INT2=not used 10, 11:NC=not used 12:CS=3V3P 13:SCL=I2C_SCL 14:SDA=I2C_SDA |
 | J2 | C5203985 | BATTERY SPRING, inner | 270 | Pass. One pad, so the direction was read from the library drawing: the pin points up at the battery | its one pad |
 | J8 | C5203985 | BATTERY SPRING, outer | 270 | Pass. As J2 | its one pad |
 
-The other 72 are resistors, capacitors and one coil without a direction. All pass: C1, C27, C9, C10, C11, C12, C13, C22, C2, C3, C4, C5, C7, C8, C17, C19, R1, R2, R25, R3, R4, C23, C30, C28, C6, C14, C15, C16, C29, C21, C18, C20, C26, R30, R31, R6, R8, R10, R11, R12, R14, R28, R32, R29, R5, R9, R13, R27, R15, R18, R19, R23, R24, L1, R7, R26, R16, R17, R20, R21, C31, C32, C33, C34, R35, R36, R37, R38, R39, R40, R41, C35.
+The other 75 are resistors, capacitors and one coil without a direction. All pass: C1, C27, C9, C10, C11, C12, C13, C22, C2, C3, C4, C5, C7, C8, C17, C19, R1, R2, R25, R3, R4, C23, C30, C28, C6, C14, C15, C16, C29, C21, C18, C20, C26, R30, R31, R6, R8, R10, R11, R12, R14, R28, R32, R29, R5, R9, R13, R27, R15, R18, R19, R23, R24, L1, R7, R26, R16, R17, R20, R21, C31, C32, C33, C34, R35, R36, R37, R38, R39, R40, R41, R42, R43, C35, C36.
 
 ## Cut-out with a weak battery
 Calculated for full radio power. The table gives the resting voltage below which the 3.0 V cut-off trips. The board then switches off and starts again.

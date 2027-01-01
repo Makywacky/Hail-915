@@ -1,4 +1,4 @@
-# First power-up of board v18 draft 13
+# First power-up of board v18 draft 14
 Never tried on a real board. Values are calculated; those marked (guess) are estimates.
 
 **You need** a bench supply with a current limit, a multimeter, a 1 kohm resistor, a USB-C cable and a computer.
@@ -76,8 +76,9 @@ Antenna on the proven connection, USB charger or port of at least 1.5 A.
 
 ## 7. The rest
 1. GPS, speaker and motor one at a time, power off before each. TP5 stays at 3.25 to 3.35 V.
-2. Flashlight: with the normal software, switch the torch on. The LED lights, TP4 shows about 5.06 V, and the battery supplies roughly 90 mA more. If it stays dark, check the LED's direction. Leave it on for 30 minutes once: warm is fine, too hot to touch is not. Listen test: the signal numbers of a second Hail should not get worse with the light on.
+2. Flashlight: with the normal software, switch the torch on. The LED lights, TP4 shows about 5.06 V, and the battery supplies roughly 180 mA more. If it stays dark, check the LED's direction. Leave it on for 30 minutes once: warm is fine, too hot to touch is not. Listen test: the signal numbers of a second Hail should not get worse with the light on. The light goes out while the radio sends, that is intended.
 3. Screen: first check that pins 5, 16 and 37 of the ribbon are ground, then follow BUILD-GUIDE.md.
 4. The radio starts at low power. Raise it one step at a time: Settings, Signal, then Middle, then Full. Repeat the battery test at each step. The serial parts check shows how often the software had to lower the power for a weak battery.
 5. Send a long text and a long voice message with a nearly full battery, then with a half-empty one. If the messenger switches off while sending, that battery is too weak for the peak. Try another brand.
-6. Bluetooth: walk away from the phone with the case closed and note where it drops.
+6. Motion sensor: an I2C scan shows 0x48 (touch) and 0x6A (motion). Held upright, its X axis reads about +1 g.
+7. Bluetooth: walk away from the phone with the case closed and note where it drops.

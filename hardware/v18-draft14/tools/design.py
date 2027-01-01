@@ -110,10 +110,14 @@ add('J5','Connector_Generic','Conn_01x02','VIBRATION MOTOR','Local:WIRE_1x02N',{
 ss34('D3','3V3P','VIB_K',(18.6,40.9,270),G); nfet('Q10','VIB','GND','VIB_K',(22.6,41.6,180),G); r('R19','100k','VIB','GND',(22.6,38.4,180),G)
 # ---------------------------------------------------------------- flashlight on the back, fed from the 5 V booster so its brightness does not follow the battery
 G='FLASHLIGHT'
-add('D10','Device','LED','WHITE 2835, 60 mA','Local:LED_2835_HAND',{1:'TORCH_K',2:'TORCH_A'},(0,0,0),G)
-r('R39','68R','+5V','TORCH_A',(0,0,0),G); r('R40','68R','+5V','TORCH_A',(0,0,0),G)     # together 34 ohm: about 56 mA
+add('D10','Device','LED','WHITE 2835, 0.5 W','Local:LED_2835_HAND',{1:'TORCH_K',2:'TORCH_A'},(0,0,0),G)
+for q in('R39','R40','R42','R43'): r(q,'68R','+5V','TORCH_A',(0,0,0),G)     # together 17 ohm: about 120 mA, at most 145 mA with the lowest LED voltage
 add('Q13','Transistor_FET','AO3400A','AO3400A',S23,{1:'TORCH',2:'GND',3:'TORCH_K'},(0,0,0),G); r('R41','100k','TORCH','GND',(0,0,0),G)
 c('C35',n100,'+5V',(0,0,0),G)
+# ---------------------------------------------------------------- motion sensor on the touch chip's I2C wires, address 0x6A
+G='MOTION'
+add('U10','Local','LSM6DS3TR','LSM6DS3TR-C','Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y',{1:'GND',2:'GND',3:'GND',4:None,5:'3V3P',6:'GND',7:'GND',8:'3V3P',9:None,10:None,11:None,12:'3V3P',13:'I2C_SCL',14:'I2C_SDA'},(0,0,0),G)
+c('C36',n100,'3V3P',(0,0,0),G)
 # ---------------------------------------------------------------- USB-C port
 G='USB-C PORT'
 add('J1','Connector','USB_C_Receptacle_USB2.0_16P','USB-C 16P','Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12',

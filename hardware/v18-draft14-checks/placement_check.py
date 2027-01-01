@@ -1,6 +1,6 @@
 # end to end: puts the library footprint of the exact part number on the board exactly as the placement file says, and looks on which copper each pin lands
 import csv,json,math,pickle,re,numpy as np
-G='/tmp/g13/'; D='../v18-draft13/factory-files/hail-915-v18-draft13-'
+G='/tmp/g14/'; D='../v18-draft14/factory-files/hail-915-v18-draft14-'
 lab,F,rev=pickle.load(open(G+'net.pkl','rb')); H=lab['F_Cu'].shape[0]
 from PIL import Image; mask=np.array(Image.open(G+'r/F_Mask.png').convert('L'))>127
 def at(x,y):

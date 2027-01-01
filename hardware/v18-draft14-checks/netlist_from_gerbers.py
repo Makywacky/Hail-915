@@ -2,7 +2,7 @@
 import re,json,csv,math,glob,numpy as np
 from PIL import Image; Image.MAX_IMAGE_PIXELS=None
 from scipy import ndimage as nd
-S=.02; X0,Y0=48.0,-130.0; L=['F_Cu','In1_Cu','In2_Cu','B_Cu']; G='/tmp/g13/'
+S=.02; X0,Y0=48.0,-130.0; L=['F_Cu','In1_Cu','In2_Cu','B_Cu']; G='/tmp/g14/'
 M={l:np.array(Image.open(G+f'r/{l}.png').convert('L'))>127 for l in L+['F_Mask','B_Mask']}; H,W=M['F_Cu'].shape; print('size',W,H)
 px=lambda x,y:(int(round(H-1-(y-Y0)/S)),int(round((x-X0)/S)))
 lab={}; off=0

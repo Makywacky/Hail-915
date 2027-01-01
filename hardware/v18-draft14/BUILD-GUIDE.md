@@ -1,7 +1,7 @@
-# Building the Hail 915: board v18 draft 13, case v13
+# Building the Hail 915: board v18 draft 14, case v13
 Never built. The order was tried in the 3D model: every part goes in without hitting another, and a soldering iron reaches every joint. Orange is what the step is about.
 
-The factory has already soldered 102 small parts. What to buy and what you need on the table is in [PARTS.md](PARTS.md). Practise on a spare blank board first.
+The factory has already soldered 106 small parts. What to buy and what you need on the table is in [PARTS.md](PARTS.md). Practise on a spare blank board first.
 
 ## 1. Solder the USB-C socket
 ![Solder the USB-C socket](pictures/01-usb.png)
@@ -27,6 +27,7 @@ The factory has already soldered 102 small parts. What to buy and what you need 
 ## 4. Solder the flashlight LED
 ![Solder the flashlight LED](pictures/04-led.png)
 
+- Use the 0.5 W LED (150 mA). A 0.2 W one looks the same but would get too much current.
 - Two pads, D10. **The large metal pad of the LED is minus and goes on the large pad**, on the side of diode D3. The board has a + at the other end.
 - To be sure of the direction, hold a multimeter in diode mode on the LED: it glows faintly when the red probe is on plus.
 - Put a little solder on one pad, slide the LED into it, then solder the other. The iron at 300 C at most, under 3 seconds per pad. It has to lie flat, and its yellow face must stay clean.

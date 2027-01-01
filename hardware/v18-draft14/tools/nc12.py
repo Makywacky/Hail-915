@@ -2,7 +2,7 @@ import re,pcbnew
 s=open('n.net').read(); net={}
 for m in re.finditer(r'\(net \(code "?\d+"?\) \(name "([^"]*)"\)(.*?)(?=\n    \(net |\Z)',s,re.S):
     for r,p in re.findall(r'\(node \(ref "([^"]+)"\) \(pin "([^"]+)"\)',m[2]): net[r,p]=m[1].lstrip('/')
-b=pcbnew.LoadBoard('Q5/hail-915-v18.kicad_pcb'); bad=0; seen=set()
+b=pcbnew.LoadBoard('Q6/hail-915-v18.kicad_pcb'); bad=0; seen=set()
 for f in b.GetFootprints():
     for p in f.Pads():
         k=(f.GetReference(),p.GetNumber()); n=p.GetNetname()

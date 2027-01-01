@@ -12,7 +12,7 @@ The name: to hail someone is to call out to them, and the radio works around 915
 
 | Part | State |
 | --- | --- |
-| Circuit board (v18, draft 13) | Laid out and checked by computer, never built. See [`hardware/`](hardware/) |
+| Circuit board (v18, draft 14) | Laid out and checked by computer, never built. See [`hardware/`](hardware/) |
 | Case (v10) | Drawn and checked in 3D, never printed |
 | Software (v17) | Compiles, tested on simulated radios, never run on real hardware |
 | Encryption | Between friends: texts, voice, live positions. Our own design, **not checked by an expert**. See [what it hides](firmware/README.md#encryption) |
@@ -53,7 +53,7 @@ Size: 65 x 112.6 x 11.1 mm. The board has four copper layers and is 1.0 mm thick
 
 ## What is in here
 
-- [`hardware/`](hardware/): the current board v18 and case v13, with [parts and prices](hardware/v18-draft13/PARTS.md) and a [build guide with pictures](hardware/v18-draft13/BUILD-GUIDE.md)
+- [`hardware/`](hardware/): the current board v18 and case v13, with [parts and prices](hardware/v18-draft14/PARTS.md) and a [build guide with pictures](hardware/v18-draft14/BUILD-GUIDE.md)
 - Board v17 is replaced. Its files are still in `hardware/`, with [`PARTS.md`](PARTS.md) and the [old build guide](hardware/README-v17.md)
 - `firmware/`: the ESP32 program, tests, map maker and a ready-to-flash file. Setup steps are in [its README](firmware/README.md). Scripts that measure it on simulated radios are in [`firmware/tools/sim/`](firmware/tools/sim/)
 - `docs/`: the project page and browser demo

@@ -28,6 +28,7 @@ def local(name):
        'TP4056':([(4,'VCC','power_in'),(8,'CE','input'),(2,'PROG','passive'),(1,'TEMP','input'),(3,'GND','power_in')],[(5,'BAT','passive'),(7,'~{CHRG}','open_collector'),(6,'~{STDBY}','open_collector'),(9,'EP','passive')]),
        'QMC5883P':([(1,'SCL','input'),(16,'SDA','bidirectional'),(10,'C1','passive')]+[(i,'NC','no_connect') for i in(3,4,5,6,7)],[(2,'VDD','power_in'),(9,'GND','power_in'),(11,'GND','passive')]+[(i,'NC','no_connect') for i in(8,12,13,14,15)]),
        'NS2009':([(2,'XP','passive'),(3,'YP','passive'),(4,'XN','passive'),(5,'YN','passive'),(8,'A0','input')],[(1,'VDD','power_in'),(9,'SDA','bidirectional'),(10,'SCL','input'),(7,'~{PENIRQ}','output'),(6,'GND','power_in')]),
+       'LSM6DS3TR':([(13,'SCL','input'),(14,'SDA','bidirectional'),(1,'SA0','input'),(2,'SDx','passive'),(3,'SCx','passive'),(12,'CS','input'),(4,'INT1','output'),(9,'INT2','output')],[(8,'VDD','power_in'),(5,'VDDIO','power_in'),(6,'GND','power_in'),(7,'GND','passive'),(10,'NC','no_connect'),(11,'NC','no_connect')]),
        'T3902':([(4,'CLK','input'),(1,'DATA','output'),(2,'SELECT','input')],[(5,'VDD','power_in'),(3,'GND','power_in')]),
        'SPRING':([(1,'PIN','passive')],[]),
        'SSP61CC3002':([(3,'VIN','power_in'),(2,'VSS','power_in')],[(1,'OUT','output')]),
@@ -58,7 +59,7 @@ for ref,p in P.items(): groups.setdefault(p[6],[]).append(ref)
 def snap(v): return round(round(v/2.54)*2.54,2)
 PW,PH=594,420
 # columns of groups
-boxes={'USB-C PORT':(20,20,260),'BATTERY + CHARGER':(20,160,260),'3.3 V':(20,335,260),'BATTERY CUT-OFF':(300,340,260),'5 V (TRANSMIT)':(20,420,260),'RADIO':(300,20,260),'ESP32-S3':(300,100,260),'SOUND':(300,240,260),'SCREEN':(300,440,260),'BUTTONS':(580,20,240),'GPS':(580,100,240),'MAP CARD':(580,270,240),'TEST PADS':(580,190,240),'FLASHLIGHT':(580,380,240)}
+boxes={'USB-C PORT':(20,20,260),'BATTERY + CHARGER':(20,160,260),'3.3 V':(20,335,260),'BATTERY CUT-OFF':(300,340,260),'5 V (TRANSMIT)':(20,420,260),'RADIO':(300,20,260),'ESP32-S3':(300,100,260),'SOUND':(300,240,260),'SCREEN':(300,440,260),'BUTTONS':(580,20,240),'GPS':(580,100,240),'MAP CARD':(580,270,240),'TEST PADS':(580,190,240),'FLASHLIGHT':(580,380,240),'MOTION':(580,455,240)}
 flat={}
 for grp,refs in groups.items():
     bx,by,bw=boxes[grp]
@@ -96,4 +97,4 @@ for grp,refs in groups.items():
         extra=set(nets)-{q[0] for q in ps}
         assert not extra,(ref,'extra pins',extra,[q[0] for q in ps])
     print(grp,'ends y',y+rowh)
-open('hail-915-v18.kicad_sch','w').write(f'(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A0") (title_block (title "Hail 915 mainboard") (rev "v18 draft 12") (date "2026-12-31")) (lib_symbols {" ".join(libs.values())}) {" ".join(body)} (sheet_instances (path "/" (page "1"))))')
+open('hail-915-v18.kicad_sch','w').write(f'(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A0") (title_block (title "Hail 915 mainboard") (rev "v18 draft 14") (date "2026-12-31")) (lib_symbols {" ".join(libs.values())}) {" ".join(body)} (sheet_instances (path "/" (page "1"))))')
