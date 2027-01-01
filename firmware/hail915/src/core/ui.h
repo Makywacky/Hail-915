@@ -22,7 +22,7 @@ struct Ui {
   bool draw();                                           // true when the picture changed, and then only in the lines from top to bottom
   Roll roll;                                             // a list has moved: the panel can do that by itself
   int top = 0, bottom = H; bool moving() const { return (sheet == PULL && edge != edgeTo) || sheet == GLIDE || speed != 0 || tilesMove; }      // moving: draw again as soon as possible
-  Look look; bool motion = false, lamp = false, torch = false, cover = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // lamp: this board has a real light, otherwise the torch is a white screen. cover: the page of the torch is over everything. applyLook_: after a change from outside
+  Look look; bool motion = false, bySteps = false, lamp = false, torch = false, cover = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // lamp: this board has a real light, otherwise the torch is a white screen. cover: the page of the torch is over everything. applyLook_: after a change from outside
   void behind() { follows(); remind(); if (lookDirty) keepNow(); if (trackDirty && hal.ms() - trackAt > 300000) keepNow(); }      // the screen is dark: the way walked goes on
   bool torchOff() { bool was = torch; if (was) { torch = cover = down = false; onCover = 0; dirty = sheetStale = true; } return was; }      // true when it was on: then a press of Talk does nothing else
   void settle() { sheet = SHUT; cover = false; onCover = 0; torch &= lamp; speed = 0; down = false; pressed = -1; dirty = true; }      // the screen went dark

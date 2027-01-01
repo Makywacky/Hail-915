@@ -12,6 +12,7 @@
 #include "src/board/screen.h"
 #include "src/board/sensor.h"
 #include "src/core/motion.h"
+#include "src/core/steady.h"
 #include "src/board/gps.h"
 #include "src/core/ui.h"
 #include "src/core/phone.h"
@@ -89,17 +90,17 @@ void Machine::play(uint32_t number, uint16_t seq) {
 char news[40] = {0}; uint32_t newsAt = 0;
 void tellUser(const char* s) { strlcpy(news, s, sizeof news); newsAt = millis(); machine.buzz(); }
 #if BOARD >= 18
-Sensor sensor; Lift lift;      // glance: lit because it was picked up, nobody has touched it yet
+Sensor sensor; Lift lift; Steady steady;      // glance: lit because it was picked up, nobody has touched it yet
 #endif
 // The light on the back of board v18. It stays on when the screen goes dark, until half an hour after the last touch, unless the battery is nearly empty.
 void motionOn() {
 #if BOARD >= 18
-  if (sensor.begin()) lift = Lift();
+  if (sensor.begin()) { lift = Lift(); steady.slept(); }
 #endif
 }
 void pickedUp(uint32_t now) {
 #if BOARD >= 18
-  static uint32_t at = 0; if (!partsOn || !sensor.ok || now - at < 80) return; at = now; if (!sensor.read()) return;
+  static uint32_t at = 0; if (!partsOn || !sensor.ok || now - at < 80) return; at = now; if (!sensor.read([&](uint32_t ago, float x, float y, float z, float gx, float gy, float gz) { steady.motion(now - ago, x, y, z, gx, gy, gz); })) return;
   // not wake(): a Hail that swings in a bag must still go to standby
   if (lift.feed(now, sensor.x, sensor.y, sensor.z) && !awake && !ui->look.noLift) { awake = glance = true; ui->unseen = true; usedAt = now + 12000 - STAYS[ui->look.stay] * 1000; node->changed++; }
 #endif
@@ -176,7 +177,7 @@ void check(uint32_t now) {
 #if BOARD < 18
     say("compass", there(0x2C));
 #else
-    if (sensor.read()) snprintf(s, sizeof s, "x %.2f, y %.2f, z %.2f g. Upright: x is 1", sensor.x, sensor.y, sensor.z); say("motion", sensor.ok, sensor.ok ? s : " (boards before draft 14 do not have it)");
+    snprintf(s, sizeof s, "x %.2f, y %.2f, z %.2f g. Upright: x is 1. %lu steps", sensor.x, sensor.y, sensor.z, (unsigned long)steady.steps); say("motion", sensor.ok, sensor.ok ? s : " (boards before draft 14 do not have it)");
 #endif
     snprintf(s, sizeof s, "%lu MB", (unsigned long)(sdOk ? SD.cardSize() >> 20 : 0)); say("memory card", sdOk, sdOk ? s : "");
     snprintf(s, sizeof s, "%lu characters, %d satellites, %s", (unsigned long)gpsBytes, gps.sats, gps.ok ? "position found" : "no position yet"); say("GPS", gpsBytes > 0, gpsBytes ? s : "");
@@ -273,7 +274,11 @@ void loop() {
     if (l.wantsReply()) if (size_t n = node->nextReply(buf)) l.offerReply(buf, n, hop::Speed(node->mode));
     if (l.wantsPacket()) if (size_t n = node->nextPacket(buf)) { if (node->mode == msg::M_CALL) l.wakeCall(node->callCh, buf, n); else { memcpy(l.ackTag, node->answerTag, 2); l.ackSealed = node->answerSealed; l.offer(buf, n, hop::Speed(node->mode), node->answer, node->twice); } } });
   while (Serial1.available()) if (gpsBytes++, gps.feed(Serial1.read())) {
-    if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh); f.battery = ui->battery; static msg::Fix shown; if (!f.ok && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f = node->fix; node->setFix(f); ui->satellites = gps.sats;
+    if (gps.ok || !phone->phoneFix.ok) gpsAt = now; if (gps.ok) clockAt = now; if (gps.ok && gps.epoch) gpsClock(); msg::Fix f; f.ok = gps.ok; f.lat = gps.lat; f.lon = gps.lon; f.kmh = min(255.0f, gps.kmh);
+#if BOARD >= 18
+    if (sensor.ok) { f.ok = steady.gps(now, gps.ok, gps.lat, gps.lon, gps.kmh, gps.course, gps.hdop); if (f.ok) { f.lat = steady.lat(); f.lon = steady.lon(); if (steady.lost || (steady.rides < 3 && !steady.walking(now))) f.kmh = 0; } if (steady.lost && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f.ok = false; ui->bySteps = f.ok && steady.lost; }
+#endif
+    f.battery = ui->battery; static msg::Fix shown; if (!f.ok && phone->phoneFix.ok && now - phone->phoneFixAt < 60000) f = node->fix; node->setFix(f); ui->satellites = gps.sats;
     if (f.ok != shown.ok || msg::metres(f, shown) > 5) { shown = f; node->changed++; }
   }
   if (node->fix.ok && now - gpsAt > 10000 && !(phone->phoneFix.ok && now - phone->phoneFixAt < 60000)) { node->fix.ok = false; node->changed++; }

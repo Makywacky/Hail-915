@@ -21,10 +21,10 @@ class H:
             try: q.connect(f'{A}gps{s.i}'); break
             except OSError: time.sleep(.1)
         while s.p.poll() is None:
-            now=time.time(); time.sleep(1-now%1+.12); t=time.gmtime(time.time()); la,lo=s.gps
+            now=time.time(); time.sleep(1-now%1+.12); t=time.gmtime(time.time()); la,lo,kn,co,good=(*s.gps,0.1,'','A')[:5] if len(s.gps)==2 else (*s.gps,'A')[:5]      # also (lat, lon, knots, course) and a fifth: 'V' for no position
             f=lambda v,w: '%0*d%07.4f'%(w,int(abs(v)),(abs(v)%1)*60)
             hms=time.strftime('%H%M%S.00',t); dmy=time.strftime('%d%m%y',t); ns='N' if la>=0 else 'S'; ew='E' if lo>=0 else 'W'; o=''
-            for b in (f'GNRMC,{hms},A,{f(la,2)},{ns},{f(lo,3)},{ew},0.10,,{dmy},,,A',f'GNGGA,{hms},{f(la,2)},{ns},{f(lo,3)},{ew},1,09,1.0,100.0,M,,,,'):
+            for b in (f'GNRMC,{hms},{good},{f(la,2)},{ns},{f(lo,3)},{ew},{kn:.2f},{co},{dmy},,,A',f'GNGGA,{hms},{f(la,2)},{ns},{f(lo,3)},{ew},1,09,1.0,100.0,M,,,,'):
                 c=0
                 for x in b: c^=ord(x)
                 o+='$%s*%02X\r\n'%(b,c)
