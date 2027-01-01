@@ -113,8 +113,10 @@ static void spWrite(void *o, hwaddr a, uint64_t v, unsigned n) {
 /* ---------- I2C and the touch chip */
 static uint32_t ic[128]; static uint8_t txf[64], rxf[64]; static int ntx, atx, nrx, arx, dev, i2ptr; static bool wantAddr; static uint32_t raw; static qemu_irq icIrq; static int tx_ = -1, ty_;
 static void icUpdate(void) { qemu_set_irq(icIrq, (raw & ic[0x28 / 4]) != 0); }
-static bool there(int d) { return pin(PER_EN) ? false : d == (board >= 18 ? 0x48 : 0x38); }
+static bool there(int d) { return pin(PER_EN) ? false : d == (board >= 18 ? 0x48 : 0x38) || (d == 0x6A && board >= 18 && !getenv("HAIL_NO_MOTION")); }
+static int acc[3] = {0, 0, -1000};      /* the motion sensor, in thousandths of a g */
 static uint8_t touchRead(int k) {
+    if (dev == 0x6A) { int r = i2ptr + k; if (r == 0x0F) return 0x6A; if (r >= 0x28 && r < 0x2E) { int v = acc[(r - 0x28) / 2] * 1000 / 61; return r & 1 ? v >> 8 : v; } return 0; }
     if (board >= 18) { int v = 0, c = i2ptr & 0xF0; if (tx_ >= 0) v = c == 0xC0 ? tx_ * 11 + 200 : c == 0xD0 ? ty_ * 7 + 300 : c == 0xE0 ? 900 : 0; return k ? v << 4 : v >> 4; }
     int r = (i2ptr + k) & 255; return r == 2 ? tx_ >= 0 : r == 3 ? tx_ >> 8 & 15 : r == 4 ? tx_ : r == 5 ? ty_ >> 8 & 15 : r == 6 ? ty_ : 0;
 }
@@ -136,7 +138,7 @@ static uint64_t rtRead(void *o, hwaddr a, unsigned n) {
 }
 static void rtWrite(void *o, hwaddr a, uint64_t v, unsigned n) { a += (intptr_t)o; if (a == 0x130) return; if (a == 0x44) return; if (a == 0x4C) { rt[0x44 / 4] &= ~v; return; } rt[a / 4] = v; if (a == 0xC && v >> 31) rtNow = rtTicks(); if (a == 0x18 && v >> 31) { asleep = true; sleptAt = NOW(); rt[6] &= 0x7fffffff; } }
 /* ---------- orders from outside, over a socket: touch x y, up, pin n v, bat mV, shot file, info */
-static int ctl = -1; static void order(void *o) { char b[300]; ssize_t n; while ((n = recv(ctl, b, sizeof b - 1, MSG_DONTWAIT)) > 0) { b[n] = 0; int x, y; char f[256]; if (sscanf(b, "touch %d %d", &x, &y) == 2) { tx_ = x; ty_ = y; drivePin(15, false); } else if (!strncmp(b, "up", 2)) { tx_ = -1; drivePin(15, true); } else if (sscanf(b, "pin %d %d", &x, &y) == 2) drivePin(x, y); else if (sscanf(b, "bat %d", &x) == 1) bat = x; else if (sscanf(b, "shot %255s", f) == 1) shot(f); else if (!strncmp(b, "info", 4)) note("info: sent %d, received %d, damaged %d, wrong pins %d, dots %" PRIu64 ", mode %02x, slept %d times, %.1f s, card %u read %u written", txCount, rxCount, crcBad, wrongPins, dots, R[1], sleeps, sleptAll / 1e9, sdReads, sdWrites); } }
+static int ctl = -1; static void order(void *o) { char b[300]; ssize_t n; while ((n = recv(ctl, b, sizeof b - 1, MSG_DONTWAIT)) > 0) { b[n] = 0; int x, y; char f[256]; if (sscanf(b, "touch %d %d", &x, &y) == 2) { tx_ = x; ty_ = y; drivePin(15, false); } else if (!strncmp(b, "up", 2)) { tx_ = -1; drivePin(15, true); } else if (sscanf(b, "pin %d %d", &x, &y) == 2) drivePin(x, y); else if (!strncmp(b, "acc ", 4)) sscanf(b, "acc %d %d %d", acc, acc + 1, acc + 2); else if (sscanf(b, "bat %d", &x) == 1) bat = x; else if (sscanf(b, "shot %255s", f) == 1) shot(f); else if (!strncmp(b, "info", 4)) note("info: sent %d, received %d, damaged %d, wrong pins %d, dots %" PRIu64 ", mode %02x, slept %d times, %.1f s, card %u read %u written", txCount, rxCount, crcBad, wrongPins, dots, R[1], sleeps, sleptAll / 1e9, sdReads, sdWrites); } }
 static int box(const char *n) { struct sockaddr_un u = {.sun_family = AF_UNIX}; snprintf(u.sun_path, sizeof u.sun_path, "%s/%s%d", dir_, n, id_); unlink(u.sun_path); int s = socket(AF_UNIX, SOCK_DGRAM, 0); if (s < 0 || bind(s, (struct sockaddr *)&u, sizeof u)) { perror("hail socket"); exit(1); } return s; }
 static void map(MemoryRegion *m, const MemoryRegionOps *ops, intptr_t o, const char *n, hwaddr a, uint64_t s) { MemoryRegion *r = g_new0(MemoryRegion, 1); memory_region_init_io(r, NULL, ops, (void *)o, n, s); memory_region_add_subregion_overlap(m, a, r, 10); }
 #define OPS(n, r, w) static const MemoryRegionOps n = {.read = r, .write = w, .endianness = DEVICE_LITTLE_ENDIAN, .valid = {.min_access_size = 1, .max_access_size = 4}, .impl = {.min_access_size = 4, .max_access_size = 4}}

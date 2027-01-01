@@ -361,6 +361,7 @@ void Ui::settingsPage() {                       // one row for each setting, a t
   row("Holding hand", me.rightHand ? "Talk is on the right, Power on the left" : "Talk is on the left, Power on the right", me.rightHand ? "Right" : "Left", HAND);
   row("Speaker", "For talking and voice messages", me.volume == 0 ? "Loud" : me.volume == 1 ? "Middle" : "Quiet", VOLUME);
   y += toggle(y, "Remind me", "Buzzes again after 1 and 3 minutes when you have not seen a text", !look.once, F_AGAIN);
+  if (motion) y += toggle(y, "Light when picked up", "Shows the screen for a moment when you lift the Hail. Tap it to go on. Not in standby", !look.noLift, F_LIFT);
   row("Trail on the map", look.noTrail == 1 ? "The way you walked is not kept" : look.noTrail ? "Never sleeps, so it misses nothing. Uses more battery" : "The way you walked, to find back. It pauses while the Hail sleeps", look.noTrail == 1 ? "Off" : look.noTrail ? "Always" : "On", TRAIL);
   y += toggle(y, "Show me nearby", me.visible ? "People in range can find you" : "Only friends know you are here", me.visible, VISIBLE, 0);
   row("Pass on for others", me.relay == 2 ? "Never sleeps, uses more battery" : me.relay ? "Helps messages reach further" : "Only your own messages", me.relay == 2 ? "Always" : me.relay ? "On" : "Off", RELAY);
@@ -443,7 +444,7 @@ void Ui::set(Field f, int v) {
   switch (f) {
     case F_THEME: theme(v % NTHEMES); break; case F_ACCENT: look.accent = v % NACCENTS; break; case F_FAMILY: look.family = v & 3; break; case F_SIZE: look.size = v % 3; break; case F_BOLD: look.bold = v; break; case F_SHAPE: look.shape = v % 3; break;
     case F_CALM: look.calm = v; break; case F_BIGKEYS: look.bigKeys = v; break; case F_KEYBUZZ: look.keyBuzz = v; if (v) io.click(); break; case F_STAY: look.stay = v & 3; break; case F_WORDS: look.noWords = !v; break;
-    case F_ZONE: look.zone = v % sun::NZONES; break; case F_SUMMER: look.summer = v % 3; break; case F_HOURS: look.hours24 = v; break; case F_DUSK: look.dusk = v; look.night = 0; duskAt = 0; break; case F_AGAIN: look.once = !v; break; case F_POWER: look.power = v % 3; break;
+    case F_ZONE: look.zone = v % sun::NZONES; break; case F_SUMMER: look.summer = v % 3; break; case F_HOURS: look.hours24 = v; break; case F_DUSK: look.dusk = v; look.night = 0; duskAt = 0; break; case F_AGAIN: look.once = !v; break; case F_LIFT: look.noLift = !v; break; case F_POWER: look.power = v % 3; break;
     case F_STRONG: { bool dark = THEMES[look.theme].dark; if (v) { look.before = look.theme; look.theme = dark ? STRONGDARK : STRONGLIGHT; } else look.theme = look.before < STRONGDARK && THEMES[look.before].dark == dark ? look.before : dark ? 0 : 4; break; }
   }
   applyLook(); lookDirty = true; lookAt = hal.ms();

@@ -22,7 +22,7 @@ struct Ui {
   bool draw();                                           // true when the picture changed, and then only in the lines from top to bottom
   Roll roll;                                             // a list has moved: the panel can do that by itself
   int top = 0, bottom = H; bool moving() const { return (sheet == PULL && edge != edgeTo) || sheet == GLIDE || speed != 0 || tilesMove; }      // moving: draw again as soon as possible
-  Look look; bool lamp = false, torch = false, cover = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // lamp: this board has a real light, otherwise the torch is a white screen. cover: the page of the torch is over everything. applyLook_: after a change from outside
+  Look look; bool motion = false, lamp = false, torch = false, cover = false; void keepNow(); void applyLook_() { lookDirty = true; applyLook(); }      // lamp: this board has a real light, otherwise the torch is a white screen. cover: the page of the torch is over everything. applyLook_: after a change from outside
   void behind() { follows(); remind(); if (lookDirty) keepNow(); if (trackDirty && hal.ms() - trackAt > 300000) keepNow(); }      // the screen is dark: the way walked goes on
   bool torchOff() { bool was = torch; if (was) { torch = cover = down = false; onCover = 0; dirty = sheetStale = true; } return was; }      // true when it was on: then a press of Talk does nothing else
   void settle() { sheet = SHUT; cover = false; onCover = 0; torch &= lamp; speed = 0; down = false; pressed = -1; dirty = true; }      // the screen went dark
@@ -39,7 +39,7 @@ struct Ui {
  private:
   enum Page { SETUP, CHATS, FRIENDSP, MAP, ME, CHAT, CONTACT, ADD, NAME, NEARBYP, SHARE, SETTINGS, OWNNUM, QUICKP, LOOKP, EASY, TIPS, TIP, AIR, PINP, SUNP, TRIALP };
   enum Act { NOTHING, KEY, SHIFT, SYMS, BACKSP, DONE, TAB, OPENCHAT, OPENCONTACT, OPENADD, OPENNEARBY, DIGIT, ADDNEXT, ACCEPTA, DECLINE, SENDT, BACK, RENAME, REMOVEA, SHAREA, SHAREFOR, STOPA, ONMAP, ZIN, ZOUT, LOCATE, FIT, PICK, EDITME, NEWNUM, VISIBLE, SEARCH, ASKNEAR, STOPALL, RELAY, HAND, TALKMODE, VOLUME, PLAY, OPENSET, SAMECODE, OPENNUM, TAKENUM, OPENQUICK, QUICK, SET, CYCLE, TILEA, BRIGHT, PANEL, OPENLOOK, OPENEASY, OPENTIPS, OPENTIP, UNFOLD, SHUTSHEET, WORD, OPENAIR, TRAIL, PINCARD, SENDPIN, DROPPIN, PINTO, SHOWPIN, OPENSUN, OPENTRIAL, TRIALGO, TRIALMAP, BUBBLE, PASSON, AGAIN, FORGET, SHUTMENU, MYSHARE };
-  enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG, F_WORDS, F_ZONE, F_SUMMER, F_HOURS, F_DUSK, F_AGAIN, F_POWER };
+  enum Field { F_THEME, F_ACCENT, F_FAMILY, F_SIZE, F_BOLD, F_SHAPE, F_CALM, F_BIGKEYS, F_KEYBUZZ, F_STAY, F_STRONG, F_WORDS, F_ZONE, F_SUMMER, F_HOURS, F_DUSK, F_AGAIN, F_POWER, F_LIFT };
   struct Hit { int16_t x, y, w, h; uint8_t act; int32_t arg; };
   Gfx g; msg::Node& me; msg::Hal& hal; UiHal& io;
   // The look. The names are the same as in the drawing code: colours, and letters by the size they have when nothing is enlarged

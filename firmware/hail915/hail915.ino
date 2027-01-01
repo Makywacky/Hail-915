@@ -10,6 +10,8 @@
 #include "src/board/pins.h"
 #include "src/board/radio.h"
 #include "src/board/screen.h"
+#include "src/board/sensor.h"
+#include "src/core/motion.h"
 #include "src/board/gps.h"
 #include "src/core/ui.h"
 #include "src/core/phone.h"
@@ -65,8 +67,8 @@ int batteryPercent() {                                     // the board halves t
   float& v = volts; float now = batteryMv() / 1000.0f; v = v ? v * .9f + now * .1f : now; auto& P = FULLNESS; constexpr int N = sizeof FULLNESS / sizeof *FULLNESS;
   if (v <= P[0][0]) return 1; for (int i = 1; i < N; i++) if (v < P[i][0]) return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (v - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return 100;
 }
-bool partsOn = true; void parts(bool on); void wake(bool on); int talkPin();
-void wake(bool on) { if (on && !partsOn) parts(true); awake = on; usedAt = millis(); if (on && node) node->used(); if (!on && ui) ui->settle(); screen.light(on ? ui ? ui->look.pwm() : 200 : 0); if (on && node) node->changed++; }
+bool partsOn = true, glance = false; void parts(bool on); void wake(bool on); int talkPin();
+void wake(bool on) { if (on && !partsOn) parts(true); awake = on; glance = false; usedAt = millis(); if (on && node) node->used(); if (!on && ui) ui->settle(); screen.light(on ? ui ? ui->look.pwm() : 200 : 0); if (on && node) node->changed++; }
 
 int powerPin() { return node->rightHand ? PIN_TALK : PIN_POWER; }   // right hand mode swaps the two buttons
 int talkPin() { return node->rightHand ? PIN_POWER : PIN_TALK; }
@@ -86,7 +88,22 @@ void Machine::play(uint32_t number, uint16_t seq) {
 }
 char news[40] = {0}; uint32_t newsAt = 0;
 void tellUser(const char* s) { strlcpy(news, s, sizeof news); newsAt = millis(); machine.buzz(); }
+#if BOARD >= 18
+Sensor sensor; Lift lift;      // glance: lit because it was picked up, nobody has touched it yet
+#endif
 // The light on the back of board v18. It stays on when the screen goes dark, until half an hour after the last touch, unless the battery is nearly empty.
+void motionOn() {
+#if BOARD >= 18
+  if (sensor.begin()) lift = Lift();
+#endif
+}
+void pickedUp(uint32_t now) {
+#if BOARD >= 18
+  static uint32_t at = 0; if (!partsOn || !sensor.ok || now - at < 80) return; at = now; if (!sensor.read()) return;
+  // not wake(): a Hail that swings in a bag must still go to standby
+  if (lift.feed(now, sensor.x, sensor.y, sensor.z) && !awake && !ui->look.noLift) { awake = glance = true; ui->unseen = true; usedAt = now + 12000 - STAYS[ui->look.stay] * 1000; node->changed++; }
+#endif
+}
 void torchLight(uint32_t now) {
 #if BOARD >= 18
   static bool on = false; if (ui->torch && ((int32_t)(now - usedAt) > 1800000 || (ui->battery && ui->battery <= 5 && !ui->charging))) { ui->torchOff(); if (ui->battery <= 5) tellUser("Battery too low for the torch"); }
@@ -158,6 +175,8 @@ void check(uint32_t now) {
     say("touch", there(Screen::TOUCH), bigScreen ? "4 inch screen in use" : "small test screen in use");
 #if BOARD < 18
     say("compass", there(0x2C));
+#else
+    if (sensor.read()) snprintf(s, sizeof s, "x %.2f, y %.2f, z %.2f g. Upright: x is 1", sensor.x, sensor.y, sensor.z); say("motion", sensor.ok, sensor.ok ? s : " (boards before draft 14 do not have it)");
 #endif
     snprintf(s, sizeof s, "%lu MB", (unsigned long)(sdOk ? SD.cardSize() >> 20 : 0)); say("memory card", sdOk, sdOk ? s : "");
     snprintf(s, sizeof s, "%lu characters, %d satellites, %s", (unsigned long)gpsBytes, gps.sats, gps.ok ? "position found" : "no position yet"); say("GPS", gpsBytes > 0, gpsBytes ? s : "");
@@ -186,7 +205,7 @@ void setup() {
   pinMode(PIN_POWER, INPUT_PULLUP); pinMode(PIN_TALK, INPUT_PULLUP); pinMode(PIN_VBUS, INPUT); pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   if (!(pixels = (uint16_t*)ps_malloc(W * H * 2))) { while (true) { Serial.println("No PSRAM: choose PSRAM: OPI PSRAM in the Tools menu (N16R8 module)."); delay(2000); } }
   xTaskCreatePinnedToCore([](void*) { uint32_t t = millis(); squeeze::learn(); Serial.printf("Learned to compress texts in %lu ms\n", (unsigned long)(millis() - t)); vTaskDelete(nullptr); }, "learn", 8192, nullptr, 1, nullptr, 0);
-  sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat"); keeper.begin();
+  sound.begin(); lcdSpi.begin(PIN_LCD_SCK, PIN_LCD_MISO, PIN_LCD_MOSI, -1); screen.begin(); motionOn(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); LittleFS.begin(true, "/littlefs", 5, "ffat"); keeper.begin();
   if (!(bigScreen = screenThere())) oled.begin();
 #if BOARD >= 18
   if (bigScreen) loadTouch();
@@ -195,7 +214,11 @@ void setup() {
   uint64_t mac = ESP.getEfuseMac(); node = new (ps_malloc(sizeof(msg::Node))) msg::Node(machine); ui = new (ps_malloc(sizeof(Ui))) Ui(*node, machine, machine, pixels);
   { uint32_t r[16]; bootloader_random_enable(); for (uint32_t& x : r) { delay(1); x = esp_random(); } bootloader_random_disable(); node->stir(r, sizeof r); node->stir(&mac, sizeof mac); }      // true noise for the keys, before the Bluetooth radio runs
   machine.netSeconds = 0; machine.netAt = millis(); node->begin((uint16_t)(mac >> 32 ^ mac >> 16 ^ mac)); keeper.settle();      // the numbers of the packets to come have to be reserved before the first one goes out
-  ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); ui->lamp = BOARD >= 18; screen.light(ui->look.pwm());
+  ui->radioOk = r; ui->cardOk = sdOk; ui->goTo(43.6532, -79.3832, 12); ui->begin(); ui->lamp = BOARD >= 18;
+#if BOARD >= 18
+  ui->motion = sensor.ok;
+#endif
+  screen.light(ui->look.pwm());
   phone = new (ps_malloc(sizeof(msg::Phone))) msg::Phone(*node, machine); phone->version = "18"; phone->radioOk = r; startBt();
   char n[12]; msg::numberText(node->number, n); Serial.printf("Hail 915 %s, radio %s, map card %s\n", n, r ? "ok" : "NOT FOUND", sdOk ? "ok" : "missing");
 }
@@ -212,7 +235,7 @@ void gpsClock() {
 void parts(bool on) {
   partsOn = on;
   if (!on) { screen.light(0); SD.end(); sdOk = false; digitalWrite(PIN_SD_CS, LOW); digitalWrite(PIN_LCD_CS, LOW); digitalWrite(PIN_PER_EN, HIGH); return; }
-  digitalWrite(PIN_SD_CS, HIGH); digitalWrite(PIN_LCD_CS, HIGH); digitalWrite(PIN_PER_EN, LOW); delay(30); screen.begin(); if (!bigScreen) oled.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); ui->cardOk = sdOk; node->changed++;
+  digitalWrite(PIN_SD_CS, HIGH); digitalWrite(PIN_LCD_CS, HIGH); digitalWrite(PIN_PER_EN, LOW); delay(30); screen.begin(); motionOn(); if (!bigScreen) oled.begin(); sdOk = SD.begin(PIN_SD_CS, lcdSpi, 20000000); ui->cardOk = sdOk; node->changed++;
 }
 // After three minutes without use: tell friends the channel to wake us on, then sleep until a call, a button or the next retry.
 void standby() {
@@ -272,6 +295,7 @@ void loop() {
   if (!pw && now - pwAt > 3000) { wifi.end(); screen.light(0); ui->torchOff(); torchLight(now); node->changed++; bt.end(); delay(1000); node->flush(); ui->keepNow(); keeper.settle(); while (!digitalRead(powerPin())) delay(10); digitalWrite(PIN_PER_EN, HIGH); keepTime(false); radio.end(); digitalWrite(PIN_RXEN, LOW); esp_sleep_enable_ext0_wakeup((gpio_num_t)powerPin(), 0); esp_deep_sleep_start(); }   // hold 3 s: off
   static uint32_t tAt = 0; if (bigScreen && partsOn && now - tAt >= 16) { tAt = now; int x, y, k = screen.touch(x, y); static bool eat = false;
 #if BOARD >= 18
+    if (glance && k >= 0) { if (k == 0 && lift.pz < -.4f) { glance = false; ui->unseen = false; ui->noticed(); usedAt = now; node->used(); node->changed++; } eat = k != 2; k = -1; }                // picked up: the first tap says that it is you and not a pocket
     if (k >= 0 && !awake) { eat = k != 2; k = -1; }                                                                // a pocket presses on this kind of screen too: only the buttons switch it on
     if (learn.on && k >= 0) { usedAt = now; node->used(); if (k == 2 && !eat && learn.up(now, screen.press.x, screen.press.y, screen.calib)) { saveTouch(); node->changed++; ui->mapsChanged(); } if (k == 2) eat = false; k = -1; }
     if (learn.late(now)) ui->mapsChanged();
@@ -279,7 +303,7 @@ void loop() {
 #endif
     if (k >= 0) { usedAt = now; node->used(); if (k == 0 && !awake) { eat = true; wake(true); } else if (!eat) ui->touch(k, x, y); if (k == 2) eat = false; } }
   static int waited = 0; int waiting = ui->waiting(); if (waiting > waited && !awake) { wake(true); ui->unseen = true; usedAt = now + 20000 - STAYS[ui->look.stay] * 1000; } if (waiting > waited && !bigScreen) machine.buzz(); waited = waiting;      // a text or a request: light the screen for 20 s, drawing it also buzzes
-  torchLight(now);
+  torchLight(now); pickedUp(now);
   static int lightNow = -1; const bool white = ui->cover && !ui->lamp; const int stay = white ? 600000 : STAYS[ui->look.stay] * 1000, idle = (int32_t)(now - usedAt); int want = !awake ? -1 : white ? 255 : idle > stay - 6000 ? max(3, ui->look.pwm() / 3) : ui->look.pwm(); if (want != lightNow) { lightNow = want; if (want >= 0) screen.light(want); }      // it dims for a moment before it goes dark
   if (awake && idle > stay) {      // signed: wake() may have set usedAt a millisecond after this round began
     wake(false); ui->unseen = false; }

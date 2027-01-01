@@ -29,9 +29,10 @@ struct Look {
   uint8_t zone = 0, summer = 0, hours24 = 0, dusk = 0, night = 0;     // see sun.h. summer: 0 by the rule, 1 always, 2 never. dusk: dark after sunset. night: what it was last, 1 day, 2 night
   uint8_t once = 0;                           // 1: buzz only once for a text, not again a minute later
   uint8_t power = 0;                          // how strongly the radio sends: 0 low, for trying out on a table, 1 middle, 2 full
-  uint8_t spare[5] = {0};
+  uint8_t noLift = 0;                         // 1: the screen stays dark when you pick the Hail up
+  uint8_t spare[4] = {0};
   int drive() const { return power == 2 ? 17 : power ? 10 : 2; }      // what the radio chip gives to the amplifier behind it, in dBm. How much that makes of it has to be measured
-  bool sane() const { return magic == MAGIC && theme < NTHEMES && other < NTHEMES && accent < NACCENTS && family < 4 && size < 3 && shape < 3 && stay < 4 && summer < 3 && noTrail < 3 && once < 2 && power < 3 && light >= 5 && light <= 100; }
+  bool sane() const { return magic == MAGIC && theme < NTHEMES && other < NTHEMES && accent < NACCENTS && family < 4 && size < 3 && shape < 3 && stay < 4 && summer < 3 && noTrail < 3 && once < 2 && power < 3 && noLift < 2 && light >= 5 && light <= 100; }
   int pwm() const { return 3 + light * light * 252 / 10000; }         // the eye sees steps, not amounts
 };
 static_assert(sizeof(Look) == 32, "saved as it is");
